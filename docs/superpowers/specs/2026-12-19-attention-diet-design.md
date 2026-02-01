@@ -156,3 +156,71 @@ site/          one static landing page
 | J | End-to-end tests across platform fixtures, coverage | F, G, H |
 
 Every PR has tests, a fresh-agent review and a Codex review when Codex is available, green CI, and a description citing the design boards.
+
+
+## 14. Amendment 2026-12-19: everything you read, not only feeds
+
+The owner widened the scope. NeuralFeed records how you spend your day across everything you read, watch and do in the browser, plus your desktop apps through an optional companion. The goal is that the user can see how much of their day was effortful (writing, sustained reading, learning) and how much was passive (scrolling, watching). It measures behaviour, never the brain (D31).
+
+**Activity modes.** Every attended second goes to exactly one mode. The same focal-attribution rule applies: one active tab, one mode at a time.
+
+| Mode | Signal |
+|---|---|
+| Create | Typing or editing in the page: at least 20 keystrokes in the last 30 s in an editable field. Only the count is kept, never the content; password fields are ignored. |
+| Deep read | A long text page (at least 600 words in the main content, detected Readability-style) attended for 2 min or more, with scrolling consistent with reading (not skimming). |
+| Learn | Reference, course and documentation sites, from the category list, attended for 30 s or more. |
+| Scroll | Feeds: the six deep platform adapters, plus generic infinite-feed pages. |
+| Watch | A video playing in the focal tab. |
+| Communicate | Mail, chat, meetings (category list). |
+| Other | Anything else. |
+
+**Page categories.** Each site gets one category: social, news, long-form, reference and docs, learning, video, work tools, communication, AI assistants, shopping, entertainment, or other. Categories come from a bundled domain list of about 5,000 domains, made from public category lists. Unknown domains fall back to page signals (`og:type`, `<article>`, text length). The topic classifier runs on long-form text in memory, and the text is dropped afterwards.
+
+**What is stored per visit:** registrable domain, category, mode durations, topic and word-count bucket. Never URLs, paths, titles, text or keystroke content. The user can exclude domains. Sensitive categories are excluded by default: banking, health and adult.
+
+**Headline numbers (scoring version 3.0.0, replacing section 5's top row):**
+
+| Number | Definition |
+|---|---|
+| Active share | Share of attended time spent creating, deep reading or learning. |
+| Focus blocks | Stretches of 25 min or more in one mode with no switch longer than 60 s. |
+| Switches per hour | Changes of tab, site or mode per attended hour. |
+| Chosen for you | (feeds) As in section 5. |
+| After bedtime | As in section 5. |
+
+Feed time, quick skips and longest feed session move into the Feeds drill-down.
+
+**Permissions.** There are two tracking scopes. "Feeds only" uses the six per-platform optional host permissions. "Whole browser" adds an optional `https://*/*` host permission, requested at onboarding with a plain explanation. In both scopes the content scripts are registered at runtime.
+
+**Desktop companion (new, optional).** A Tauri 2 menu-bar app for macOS first. It records which app is in front and its category, from a bundled app list (for example: IDE means create, PDF reader or Kindle means read, Slack means communicate). It never records window titles or screen contents. It sends events to the extension through Chrome native messaging into the same store, so the browser and the computer give one day view. It has its own PR series after the browser core.
+
+**Technology adopted where it is clearly better (D33–D38):**
+- Radix UI primitives, for accessible dialogs, menus, switches and tooltips.
+- Motion, for interaction and transitions.
+- `d3-scale` and `d3-shape` with hand-built SVG charts, replacing Chart.js for full typographic control.
+- model2vec static embeddings, for topics.
+- Mozilla Readability, for main-content and word counts, run in the content script with the result dropped after measuring.
+- Astro, for the landing site.
+- Tauri 2 and Rust, for the companion.
+
+
+## 15. Amendment 2026-12-19: focus tools (block sites, hide recommendations)
+
+The owner wants NeuralFeed to help people be more present, not only show them how they spend time. Every focus tool is opt-in and set by the user.
+
+- **Site rules:** for any registrable domain, the user picks one of:
+  - **Block:** always.
+  - **Limit:** a daily budget in minutes, counted from the same attended time the tracker measures.
+  - **Schedule:** blocked during focus hours, for example weekdays 09:00–12:00.
+
+  A blocked navigation goes to an extension page through `declarativeNetRequest` dynamic rules, so the page never loads. The block page is calm, never shaming: it names the rule, shows a short pause, and offers "Open for 5 minutes" and "Close tab". Overrides are counted and shown in the week view.
+- **Hide recommendations:** per-platform switches inject CSS that hides algorithmic surfaces. Hiding is done with `scripting.insertCSS` and `registerContentScripts` CSS, so no page script runs.
+  - **YouTube:** home feed, Shorts shelf and tab, related videos, end screens.
+  - **Instagram:** Reels and Explore.
+  - **TikTok:** For You, redirected to Following.
+  - **X:** the For You tab (Following is opened by default), trends, and who to follow.
+  - **Reddit:** Popular and home recommendations.
+  - **LinkedIn:** no in-page hiding (D25). Only site rules apply, for example a schedule or a limit on `/feed`, through a redirect to the block page.
+- **Focus session:** a one-tap "Focus for 25/50/90 min" from the popup. It applies the user's chosen block list until it ends, then reports how the time was spent.
+- **Effect reporting:** when a rule or hide switch is turned on, the readout compares the following two weeks with the two weeks before. For example: "Since hiding Shorts, scrolling on YouTube fell 40%." It reports behaviour only.
+- **Permissions:** `declarativeNetRequestWithHostAccess`, which acts only on hosts the user has granted.
