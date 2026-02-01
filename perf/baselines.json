@@ -13,5 +13,9 @@
       "medianMs": 0.021
     }
   },
-  "size": {}
+  "size": {
+    "content-scripts/tracker.js": 24486,
+    "blocked.html": 148293,
+    "extension zip": 5752567
+  }
 }
