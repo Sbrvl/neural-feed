@@ -20,7 +20,11 @@ beforeEach(() => {
 });
 
 describe('routedNotifier', () => {
-  const setup = (connected: boolean, nativeFails = false) => {
+  const setup = (
+    connected: boolean,
+    nativeFails = false,
+    privacy: 'details' | 'generic' = 'details',
+  ) => {
     const chrome = { show: vi.fn(() => Promise.resolve()) };
     const native = {
       show: vi.fn(() => (nativeFails ? Promise.reject(new Error('gone')) : Promise.resolve())),
@@ -29,6 +33,7 @@ describe('routedNotifier', () => {
       chrome,
       native,
       connected: () => Promise.resolve(connected),
+      privacy: () => Promise.resolve(privacy),
     });
     return { chrome, native, notifier };
   };
@@ -47,6 +52,16 @@ describe('routedNotifier', () => {
     expect(chrome.show).not.toHaveBeenCalled();
   });
 
+  it('says only "NeuralFeed reminder" under generic notification privacy', async () => {
+    for (const connected of [false, true]) {
+      const { chrome, native, notifier } = setup(connected, false, 'generic');
+      await notifier.show(nudge);
+      expect([...chrome.show.mock.calls, ...native.show.mock.calls]).toEqual([
+        [{ id: 'n1', title: 'NeuralFeed', body: 'NeuralFeed reminder', route: 'today' }],
+      ]);
+    }
+  });
+
   it('falls back to Chrome when the app cannot be reached', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { chrome, notifier } = setup(true, true);
@@ -62,6 +77,7 @@ describe('routedNotifier', () => {
       chrome,
       native: nativeNotifierStub,
       connected: () => Promise.resolve(true),
+      privacy: () => Promise.resolve('details'),
     }).show(nudge);
     expect(chrome.show).toHaveBeenCalledWith(nudge);
   });
