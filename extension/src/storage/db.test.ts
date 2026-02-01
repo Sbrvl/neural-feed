@@ -121,7 +121,7 @@ describe('database upgrade from version 1 to 2', () => {
 
     expect(db.version).toBe(DB_VERSION);
     expect([...db.objectStoreNames].sort()).toEqual(
-      ['clips', 'daily', 'impressions', 'items', 'sessions', 'uploads', 'visits'].sort(),
+      ['batches', 'clips', 'daily', 'impressions', 'items', 'sessions', 'uploads', 'visits'].sort(),
     );
     expect(await db.get('clips', 'clip-1')).toMatchObject({ sessionId: 'session-1' });
     expect(await db.getAllFromIndex('clips', 'bySession', 'session-1')).toHaveLength(1);
