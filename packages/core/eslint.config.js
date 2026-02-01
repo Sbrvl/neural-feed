@@ -46,9 +46,13 @@ export default tseslint.config(
                 'react-dom/*',
                 'chart.js',
                 'node:*',
+                // Nothing outside the package: the extension, the app or the repo root.
+                '**/extension/**',
+                '**/desktop/**',
+                '../../**',
               ],
               message:
-                '@neuralfeed/core is pure: no DOM, browser, storage, UI or Node imports (D27).',
+                '@neuralfeed/core is pure: no DOM, browser, storage, UI, Node or out-of-package imports (D27).',
             },
           ],
         },
