@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { Database } from '../storage/db';
+import { liveUsage } from '../focus/usage';
 import { rebuildDailyRollups } from '../storage/repo';
 import type { IngestDeps } from './ingest';
 
@@ -51,6 +52,7 @@ describe('startTracking', () => {
     if (deps === undefined) throw new Error('createIngest was not called');
     expect(deps.classifier).toBe(packagedClassifier);
     expect(deps.refreshRollups).toBe(rebuildDailyRollups);
+    expect(deps.attended).toBe(liveUsage);
     expect(deps.newId()).not.toBe(deps.newId());
     expect(deps.now()).toBeGreaterThan(0);
     expect(deps.timeZone()).toBeTruthy();
