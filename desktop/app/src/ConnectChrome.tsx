@@ -47,7 +47,7 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
           id="extension-id"
           className="connect-chrome-input"
           value={id}
-          placeholder={savedId ?? 'abcdefghijklmnopabcdefghijklmnop'}
+          placeholder={savedId ?? '32 letters, a to p'}
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="off"
