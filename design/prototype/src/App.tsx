@@ -17,6 +17,7 @@ import { FocusView, BlockPage, BlockBoard } from './screens/Focus';
 import { NotificationsBoard } from './screens/Notifications';
 import { MacWindow, MenuBarBoard, MacNotificationsBoard, MacWelcome, AppFocusSection, AppIconBoard } from './mac/Mac';
 import { MacSettings } from './mac/MacSettings';
+import { ScopeProvider } from './scope';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -43,6 +44,8 @@ export function App() {
   const capture = route.query.has('capture');
   const [section = '', sub = '', third = ''] = route.path;
   const state = (route.query.get('state') ?? 'normal') as ViewState;
+  // With the Mac app connected, the extension's dashboard shows the Mac's whole-day numbers, labelled so.
+  const macConnected = route.query.has('mac-connected');
 
   useEffect(() => {
     document.documentElement.toggleAttribute('data-capture', capture);
@@ -128,7 +131,11 @@ export function App() {
       <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>
         Skip to content
       </a>
-      {shell === 'dashboard' && <DashboardShell active={section}>{view}</DashboardShell>}
+      {shell === 'dashboard' && (
+        <DashboardShell active={section} macConnected={macConnected}>
+          <ScopeProvider value={macConnected ? 'mac' : 'browser'}>{view}</ScopeProvider>
+        </DashboardShell>
+      )}
       {shell === 'stage' && (
         <main id="main" tabIndex={-1} className="stage">
           {view}
@@ -185,11 +192,11 @@ const NAV: { id: string; label: string; icon: IconName; key: string }[] = [
   { id: 'week', label: 'Week', icon: 'week', key: '2' },
   { id: 'sites', label: 'Sites', icon: 'platforms', key: '3' },
   { id: 'feeds', label: 'Feeds', icon: 'feeds', key: '4' },
-  { id: 'focus', label: 'Focus', icon: 'target', key: '5' },
+  { id: 'focus', label: 'Limits', icon: 'target', key: '5' },
   { id: 'settings', label: 'Settings', icon: 'settings', key: '6' },
 ];
 
-function DashboardShell({ active, children }: { active: string; children: ReactNode }) {
+function DashboardShell({ active, macConnected, children }: { active: string; macConnected: boolean; children: ReactNode }) {
   return (
     <div className="shell">
       <aside className="sidebar-col">
@@ -214,7 +221,7 @@ function DashboardShell({ active, children }: { active: string; children: ReactN
         <div className="sidebar-foot">
           <p className="sidebar-status">
             <span className="live-dot" aria-hidden="true" />
-            Recording · in Chrome
+            {macConnected ? 'Recording · whole Mac' : 'Recording · in Chrome'}
           </p>
           <p className="sidebar-privacy">
             <Icon name="lock" size={14} />
