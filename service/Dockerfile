@@ -18,19 +18,12 @@ WORKDIR /app
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --locked --no-default-groups --group atlas --no-install-project \
+    uv sync --locked --no-dev --no-install-project \
         $([ "$WITH_TRIBE" = "true" ] && echo --extra tribe)
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-default-groups --group atlas --no-editable \
-        $([ "$WITH_TRIBE" = "true" ] && echo --extra tribe)
-# Project the public Schaefer atlas once so the container starts offline, then drop
-# nilearn and its dependencies from the environment.
-RUN /app/.venv/bin/python -c "from pathlib import Path; from neuralfeed.atlas import load_schaefer_fsaverage5 as load; load(Path('/app/atlas'))" \
-    && find /app/atlas -mindepth 1 ! -name '*.npz' -delete
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-default-groups --no-editable \
+    uv sync --locked --no-dev --no-editable \
         $([ "$WITH_TRIBE" = "true" ] && echo --extra tribe)
 
 FROM python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
@@ -40,10 +33,8 @@ RUN apt-get update \
     && useradd --uid 1000 --create-home app \
     && install -d -o 1000 -g 1000 /home/app/.cache
 COPY --from=build --chown=1000:1000 /app/.venv /app/.venv
-COPY --from=build --chown=1000:1000 /app/atlas /app/atlas
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
-    ATLAS_DIR=/app/atlas \
     TRIBE_CACHE_DIR=/home/app/.cache/neuralfeed \
     HF_HOME=/home/app/.cache/huggingface \
     UVICORN_HOST=0.0.0.0 \
