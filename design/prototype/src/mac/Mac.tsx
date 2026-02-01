@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { arc } from 'd3-shape';
 import { DESKTOP_APPS, TODAY, MAC_TODAY_SPANS, TODAY_NOW, FOCUS_SESSION_LENGTHS, MAC_TODAY, SCOPE_LABEL, notificationsFor, modeLabel, modeColor, summarise, type AppRule } from '../data';
 import { minutes, percent } from '../format';
 import { href } from '../router';
@@ -53,15 +54,30 @@ function MenuBar({ open }: { open: boolean }) {
 
 /**
  * The menu bar extra: an 18 pt template image, so one colour that macOS tints for light, dark and
- * highlighted menu bars. A thin track and a heavier arc for today's active share; no mode colours.
+ * highlighted menu bars. Eight solid segments round a centre dot; today's active share fills them
+ * clockwise from 12 and the rest stay as faint outlines. Square-ended blocks and a dot don't read as a
+ * spinner the way a thin arc does.
  */
+const GLYPH_SEGMENTS = 8;
+const glyphSeg = arc<{ i: number }>()
+  .innerRadius(4)
+  .outerRadius(8)
+  .startAngle((d) => (d.i * 2 * Math.PI) / GLYPH_SEGMENTS + 0.12)
+  .endAngle((d) => ((d.i + 1) * 2 * Math.PI) / GLYPH_SEGMENTS - 0.12);
 function MenuBarGlyph({ share }: { share: number }) {
-  const r = 6.5;
-  const c = 2 * Math.PI * r;
+  const filled = Math.round(share * GLYPH_SEGMENTS);
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" className="menubar-glyph" aria-hidden="true">
-      <circle cx="9" cy="9" r={r} fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.35" />
-      <circle cx="9" cy="9" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${share * c} ${c}`} transform="rotate(-90 9 9)" />
+      <g transform="translate(9 9)">
+        {Array.from({ length: GLYPH_SEGMENTS }, (_, i) =>
+          i < filled ? (
+            <path key={i} d={glyphSeg({ i }) ?? ''} fill="currentColor" />
+          ) : (
+            <path key={i} d={glyphSeg({ i }) ?? ''} fill="none" stroke="currentColor" strokeWidth="0.75" opacity="0.5" />
+          ),
+        )}
+        <circle r="1.75" fill="currentColor" />
+      </g>
     </svg>
   );
 }
