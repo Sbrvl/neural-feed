@@ -551,6 +551,11 @@
   white-space: nowrap;
 }
 
+/* A long app name wraps rather than push the Time column out of the card. */
+.sites tbody th {
+  white-space: normal;
+}
+
 .sessions tr:last-child td,
 .sites tbody tr:last-child > * {
   border-bottom: 0;
