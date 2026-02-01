@@ -393,14 +393,27 @@ export const OTHER_CREATOR_COUNT = 1187;
  * Shares rounded to whole percents by largest remainder, so a list of them always totals
  * 100% (plain rounding can give 99 or 101). Returned as fractions: 0.34 for 34%.
  */
-export function wholePercents(shares: number[]): number[] {
+export function wholePercents(shares: number[], whole = 100): number[] {
   const total = shares.reduce((a, b) => a + b, 0) || 1;
-  const exact = shares.map((s) => (s / total) * 100);
+  const exact = shares.map((s) => (s / total) * whole);
   const out = exact.map(Math.floor);
   const order = exact.map((e, i) => [e - Math.floor(e), i] as const).sort((a, b) => b[0] - a[0]);
-  const missing = 100 - out.reduce((a, b) => a + b, 0);
+  const missing = whole - out.reduce((a, b) => a + b, 0);
   for (let k = 0; k < missing; k++) out[order[k]![1]]! += 1;
   return out.map((p) => p / 100);
+}
+
+/**
+ * Mode shares as whole percents that add up twice over: the active modes to the active
+ * share shown in the hero, the rest to everything else. So the Modes deltas of the active
+ * modes sum to the hero's change in points.
+ */
+export function modePercents(mm: Record<Mode, number>): Record<Mode, number> {
+  const groups = [MODES.filter((m) => m.active), MODES.filter((m) => !m.active)].map((g) => g.map((m) => m.id));
+  const totals = wholePercents(groups.map((g) => g.reduce((a, id) => a + mm[id], 0))).map((v) => Math.round(v * 100));
+  const out = {} as Record<Mode, number>;
+  groups.forEach((g, gi) => wholePercents(g.map((id) => mm[id]), totals[gi]).forEach((v, i) => (out[g[i]!] = v)));
+  return out;
 }
 
 /** Feed time by format: each platform's format mix applied to its minutes, this week and last. */
