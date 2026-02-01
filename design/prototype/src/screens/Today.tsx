@@ -60,7 +60,6 @@ export function TodayView({ state }: { state?: string }) {
           </p>
         </div>
         <div className="hero-strip">
-          {/* The shared crop: an hour past now or past bedtime, whichever is later; the rest of the day up to 04:00 is a stub, not empty track. */}
           <DayStrip spans={spans} now={TODAY_NOW} height={48} label="Today by mode" ghost={first ? undefined : TYPICAL_DAY} range={range} onRange={setRange} />
           <div className="hero-strip-foot">
             <p className="hero-strip-hint">
@@ -83,11 +82,7 @@ export function TodayView({ state }: { state?: string }) {
                   </span>
                 </>
               )}
-            </p>
-            <span className="strip-stub clock" aria-label="The day runs on to 04:00">
-              → 04:00
-            </span>
-          </div>
+            </p>          </div>
           <ModeBar minutesByMode={s.mm} size="sm" />
         </div>
       </section>
