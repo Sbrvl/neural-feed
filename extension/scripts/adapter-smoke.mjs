@@ -1,5 +1,9 @@
 // Builds a snippet that runs the NeuralFeed 3 feed adapters on the page you have open, for
-// checking them on live, logged-in sites. It only reads the page and prints counts, never text.
+// checking them on live, logged-in sites. It only reads the page. It prints: the platform,
+// whether the page is a feed, the surface source, counts of items, unidentified items, items by
+// source and by format, and items with an author, text or length; then up to eight samples with
+// item key, source, format, a hash of the author handle, media length, text length and expanded
+// state. It never prints post text, author handles or the page URL.
 // Usage: node scripts/adapter-smoke.mjs, then paste .output/adapter-smoke.js into the DevTools
 // console of a YouTube, TikTok, Instagram, LinkedIn, X or Reddit tab. See docs/manual-testing.md.
 import { readFile, writeFile } from 'node:fs/promises';

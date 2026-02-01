@@ -1,4 +1,4 @@
-import type { Format, Platform, Source } from '../core/domain';
+import { hashHandle, type Format, type Platform, type Source } from '../core/domain';
 import { feedAdapterFor } from './feed';
 import { pageUrl } from './dom';
 
@@ -6,7 +6,8 @@ export interface SmokeSample {
   key: string;
   source: Source;
   format: Format;
-  author?: string;
+  /** hashHandle of the author, as rollups keep it: the report never prints a handle. */
+  authorHash?: string;
   mediaMs?: number;
   /** The length of the text only: the smoke report never prints post text. */
   textChars: number;
@@ -63,7 +64,7 @@ export function smokeReport(doc: Document): SmokeReport | null {
       key: item.key,
       source: item.source,
       format: item.format,
-      author: item.author,
+      authorHash: item.author === undefined ? undefined : hashHandle(adapter.platform, item.author),
       mediaMs: item.mediaMs,
       textChars: item.text?.length ?? 0,
       expanded: adapter.isExpanded(el),
