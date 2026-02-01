@@ -67,7 +67,9 @@ export function DayStrip({
   bedtime = 1140,
   label,
   from = 240,
-  to = DAY_MINUTES,
+  // One scale on every screen: a day in progress ends an hour past now, or half an hour past bedtime so
+  // the bedtime line is always on it, whichever is later. A finished day runs to 04:00.
+  to = now !== undefined ? Math.min(DAY_MINUTES, Math.max(now + 60, bedtime + 30)) : DAY_MINUTES,
   ghost,
   range,
   onRange,
@@ -79,7 +81,7 @@ export function DayStrip({
   axis?: boolean;
   bedtime?: number;
   label: string;
-  /** Visible window in minutes after 04:00 (default 08:00 to 04:00). */
+  /** Visible window in minutes after 04:00 (default 08:00 to 04:00, or to the crop above for a day in progress). */
   from?: number;
   to?: number;
   /** A typical day, drawn at 25% behind this one. */
