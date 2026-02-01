@@ -866,3 +866,8 @@
 .macsettings-toolbar .traffic span:nth-child(3) {
   background: light-dark(#d5d3ce, #56544f);
 }
+/* One switch colour on the Mac: the system accent, in the first run as in Settings. */
+.platform-mac .switch[data-state='checked'] {
+  border-color: light-dark(#007aff, #0a84ff);
+  background: light-dark(#007aff, #0a84ff);
+}
