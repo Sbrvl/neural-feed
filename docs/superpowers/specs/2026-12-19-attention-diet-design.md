@@ -224,3 +224,23 @@ The owner wants NeuralFeed to help people be more present, not only show them ho
 - **Focus session:** a one-tap "Focus for 25/50/90 min" from the popup. It applies the user's chosen block list until it ends, then reports how the time was spent.
 - **Effect reporting:** when a rule or hide switch is turned on, the readout compares the following two weeks with the two weeks before. For example: "Since hiding Shorts, scrolling on YouTube fell 40%." It reports behaviour only.
 - **Permissions:** `declarativeNetRequestWithHostAccess`, which acts only on hosts the user has granted.
+
+
+## 16. Amendment 2026-12-19: feature blocks, reminders, always on
+
+- **Feature blocks:** a per-feature switch blocks a platform feature, not the whole site. The feature's URLs are redirected to the block page through `declarativeNetRequest`, and its entry points are hidden with CSS. The rest of the site keeps working. The block page reads "Reels are off. Your messages and posts still work." with a 5-minute override. LinkedIn gets URL-level feature blocks only (for example `/feed`), with no in-page changes (D25).
+
+  | Platform | Features |
+  |---|---|
+  | Instagram | Reels, Explore |
+  | YouTube | Shorts, home feed, comments |
+  | TikTok | For You |
+  | X | For you, Explore |
+  | Reddit | Popular, All |
+  | LinkedIn | Feed |
+
+- **Reminders (user-defined, opt-in):** delivered as a Chrome notification, or as the in-page card where allowed (never on LinkedIn), one line, behavioural copy, at most one every 10 minutes.
+  - **Time:** for example "14:00 weekdays: stretch".
+  - **Interval:** for example "every 60 min of screen time: look away for 20 s".
+  - **Behaviour:** after N minutes in a mode such as Scroll, or on opening a site, with optional intention echo: "You came for messages."
+- **Always on:** tracking needs no timer and no session button. Once the user turns it on in onboarding, it runs whenever Chrome runs: the service worker restarts on browser startup (`runtime.onStartup`) and the content scripts stay registered. While Chrome is closed, the desktop companion records frontmost-app time. It starts at login by default once installed, and its data syncs into the same day view when Chrome opens again. The v2 "Start session" control is removed together with the lens.
