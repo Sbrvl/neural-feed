@@ -109,7 +109,7 @@ export function TodayView({ state }: { state?: string }) {
         <div className="panel panel-list">
           <ol className="spans">
             {[...spans].reverse().map((sp, i) => (
-              <SpanRow key={i} span={sp} />
+              <SpanRow key={i} span={sp} focusTag={focusTagFor(sp, whole.focus, spans)} />
             ))}
           </ol>
         </div>
@@ -166,9 +166,21 @@ export function FirstWeekArc({ day }: { day: number }) {
   );
 }
 
-export function SpanRow({ span, hideFocusTag = false }: { span: Span; hideFocusTag?: boolean }) {
+/**
+ * A focus block can run across rows (Xcode then figma.com, same mode, no gap), so it is
+ * badged once, on its latest row, which comes first in a newest-first list. That row gives
+ * the block's whole length when the block spans more than one row.
+ */
+function focusTagFor(span: Span, blocks: { start: number; end: number }[], spans: Span[]): string | null {
+  const block = blocks.find((b) => span.start >= b.start && span.end <= b.end);
+  if (!block || span.end !== block.end) return null;
+  const rows = spans.filter((s) => s.start >= block.start && s.end <= block.end).length;
+  return rows > 1 ? `Focus block · ${minutes(block.end - block.start)}` : 'Focus block';
+}
+
+export function SpanRow({ span, hideFocusTag = false, focusTag }: { span: Span; hideFocusTag?: boolean; focusTag?: string | null }) {
   const len = span.end - span.start;
-  const focus = len >= 25 && MODES.find((m) => m.id === span.mode)?.active;
+  const tag = focusTag !== undefined ? focusTag : len >= 25 && MODES.find((m) => m.id === span.mode)?.active ? 'Focus block' : null;
   const feed = PLATFORMS.find((p) => span.site === p.host);
   return (
     <li className="span-row">
@@ -186,7 +198,7 @@ export function SpanRow({ span, hideFocusTag = false }: { span: Span; hideFocusT
           {clock(span.start)}–{clock(span.end)}
         </span>
         {feed && span.mode === 'scroll' && !span.intention && <span className="span-tag">Feed</span>}
-        {focus && !hideFocusTag && <span className="span-tag span-tag-focus">Focus block</span>}
+        {tag && !hideFocusTag && <span className="span-tag span-tag-focus">{tag}</span>}
         {span.intention && (
           <span className="span-intent">
             Came to {intentionLabel(span.intention).toLowerCase()} · stayed {minutes(len)}
