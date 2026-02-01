@@ -189,7 +189,7 @@ Chrome starts the Mac app as a native messaging host only if a manifest names th
 
 3. In the extension's dashboard, open **Settings** and click **Connect the Mac app**, then allow the permission Chrome asks for.
 
-Within 2 minutes the app's sidebar shows **Chrome connected**, and its window adds Chrome's sites and feed sessions next to your apps. The protocol, troubleshooting and uninstall steps are in [docs/desktop.md](docs/desktop.md).
+Within 2 minutes the app's sidebar shows **Chrome connected**, and its window adds Chrome's sites and feed sessions next to your apps. The protocol and uninstall steps are in [docs/desktop.md](docs/desktop.md).
 
 ## Development
 
@@ -239,13 +239,13 @@ The spec sets budgets for every part (section 18 of the [spec](docs/superpowers/
 
 - Tracking on the six feeds and, if you allow it, every site, with modes, categories and on-device topics.
 - The extension's dashboard: Today, Week, Feeds, Sites, Limits, Settings and a share card.
-- Focus tools: site blocks, daily limits and schedules, feature blocks on five platforms (LinkedIn by URL only), a focus timer, reminders and nudges.
+- Focus tools: site blocks, daily limits and schedules, feature blocks on all six platforms (LinkedIn by URL only, the others also inside the page), a focus timer, reminders and nudges.
 - The Mac app: app recording, the window and menu bar panel, focus sessions that hide distracting apps, Settings, first run, and sync with the extension.
 
 **Not done yet**
 
 - No toolbar popup or onboarding in the extension: the icon opens the dashboard, and sites are granted from it.
-- The rollup rebuild for a heavy day runs over its 150 ms budget in Chrome.
+- The rollup rebuild budget (150 ms for a heavy day) is checked only in a Node benchmark so far; it isn't measured in Chrome yet.
 - The Mac app is unsigned and not notarised, so macOS warns on first open; there is no download, only a build from source.
 - Connecting the Mac app to Chrome needs the native messaging manifest written by hand (step 4 of the quickstart): the app's Settings has no field for the extension id.
 - No Chrome Web Store listing.
