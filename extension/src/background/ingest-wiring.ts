@@ -41,9 +41,9 @@ export function startTracking(
     rollups,
     // The live totals the focus tools' daily limits read (#27).
     attended: {
-      async addAttended(batchId, spans) {
+      async addAttended(batchId, spans, source) {
         await liveUsage.addAttended(batchId, spans);
-        nudges.attended(spans);
+        nudges.attended(spans, source);
       },
     },
     newId: () => crypto.randomUUID(),
