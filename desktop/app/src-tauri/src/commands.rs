@@ -25,6 +25,7 @@ pub struct Today {
     /// The mode of the app in front right now, if it counts.
     current: Option<Mode>,
     paused_until: Option<i64>,
+    focus_until: Option<i64>,
 }
 
 #[tauri::command]
@@ -35,15 +36,16 @@ pub fn today(recorder: State<'_, Arc<Recorder>>, since: i64) -> AppResult<Today>
     if let Some((mode, started_at, last_at)) = current {
         *by_mode.entry(mode).or_default() += (last_at - started_at.max(since)).max(0);
     }
-    let paused_until = recorder
-        .settings
-        .lock()?
-        .paused_until
-        .filter(|&until| until > now);
+    let (paused_until, focus_until) = {
+        let settings = recorder.settings.lock()?;
+        let live = |at: Option<i64>| at.filter(|&until| until > now);
+        (live(settings.paused_until), live(settings.focus_until))
+    };
     Ok(Today {
         by_mode,
         current: current.map(|(mode, _, _)| mode),
         paused_until,
+        focus_until,
     })
 }
 
@@ -68,6 +70,7 @@ pub fn resume(recorder: State<'_, Arc<Recorder>>) -> AppResult<()> {
 pub struct SettingsView {
     extension_id: Option<String>,
     excluded_apps: Vec<String>,
+    distraction_apps: Vec<String>,
     launch_at_login: bool,
 }
 
@@ -77,6 +80,7 @@ pub fn get_settings(app: AppHandle, recorder: State<'_, Arc<Recorder>>) -> AppRe
     Ok(SettingsView {
         extension_id: settings.extension_id,
         excluded_apps: settings.excluded_apps,
+        distraction_apps: settings.distraction_apps,
         launch_at_login: app.autolaunch().is_enabled()?,
     })
 }
@@ -93,16 +97,48 @@ pub fn set_launch_at_login(app: AppHandle, enabled: bool) -> AppResult<()> {
     Ok(())
 }
 
-#[tauri::command]
-pub fn set_excluded_apps(recorder: State<'_, Arc<Recorder>>, apps: Vec<String>) -> AppResult<()> {
-    let mut apps: Vec<String> = apps
+/// Trimmed, without blanks or case-insensitive duplicates.
+fn clean_ids(ids: Vec<String>) -> Vec<String> {
+    let mut ids: Vec<String> = ids
         .into_iter()
         .map(|id| id.trim().to_owned())
         .filter(|id| !id.is_empty())
         .collect();
-    apps.sort_unstable_by_key(|id| id.to_lowercase());
-    apps.dedup_by_key(|id| id.to_lowercase());
+    ids.sort_unstable_by_key(|id| id.to_lowercase());
+    ids.dedup_by_key(|id| id.to_lowercase());
+    ids
+}
+
+#[tauri::command]
+pub fn set_excluded_apps(recorder: State<'_, Arc<Recorder>>, apps: Vec<String>) -> AppResult<()> {
+    let apps = clean_ids(apps);
     recorder.update_settings(|s| s.excluded_apps = apps)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_distraction_apps(
+    recorder: State<'_, Arc<Recorder>>,
+    apps: Vec<String>,
+) -> AppResult<()> {
+    let apps = clean_ids(apps);
+    recorder.update_settings(|s| s.distraction_apps = apps)?;
+    Ok(())
+}
+
+/// Starts a Focus session: distraction apps are hidden until it ends.
+#[tauri::command]
+pub fn start_focus(recorder: State<'_, Arc<Recorder>>, minutes: u32) -> AppResult<i64> {
+    let until = now_ms() + i64::from(minutes) * 60_000;
+    recorder.update_settings(|s| s.focus_until = Some(until))?;
+    tracing::info!(minutes, "focus started");
+    Ok(until)
+}
+
+#[tauri::command]
+pub fn stop_focus(recorder: State<'_, Arc<Recorder>>) -> AppResult<()> {
+    recorder.update_settings(|s| s.focus_until = None)?;
+    tracing::info!("focus stopped");
     Ok(())
 }
 
