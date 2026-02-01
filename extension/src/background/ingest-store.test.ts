@@ -291,6 +291,29 @@ describe('ingest pipeline', () => {
     expect(await db.count('visits')).toBe(0);
   });
 
+  it('never stores a banking site, and stores no web visit without a category list', async () => {
+    grant('https://*/*');
+    await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, scope: 'browser' });
+    const web = () =>
+      batch('web', [
+        activity('chase.com', [seg('other', NOW - 5_000, 1_000)], { categoryHint: 'longform' }),
+      ]);
+    await expect(
+      createIngest({ ...deps, categories: null })(web(), sender('https://www.chase.com/')),
+    ).resolves.toEqual({ accepted: 0 });
+    const banks: CategoryLookup = { category: (d) => (d === 'chase.com' ? 'banking' : null) };
+    await expect(
+      createIngest({ ...deps, categories: banks })(web(), sender('https://www.chase.com/')),
+    ).resolves.toEqual({ accepted: 0 });
+    expect(await db.count('visits')).toBe(0);
+    // Platform batches don't depend on the list.
+    await createIngest({ ...deps, categories: null })(
+      batch('youtube', [activity('youtube.com', [seg('scroll', NOW - 5_000, 1_000)])]),
+      sender(YOUTUBE),
+    );
+    expect(await db.count('visits')).toBe(1);
+  });
+
   it('rejects forged scopes, ungranted platforms, oversized batches and foreign senders', async () => {
     const ingest = createIngest(deps);
     const ok = () => batch('youtube', [page(NOW - 1_000)]);
