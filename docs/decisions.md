@@ -190,3 +190,8 @@ Users set three kinds: time, interval (attended screen time) and behaviour (time
 
 ## D43. Always on
 Tracking starts once enabled and never needs a timer. Outside Chrome, the desktop companion covers the gap: it starts at login by default and syncs on reconnect. *Limit:* a browser extension cannot run while Chrome is closed; the companion is the honest way to cover that time.
+
+## D44. The Mac app is the home; the extension is its browser sensor
+The owner asked whether NeuralFeed should be a Mac app instead of a Chrome extension. Decision: the Mac app (Tauri 2) becomes the main product, holding the dashboard, notifications, reminders, app tracking and focus sessions. The extension stays as the in-browser sensor and blocker. It also works on its own, through a dashboard built from the same shared UI package.
+
+*Rejected:* a Mac-only app. Without the extension it cannot tell a feed from an article, or followed from suggested, unless it uses Accessibility scraping or screen recording across all tabs. That is invasive, fragile and worse for privacy.
