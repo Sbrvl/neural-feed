@@ -14,6 +14,7 @@ from typing import Final
 
 import numpy as np
 import structlog
+from numpy.typing import NDArray
 
 from neuralfeed.scoring import NETWORKS, Atlas, Network
 
@@ -67,7 +68,7 @@ def load_schaefer_fsaverage5(cache_dir: Path) -> Atlas:
     return Atlas(labels=labels, network_parcels=network_parcels(names))
 
 
-def _project_schaefer(data_dir: Path) -> tuple[np.ndarray, list[str]]:
+def _project_schaefer(data_dir: Path) -> tuple[NDArray[np.int_], list[str]]:
     from nilearn import datasets, surface  # noqa: PLC0415 - heavy import, only needed once
 
     schaefer = datasets.fetch_atlas_schaefer_2018(
