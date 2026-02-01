@@ -100,8 +100,8 @@ Three seconds is about the time needed to take in a short post; moving on sooner
 
 - **Week over week** (`weekOverWeek`): change and relative change for each number. Relative change is undefined when last week was 0.
 - **Weeks compare per day.** Feed time, focus blocks and after bedtime add up over a week, so they are divided by the number of days with data before comparing. A partial week, or a week with days away, then compares fairly.
-- **Today compares rates and shares only** (active share, switches per hour, chosen for you, quick skips). Totals grow through the day, so a morning would always look low against whole days.
-- **Which numbers moved most.** Once at least **7 days** of earlier data exist, each number gets a robust z-score against its own history: the earlier days for Today, up to the last **4 weeks** for Week.
+- **Today is not compared while it runs.** Every number builds up through the day in its own rhythm (work in the morning, feeds in the evening), and rollups keep only attended time per hour, not modes or sources per hour, so a morning cannot be compared fairly with whole days. `todayReadout` gives a live summary instead; once the day closes, `dayReadout` compares it with earlier whole days on every number.
+- **Which numbers moved most.** Once at least **7 days** of earlier data exist, each number gets a robust z-score against its own history: the earlier days for a closed day, up to the last **4 weeks** for Week.
 
   `z = (value − median) / max(1.4826 × MAD, 0.05 × |median|)`, clamped to ±10.
 
@@ -111,14 +111,14 @@ Three seconds is about the time needed to take in a short post; moving on sooner
 
 ## 5. The readout
 
-`todayReadout` and `weekReadout` return one deterministic sentence and the movers behind it:
+`todayReadout`, `dayReadout` and `weekReadout` return one deterministic sentence and the movers behind it:
 
-| State      | When                          | Example                                                                                     |
-| ---------- | ----------------------------- | ------------------------------------------------------------------------------------------- |
-| Empty      | nothing recorded              | "Nothing recorded yet today."                                                               |
-| First week | not enough history            | "This week so far: 34 h 6 min on screen, 44% of it active. Comparisons start next week."    |
-| Steady     | nothing passed the thresholds | "Much like usual: 5 h on screen, 60% of it active."                                         |
-| Moved      | one or two movers             | "More of today was active than usual: 3 h of writing and deep reading, and fewer switches." |
+| State      | When                          | Example                                                                                        |
+| ---------- | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| Empty      | nothing recorded              | "Nothing recorded yet today."                                                                  |
+| First week | not enough history            | "This week so far: 34 h 6 min on screen, 44% of it active. Comparisons start next week."       |
+| Steady     | nothing passed the thresholds | "Much like usual: 5 h on screen, 60% of it active."                                            |
+| Moved      | one or two movers             | "More of that day was active than usual: 3 h of writing and deep reading, and fewer switches." |
 
 The lead number may carry a detail: the active or passive modes behind an active-share change, the format that holds at least half of the feed time behind a chosen-for-you change, or feed time per day. Every pairing of numbers and directions is tested to read as one sentence with no judgement words.
 

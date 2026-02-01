@@ -10,7 +10,7 @@ import {
 } from '../domain';
 import { suggestGoal } from '../goals';
 import { computeMetrics } from '../metrics/registry';
-import { todayReadout, weekReadout } from '../readout';
+import { dayReadout, weekReadout } from '../readout';
 import { addDays, dayKey } from '../time';
 import { generateSyntheticData, localInstant, seededRandom, syntheticRollups } from './synthetic';
 
@@ -111,8 +111,8 @@ describe('golden synthetic month', () => {
       firstWeek: weekReadout({ week: weeks[0] ?? [], previousWeeks: [] }),
       secondWeek: weekReadout({ week: weeks[1] ?? [], previousWeeks: weeks.slice(0, 1) }),
       lastWeek: weekReadout({ week: weeks[4] ?? [], previousWeeks: weeks.slice(0, 4).reverse() }),
-      today: todayReadout({
-        today: on([lastDay]),
+      lastDay: dayReadout({
+        day: on([lastDay]),
         previousDays: data.days.slice(-29, -1).map((day) => on([day])),
       }),
       suggestion: suggestGoal(weeks[4] ?? []),
