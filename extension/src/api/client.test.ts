@@ -95,6 +95,40 @@ describe('api client', () => {
     const error = await failure(offline.analyze({ clipId, video }));
     expect(error.kind).toBe('network');
     expect(error.retryable).toBe(true);
+    expect(error.message).toBe('No server answered at https://nf.example.test. Is it running?');
+  });
+
+  it('says when the server took too long instead of showing the raw abort', async () => {
+    const slow = createApiClient({
+      serverUrl: SERVER,
+      apiKey: 'k',
+      timeoutMs: 15_000,
+      fetch: vi
+        .fn<typeof fetch>()
+        .mockRejectedValue(new DOMException('signal timed out', 'TimeoutError')),
+    });
+    expect((await failure(slow.info())).message).toBe(
+      'https://nf.example.test did not answer within 15 s.',
+    );
+  });
+
+  it('checks the key on /v1/auth-check: 204 means accepted, 401 means rejected', async () => {
+    const accepted = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    const good = createApiClient({ serverUrl: SERVER, apiKey: 'k1', fetch: accepted });
+    await expect(good.checkKey()).resolves.toBe(true);
+    expect(accepted.mock.calls[0]?.[0]).toMatch(/[^/]\/v1\/auth-check$/);
+    expect(accepted.mock.calls[0]?.[1]).toMatchObject({
+      method: 'GET',
+      headers: { Authorization: 'Bearer k1' },
+    });
+    const bad = createApiClient({ serverUrl: SERVER, apiKey: 'wrong', fetch: respond(401, {}) });
+    await expect(bad.checkKey()).resolves.toBe(false);
+  });
+
+  it('sends no Authorization header when no key is set', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    await createApiClient({ serverUrl: SERVER, apiKey: '', fetch: fetchMock }).checkKey();
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toEqual({});
   });
 });
 
