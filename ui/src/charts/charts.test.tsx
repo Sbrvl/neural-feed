@@ -246,9 +246,18 @@ describe('WeekStrips', () => {
     await expectAccessible(container);
   });
 
-  it('can be a quiet picture with no keyboard stops', () => {
-    render(<WeekStrips days={week} interactive={false} />);
-    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+  it('is a quiet picture with a text summary when not interactive', async () => {
+    const { container } = render(<WeekStrips days={week} interactive={false} notInstalled={1} />);
+    expect(container.querySelector('[tabindex]')).toBeNull();
+    expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.textContent).not.toMatch(/arrow keys/);
+    const days = within(screen.getByRole('list', { name: 'Each day of the week by mode' }));
+    expect(days.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Mon: not installed yet',
+      'Tue: 2 h, mostly Create',
+      'Wed: 30 min, mostly Learn',
+    ]);
+    await expectAccessible(container);
   });
 });
 
