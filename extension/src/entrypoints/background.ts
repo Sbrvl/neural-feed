@@ -34,7 +34,8 @@ export default defineBackground(() => {
   });
 
   browser.commands.onCommand.addListener((command) => {
-    if (command === 'open-dashboard') void browser.runtime.openOptionsPage();
+    if (command === 'open-dashboard')
+      void browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html') });
     if (command !== 'toggle-session') return;
     void sessionState
       .getValue()
@@ -44,6 +45,7 @@ export default defineBackground(() => {
   });
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason === 'install') void browser.runtime.openOptionsPage();
+    if (reason === 'install')
+      void browser.tabs.create({ url: browser.runtime.getURL('/onboarding.html') });
   });
 });
