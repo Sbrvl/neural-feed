@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Annotated, Any, Final
 
 import structlog
-from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from limits import RateLimitItem, parse
@@ -220,6 +220,17 @@ async def info(runtime: RuntimeDep) -> Info:
         max_duration_s=settings.max_duration_s,
         accepted_media_types=ACCEPTED_MEDIA_TYPES,
     )
+
+
+@router.get("/v1/auth-check", status_code=204, responses={401: {"model": ErrorBody}})
+async def auth_check(runtime: RuntimeDep, credentials: Credentials) -> Response:
+    """204 when the request's key is accepted, or when the server needs none.
+
+    Not rate-limited, so clients can check a key during setup without spending the
+    analyze quota. The key comparison is constant-time.
+    """
+    _authorize(runtime.settings, credentials)
+    return Response(status_code=204)
 
 
 @router.post(

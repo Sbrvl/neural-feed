@@ -18,6 +18,18 @@ export function formatRelative(relative: Relative): string {
   }
 }
 
+/** Values only, for a column headed "vs usual". */
+export function formatRelativeShort(relative: Relative): string {
+  switch (relative.state) {
+    case 'calibrating':
+      return `${String(relative.clips)}/${String(relative.needed)}`;
+    case 'empty':
+      return '—';
+    case 'ready':
+      return formatSigned(relative.relative);
+  }
+}
+
 export function formatElapsed(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -50,4 +62,15 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
 
 export function formatWhen(timestamp: number): string {
   return dateTime.format(timestamp);
+}
+
+const day = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
+
+/** "Fri 18 Dec", without the commas some locales add. */
+export function formatDay(timestamp: number): string {
+  return day.format(timestamp).replaceAll(',', '');
 }

@@ -5,6 +5,7 @@ import { readSession } from '../../sessions';
 import type { ErrorFix, SessionState } from '../../session';
 import { modeSetting } from '../../settings';
 import { useNow, useResults, useSessionState, useStored } from '../../ui/hooks';
+import { PLATFORM_LABEL, formatDay } from '../../ui/format';
 import { describeSession } from '../../ui/sentence';
 import { PopupView } from './PopupView';
 import './popup.css';
@@ -22,7 +23,7 @@ export function Popup() {
   const state = useSessionState();
   const mode = useStored(modeSetting);
   const sessionId = state ? sessionIdOf(state) : null;
-  const [loaded] = useResults(
+  const [loaded, retry] = useResults(
     async (repo) => {
       // After a browser restart the last session is no longer in session storage: use the newest.
       const shown =
@@ -42,7 +43,11 @@ export function Popup() {
     loaded.status === 'ready'
       ? (() => {
           const { relative, deltas } = readSession(...loaded.value);
-          return { relative, sentence: describeSession(relative, deltas) };
+          const first = loaded.value[0][0];
+          const context = first
+            ? `${PLATFORM_LABEL[first.platform]} · ${formatDay(first.recordedAt)}`
+            : null;
+          return { relative, sentence: describeSession(relative, deltas), context };
         })()
       : null;
 
@@ -51,6 +56,8 @@ export function Popup() {
       state={state}
       mode={mode}
       reading={reading}
+      failed={loaded.status === 'error'}
+      onRetry={retry}
       now={now}
       busy={busy}
       onToggle={() => {

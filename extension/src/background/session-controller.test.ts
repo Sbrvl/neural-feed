@@ -172,6 +172,22 @@ describe('session controller', () => {
     expect(deps.closeRecorder).toHaveBeenCalled();
   });
 
+  it('clears an earlier error when the user stops the session', async () => {
+    const { controller } = setup();
+    await controller.start();
+    await controller.analysisResult({
+      source: 'server',
+      sessionId: 'id-1',
+      clipId: 'c',
+      platform: 'tiktok',
+      recordedAt: 2_000,
+      outcome: { ok: false, error: { kind: 'http', status: 401, message: 'Unauthorized' } },
+      pending: 0,
+      capturing: true,
+    });
+    expect((await controller.stop('user')).error).toBeNull();
+  });
+
   it('drops a result that arrives after the user deleted their history', async () => {
     const { deps, controller } = setup();
     await historyClearedAt.setValue(500);
