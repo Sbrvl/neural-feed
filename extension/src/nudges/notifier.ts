@@ -1,3 +1,5 @@
+import type { NotificationPrivacy } from './schema';
+
 /** The dashboard view a notification opens. */
 export type DashboardRoute = 'today' | 'week';
 
@@ -43,17 +45,23 @@ export const chromeNotifier: Notifier = {
   },
 };
 
+/** What a notification says under the `generic` notification privacy setting. */
+export const GENERIC_COPY = { title: 'NeuralFeed', body: 'NeuralFeed reminder' } as const;
+
 /**
  * Sends notifications to the Mac app while it is connected, and through Chrome otherwise or
- * when the app can't be reached, so a nudge is never lost to a broken bridge.
+ * when the app can't be reached, so a nudge is never lost to a broken bridge. Under the
+ * `generic` privacy setting, neither shows what the nudge says.
  */
 export function routedNotifier(deps: {
   chrome: Notifier;
   native: NativeNotifier;
   connected(): Promise<boolean>;
+  privacy(): Promise<NotificationPrivacy>;
 }): Notifier {
   return {
-    async show(nudge) {
+    async show(shown) {
+      const nudge = (await deps.privacy()) === 'generic' ? { ...shown, ...GENERIC_COPY } : shown;
       if (await deps.connected()) {
         try {
           await deps.native.show(nudge);
