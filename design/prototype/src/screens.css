@@ -2485,12 +2485,6 @@
   background: var(--text-3);
   opacity: 0.22;
 }
-.strip-stub {
-  margin-left: auto;
-  color: var(--text-3);
-  font-size: 11px;
-  white-space: nowrap;
-}
 .hero .hero-sentence {
   max-width: 34ch;
 }
