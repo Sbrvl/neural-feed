@@ -1,5 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { PLATFORM_DOMAINS } from './constants';
 import { PLATFORMS } from './domain';
 import { isRegistrableDomain, PLATFORM_ORIGINS, platformForHost, registrableDomain } from './hosts';
 
@@ -95,5 +96,13 @@ describe('platforms', () => {
     expect(platformForHost('x.com')).toBe('x');
     expect(platformForHost('youtube.com.evil.example')).toBeNull();
     expect(platformForHost('www.chase.com')).toBeNull();
+  });
+
+  it('record every origin under its platform’s domain', () => {
+    for (const platform of PLATFORMS)
+      for (const origin of PLATFORM_ORIGINS[platform])
+        expect(registrableDomain(new URL(origin.replace('/*', '/')).hostname)).toBe(
+          PLATFORM_DOMAINS[platform],
+        );
   });
 });
