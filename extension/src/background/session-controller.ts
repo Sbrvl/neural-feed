@@ -219,7 +219,9 @@ export function createSessionController(deps: ControllerDeps) {
   return {
     start: serial(start),
     stop: serial(stop),
-    captureConfig: serial(captureConfig),
+    // Not serialized: queued commands such as clipChanged wait on the recorder, and the recorder
+    // waits on this answer, so queueing it behind them would deadlock.
+    captureConfig,
     clipChanged: serial(clipChanged),
     clipRecorded: serial(clipRecorded),
     analysisResult: serial(analysisResult),
