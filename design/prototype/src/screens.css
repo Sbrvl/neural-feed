@@ -3093,6 +3093,9 @@ fieldset.field {
 .rule-domain {
   font-weight: var(--weight-medium);
 }
+.rule-since {
+  color: var(--text-3);
+}
 .rule-summary {
   display: flex;
   align-items: center;
@@ -3470,6 +3473,9 @@ fieldset.field {
   }
   .rule-when {
     flex-basis: 100%;
+  }
+  .rule-since {
+    display: none;
   }
 }
 
