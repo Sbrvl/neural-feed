@@ -321,6 +321,14 @@ pub struct Rollup {
     pub data: serde_json::Map<String, serde_json::Value>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryBounds {
+    pub first_rollup_day: Option<String>,
+    pub first_event_at: Option<i64>,
+    pub scopes: Vec<String>,
+}
+
 /// What the app tells the extension to enforce: settings, site rules and feature-block
 /// switches. The app owns it; the extension applies it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -400,6 +408,27 @@ impl Store {
     }
 
     /// Every stored rollup for a day.
+    /// Where history starts: the first day with a rollup, the first app span, and every scope
+    /// the extension has sent, for the screens' first-week states and feed switches.
+    pub fn history_bounds(&self) -> Result<HistoryBounds> {
+        let (first_rollup_day, first_event_at) = self.conn.query_row(
+            "SELECT (SELECT MIN(day) FROM rollups), (SELECT MIN(started_at) FROM events)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let mut statement = self
+            .conn
+            .prepare_cached("SELECT DISTINCT scope FROM rollups ORDER BY scope")?;
+        let scopes = statement
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(HistoryBounds {
+            first_rollup_day,
+            first_event_at,
+            scopes,
+        })
+    }
+
     pub fn rollups(&self, day: &str) -> Result<Vec<Rollup>> {
         self.rollups_between(day, day)
     }
@@ -861,6 +890,28 @@ mod tests {
 
         q.wipe_browser().unwrap();
         assert!(!q.wipe_requested().unwrap());
+    }
+
+    #[test]
+    fn history_starts_at_the_first_rollup_or_span() {
+        let mut q = Store::open_in_memory().unwrap();
+        let empty = q.history_bounds().unwrap();
+        assert_eq!(empty.first_rollup_day, None);
+        assert_eq!(empty.first_event_at, None);
+        q.push(&event(5_000, 6_000, Mode::Create)).unwrap();
+        q.push(&event(2_000, 3_000, Mode::Create)).unwrap();
+        q.put_rollups(
+            &[
+                rollup("2026-12-19", "youtube", true, 1),
+                rollup("2026-12-18", "web", true, 1),
+            ],
+            0,
+        )
+        .unwrap();
+        let bounds = q.history_bounds().unwrap();
+        assert_eq!(bounds.first_rollup_day.as_deref(), Some("2026-12-18"));
+        assert_eq!(bounds.first_event_at, Some(2_000));
+        assert_eq!(bounds.scopes, vec!["web", "youtube"]);
     }
 
     #[test]

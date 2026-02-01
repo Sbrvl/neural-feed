@@ -6,7 +6,7 @@ use std::sync::Arc;
 use base64::Engine;
 use neuralfeed_desktop_core::catalogue::AppInfo;
 use neuralfeed_desktop_core::model::DesktopAppEvent;
-use neuralfeed_desktop_core::store::{BrowserConfig, RecordedSpan, Rollup};
+use neuralfeed_desktop_core::store::{BrowserConfig, HistoryBounds, RecordedSpan, Rollup};
 use neuralfeed_desktop_core::{manifest, now_ms, paths, platform};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -115,20 +115,24 @@ pub struct SettingsView {
     extension_seen_at: Option<i64>,
     excluded_apps: Vec<String>,
     distraction_apps: Vec<String>,
+    #[serde(flatten)]
+    history: HistoryBounds,
 }
 
 #[tauri::command]
 pub fn get_settings(app: AppHandle, recorder: State<'_, Arc<Recorder>>) -> AppResult<SettingsView> {
     let settings = recorder.settings.lock()?.clone();
+    let store = recorder.store.lock()?;
     Ok(SettingsView {
         record_apps: settings.record_apps,
         onboarded: settings.onboarded,
         menu_bar_ring: settings.menu_bar_ring,
         launch_at_login: app.autolaunch().is_enabled()?,
         extension_id: settings.extension_id,
-        extension_seen_at: recorder.store.lock()?.extension_seen_at()?,
+        extension_seen_at: store.extension_seen_at()?,
         excluded_apps: settings.excluded_apps,
         distraction_apps: settings.distraction_apps,
+        history: store.history_bounds()?,
     })
 }
 
