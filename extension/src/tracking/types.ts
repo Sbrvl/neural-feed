@@ -1,5 +1,5 @@
 import type { PlatformAdapter } from '../adapters/types';
-import type { ContentEvent, ItemKey } from '../core/domain';
+import type { ContentEvent, ItemKey } from '@neuralfeed/core/domain';
 import type { CategoryLookup } from './domains';
 
 /** The tracker samples attention this often; each tick goes to one focal item (D21). */

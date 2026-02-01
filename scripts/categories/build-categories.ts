@@ -8,10 +8,10 @@
  */
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import type { Category } from '../../extension/src/core/domain.ts';
+import type { Category } from '@neuralfeed/core/domain';
 import { CURATED_CATEGORIES } from '../../extension/src/categories/curated.ts';
-import type { SensitiveCategory } from '../../extension/src/core/domain.ts';
-import { registrableDomain } from '../../extension/src/core/hosts.ts';
+import type { SensitiveCategory } from '@neuralfeed/core/domain';
+import { registrableDomain } from '@neuralfeed/core/hosts';
 import { cachedDownload, EXTENSION_DIR, writeOutput } from '../lib/files.ts';
 
 const UT1 = {

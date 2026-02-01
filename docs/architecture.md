@@ -80,13 +80,13 @@ NeuralFeed 3 (see `docs/superpowers/specs/2026-12-19-attention-diet-design.md`, 
 
 | Module | Owns | May import |
 |---|---|---|
-| `src/core/` | `domain.ts` (zod schemas and types for items, impressions, sessions, visits, daily rollups, content events and desktop app events), `hosts.ts` (platform origins, registrable domains), `time.ts` (day keys and `dayStart` with the 04:00 rollover), `taxonomy.ts` (24 topics), `metrics/types.ts` (the five headline numbers and the Feeds drill-down) | `zod` and itself |
+| `packages/core/` (`@neuralfeed/core`) | `domain.ts` (zod schemas and types for items, impressions, sessions, visits, daily rollups, content events and desktop app events), `hosts.ts` (platform origins, registrable domains), `time.ts` (day keys and `dayStart` with the 04:00 rollover), `taxonomy.ts` (24 topics), `metrics/types.ts` (the five headline numbers and the Feeds drill-down) | `zod` and itself |
 | `src/adapters/` | `PlatformAdapter`: reads one feed platform's DOM. No timers, observers or page changes. | `core` |
 | `src/tracking/` | `AttentionTracker`: the content-side timers and observers that drive an adapter (none on other sites) and emit `ContentEvent`s | `core`, `adapters` |
 | `src/storage/` | `db.ts`: IndexedDB version 2 (`items`, `impressions`, `sessions`, `visits`, `daily`, plus the v2 `clips` and `uploads`) | `core` |
 | `src/background/` | `ingest`: `validateBatch` checks each batch before anything is stored | everything but `entrypoints` |
 
-**`core` is pure (D27).** It runs without a browser: ESLint forbids browser, storage and UI imports and globals in `src/core/**`, and `pnpm typecheck` also compiles it against `tsconfig.core.json`, which has the ECMAScript library only. Every exported function in it has tests, with fast-check properties where there is an invariant.
+**`core` is pure (D27, D44).** It is a workspace package, `@neuralfeed/core`, shipped as TypeScript source (its `exports` map to `src/`, with no build step) and imported by subpath, for example `@neuralfeed/core/rollup/build`. The extension uses it today and the Mac app will run it in its webview. It runs without a browser: its ESLint config forbids browser, storage, UI and Node imports and globals, and its `tsconfig.json` has the ECMAScript library only and no ambient types. Every exported function in it has tests, with fast-check properties where there is an invariant.
 
 **Data flow.** The content script's tracker emits `activity` events (ordered mode segments, keystroke and word counts, and a text sample on long-form pages) on every tracked site, and `item`, `impression` and `page` events on feeds. Every event and batch has an id made in the page, so retries are stored once. The batcher sends them as one `ingest` message (at most 50 events, every 5 s and on hide). The desktop companion sends `DesktopAppEvent`s over native messaging.
 

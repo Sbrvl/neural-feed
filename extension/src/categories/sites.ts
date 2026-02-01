@@ -1,6 +1,11 @@
 import { z } from 'zod';
-import { CategorySchema, DomainSchema, SENSITIVE_CATEGORIES, type Category } from '../core/domain';
-import { registrableDomain } from '../core/hosts';
+import {
+  CategorySchema,
+  DomainSchema,
+  SENSITIVE_CATEGORIES,
+  type Category,
+} from '@neuralfeed/core/domain';
+import { registrableDomain } from '@neuralfeed/core/hosts';
 import { CURATED_CATEGORIES } from './curated';
 import domainsJson from './lists/domains.json';
 import sensitiveJson from './lists/sensitive.json';

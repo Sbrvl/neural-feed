@@ -1,5 +1,5 @@
 import { defineConfig } from 'wxt';
-import { PLATFORM_ORIGINS } from './src/core/hosts';
+import { PLATFORM_ORIGINS } from '@neuralfeed/core/hosts';
 
 export default defineConfig({
   srcDir: 'src',

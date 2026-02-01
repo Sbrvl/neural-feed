@@ -1,4 +1,4 @@
-import { PLATFORM_ORIGINS } from '../core/hosts';
+import { PLATFORM_ORIGINS } from '@neuralfeed/core/hosts';
 import {
   applyDynamicRules,
   blockedSites,
