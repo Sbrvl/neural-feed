@@ -1,4 +1,5 @@
 import { startTracking } from '../background/ingest-wiring';
+import { registerDesktopBridge } from '../bridge';
 import { openDatabase } from '../storage/db';
 import { registerFocusTools } from '../focus/background';
 import { largestUsage, liveUsage, visitsUsage } from '../focus/usage';
@@ -15,8 +16,10 @@ const LENS_SETTINGS = [
 ];
 
 export default defineBackground(() => {
-  startTracking(openDatabase());
-  registerFocusTools({ usage: largestUsage(liveUsage, visitsUsage(openDatabase())) });
+  const db = openDatabase();
+  const rollups = startTracking(db);
+  registerFocusTools({ usage: largestUsage(liveUsage, visitsUsage(db)) });
+  registerDesktopBridge({ db, rollups });
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === 'update') void browser.storage.local.remove(LENS_SETTINGS);
