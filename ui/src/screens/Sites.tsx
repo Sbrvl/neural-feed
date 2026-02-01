@@ -46,7 +46,7 @@ export default function SitesScreen() {
   const state = useData(`sites:${param ?? ''}`, (source) => loadSites(source, param));
   return (
     <Loaded state={state} label="Loading sites" tiles={0}>
-      {(data) => <Sites data={data} />}
+      {(data) => <Sites data={data} reload={state.reload} />}
     </Loaded>
   );
 }
@@ -54,7 +54,7 @@ export default function SitesScreen() {
 const activeShare = (s: SiteTime) => ACTIVE_MODES.reduce((a, m) => a + (s.modes[m] ?? 0), 0);
 const modeList = (s: SiteTime) => MODES.filter((m) => s.modes[m]);
 
-function Sites({ data }: { data: SitesData }) {
+function Sites({ data, reload }: { data: SitesData; reload: () => void }) {
   const host = useHost();
   const toast = useToast();
   const [filter, setFilter] = useState<Filter>('all');
@@ -78,7 +78,16 @@ function Sites({ data }: { data: SitesData }) {
   const catMax = categories[0]?.[1] ?? 1;
   const exclude = async (domain: string) => {
     if (!host.excludeSite) return;
-    await host.excludeSite(domain);
+    try {
+      await host.excludeSite(domain);
+    } catch (error) {
+      console.error('NeuralFeed could not exclude a site', error);
+      toast({ text: `${domain} couldn’t be excluded. Try again.` });
+      return;
+    } finally {
+      // Read again either way: a failed step may still have changed what is stored.
+      reload();
+    }
     const undo = host.includeSite;
     toast({
       text: `${domain} excluded`,
