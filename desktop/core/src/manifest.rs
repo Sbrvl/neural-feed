@@ -153,7 +153,9 @@ pub fn install_all_in(
 }
 
 /// The origins an existing manifest allows, so connecting a second build (a store copy and an
-/// unpacked one) keeps the first. A missing file allows none; an unreadable one is an error.
+/// unpacked one) keeps the first. A missing file allows none; an unreadable one is an error. An
+/// entry that is not `chrome-extension://<id>/` is dropped with a warning, since Chrome would reject
+/// the whole manifest for it, and an `allowed_origins` that is not a list counts as empty.
 fn existing_origins(path: &Path) -> Result<Vec<String>> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
@@ -170,12 +172,82 @@ fn existing_origins(path: &Path) -> Result<Vec<String>> {
             path: path.to_owned(),
             source,
         })?;
-    Ok(existing["allowed_origins"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|origin| origin.as_str().map(str::to_owned))
+    let list = match &existing["allowed_origins"] {
+        serde_json::Value::Array(list) => list,
+        serde_json::Value::Null => return Ok(Vec::new()),
+        other => {
+            tracing::warn!(path = %path.display(), value = %other, "allowed_origins is not a list; ignoring it");
+            return Ok(Vec::new());
+        }
+    };
+    Ok(list
+        .iter()
+        .filter_map(|origin| match origin.as_str() {
+            Some(text) if is_extension_origin(text) => Some(text.to_owned()),
+            _ => {
+                tracing::warn!(path = %path.display(), %origin, "dropping an origin that is not an extension's");
+                None
+            }
+        })
         .collect())
+}
+
+/// `chrome-extension://<32 letters a to p>/`, the only origin form Chrome accepts here.
+fn is_extension_origin(origin: &str) -> bool {
+    origin
+        .strip_prefix("chrome-extension://")
+        .and_then(|rest| rest.strip_suffix('/'))
+        .is_some_and(|id| validate_extension_id(id).is_ok())
+}
+
+/// Takes `extension_id` out of the manifest in `dir`, pointing what is left at `host_path`; a
+/// manifest left allowing no extension is deleted. Returns whether the id was there.
+pub fn remove_in(dir: &Path, host_path: &Path, extension_id: &str) -> Result<bool> {
+    let mut manifest = manifest(host_path, extension_id)?;
+    let path = dir.join(format!("{HOST_NAME}.json"));
+    let origin = format!("chrome-extension://{extension_id}/");
+    let origins = existing_origins(&path)?;
+    if !origins.contains(&origin) {
+        return Ok(false);
+    }
+    let rest: Vec<_> = origins.into_iter().filter(|o| *o != origin).collect();
+    if rest.is_empty() {
+        std::fs::remove_file(&path).map_err(|source| Error::File {
+            path: path.clone(),
+            source,
+        })?;
+    } else {
+        manifest["allowed_origins"] = json!(rest);
+        write_atomically(&path, &serde_json::to_vec_pretty(&manifest)?)?;
+    }
+    tracing::info!(path = %path.display(), "removed an extension from the native messaging manifest");
+    Ok(true)
+}
+
+/// Takes `extension_id` out of every listed browser's manifest. Returns the browsers it was in,
+/// with whether taking it out worked; a browser whose manifest cannot be read is a failure.
+pub fn remove_all_in(
+    support: &Path,
+    host_path: &Path,
+    extension_id: &str,
+) -> Result<Vec<(&'static str, Result<()>)>> {
+    validate_extension_id(extension_id)?;
+    Ok(BROWSERS
+        .iter()
+        .filter_map(|browser| {
+            let dir = support.join(browser.folder()).join("NativeMessagingHosts");
+            match remove_in(&dir, host_path, extension_id) {
+                Ok(false) => None,
+                Ok(true) => Some((browser.name, Ok(()))),
+                Err(error) => Some((browser.name, Err(error))),
+            }
+        })
+        .collect())
+}
+
+/// Takes `extension_id` out of the manifest wherever a browser has it.
+pub fn remove(host_path: &Path, extension_id: &str) -> Result<Vec<(&'static str, Result<()>)>> {
+    remove_all_in(&support_dir()?, host_path, extension_id)
 }
 
 /// Writes the manifest into `dir`, keeping the extensions it already allows.
@@ -419,6 +491,58 @@ mod tests {
         // A readable file is never backed up.
         let again = install_in(dir.path(), Path::new("/new"), ID, BadFile::BackUp).unwrap();
         assert!(again.backup.is_none());
+    }
+
+    #[test]
+    fn drops_origins_that_are_not_an_extensions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("{HOST_NAME}.json"));
+        std::fs::write(
+            &path,
+            r#"{"allowed_origins":["chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","chrome-extension://*/",7,"chrome-extension://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/"]}"#,
+        )
+        .unwrap();
+        install_in(dir.path(), Path::new("/new"), ID, BadFile::Keep).unwrap();
+        assert_eq!(
+            origins(&path),
+            serde_json::json!([
+                "chrome-extension://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/",
+                format!("chrome-extension://{ID}/")
+            ])
+        );
+    }
+
+    #[test]
+    fn treats_allowed_origins_that_is_not_a_list_as_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("{HOST_NAME}.json"));
+        std::fs::write(&path, r#"{"allowed_origins":"chrome-extension://x/"}"#).unwrap();
+        install_in(dir.path(), Path::new("/new"), ID, BadFile::Keep).unwrap();
+        assert_eq!(
+            origins(&path),
+            serde_json::json!([format!("chrome-extension://{ID}/")])
+        );
+    }
+
+    #[test]
+    fn removes_one_id_and_deletes_the_manifest_with_the_last() {
+        let support = tempfile::tempdir().unwrap();
+        let host = Path::new("/new");
+        let attempts = install_all_in(support.path(), host, ID, BadFile::Keep).unwrap();
+        let path = attempts[0].result.as_ref().unwrap().path.clone();
+        install_all_in(support.path(), host, OTHER, BadFile::Keep).unwrap();
+        let removed = remove_all_in(support.path(), host, ID).unwrap();
+        assert_eq!(removed.len(), 1);
+        assert_eq!(removed[0].0, "Chrome");
+        assert!(removed[0].1.is_ok());
+        assert_eq!(
+            origins(&path),
+            serde_json::json!([format!("chrome-extension://{OTHER}/")])
+        );
+        // An id no browser has is in no result.
+        assert!(remove_all_in(support.path(), host, ID).unwrap().is_empty());
+        remove_all_in(support.path(), host, OTHER).unwrap();
+        assert!(!path.exists());
     }
 
     #[cfg(unix)]

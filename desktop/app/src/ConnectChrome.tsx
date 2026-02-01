@@ -33,10 +33,34 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
   // Only a malformed id marks the field; an app-side failure is not about what was typed.
   const [invalid, setInvalid] = useState(false);
   const [links, setLinks] = useState<BrowserLink[] | null>(null);
+  const [removed, setRemoved] = useState<string | null>(null);
+  const remove = (removing: string) => {
+    setLinks(null);
+    setRemoved(null);
+    setInvalid(false);
+    setError(null);
+    setBusy(true);
+    api
+      .disconnectChrome(removing)
+      .then((result) => {
+        const failed = failures(result);
+        if (failed) setError(failed);
+        const gone = result.filter((link) => link.error === null).map((link) => link.browser);
+        if (gone.length > 0) setRemoved(`Removed from ${gone.join(', ')}.`);
+        else if (!failed) setRemoved('No browser had this ID.');
+      })
+      .catch((caught: unknown) => {
+        setError(errorMessage(caught));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     const trimmed = id.trim();
     setLinks(null);
+    setRemoved(null);
     const malformed = !EXTENSION_ID.test(trimmed);
     setInvalid(malformed);
     if (malformed) {
@@ -91,7 +115,19 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
       </small>
       {savedId && (
         <p className="connect-chrome-current">
-          Connected now: <code>{savedId}</code>
+          Connected now: <code>{savedId}</code>{' '}
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            aria-label={`Remove ${savedId}`}
+            onClick={() => {
+              remove(savedId);
+            }}
+          >
+            Remove
+          </Button>
         </p>
       )}
       {error && (
@@ -107,6 +143,11 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
             .map((link) => link.browser)
             .join(', ')}
           . Reload the extension in chrome://extensions. {backups(links)} {failures(links)}
+        </p>
+      )}
+      {removed && (
+        <p role="status" className="connect-chrome-done">
+          {removed}
         </p>
       )}
     </form>

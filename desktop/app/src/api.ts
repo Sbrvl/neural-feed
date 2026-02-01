@@ -152,6 +152,9 @@ export const api = {
   openExtensionHelp: () => invoke<null>('open_extension_help'),
   /** Writes the browser link for this extension id in each browser; returns how each went. */
   connectChrome: (extensionId: string) => invoke<BrowserLink[]>('connect_chrome', { extensionId }),
+  /** Takes this extension id out of every browser's link; returns the browsers it was in. */
+  disconnectChrome: (extensionId: string) =>
+    invoke<BrowserLink[]>('disconnect_chrome', { extensionId }),
   startFocus: (minutes: number) => invoke<number>('start_focus', { minutes }),
   stopFocus: () => invoke<null>('stop_focus'),
   browserConfig: () => invoke<(BrowserConfig & { revision: number }) | null>('browser_config'),
