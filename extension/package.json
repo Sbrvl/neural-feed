@@ -13,11 +13,15 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@webext-core/messaging": "^4.0.2",
     "@wxt-dev/storage": "^1.4.0",
+    "chart.js": "^4.6.3",
     "idb": "^8.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -38,6 +42,7 @@
     "fake-indexeddb": "^6.2.9",
     "globals": "^17.15.0",
     "happy-dom": "^21.0.4",
+    "playwright": "1.66.1",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
