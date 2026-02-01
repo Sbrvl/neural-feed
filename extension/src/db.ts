@@ -12,6 +12,8 @@ export interface StoredClip {
 }
 
 export interface PendingUpload {
+  /** Where the user agreed to send this clip: 'demo' or the server URL. */
+  target: string;
   clipId: string;
   sessionId: string;
   platform: Platform;
