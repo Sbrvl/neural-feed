@@ -255,9 +255,15 @@ export function createConfigSync(now: () => number) {
       });
     },
 
-    /** Sends local edits, if any; called when a config item changes. */
-    changed(connection: Connection): Promise<void> {
-      return serial(() => pushIfChanged(connection));
+    /** Settles once the configs received so far are applied and answered. */
+    idle(): Promise<void> {
+      return queue.then(() => undefined);
+    },
+
+    /** Whether the local config differs from the one last agreed with the app. */
+    async dirty(): Promise<boolean> {
+      const { synced } = await configSyncItem.getValue();
+      return canonical(await readLocalConfig()) !== synced;
     },
 
     /** A config or unchanged message from the app, answer or push. */

@@ -8,7 +8,7 @@ import { Connection, Disconnected, HostError, type NativePort } from './connecti
 import { ingestAppEvents } from './ingest';
 import { CLOSE_GRACE_MS, MAX_PULL, PROTOCOL_VERSION, rollupMessages } from './messages';
 
-/** True while a connection to the Mac app is open and past `hello`. */
+/** True while the Mac app answers: set when a session gets past `hello`, cleared when one fails. */
 export const desktopConnected = storage.defineItem<boolean>('local:desktopConnected', {
   fallback: false,
 });
@@ -30,7 +30,9 @@ export const attemptsItem = storage.defineItem<number>('session:desktopAttempts'
 const loggedItem = storage.defineItem<string>('session:desktopLogged', { fallback: '' });
 
 export const BRIDGE_ALARM = 'neuralfeed-desktop';
-/** How often an open connection pulls app events and sends what changed. */
+/** A sync session (connect, sync, disconnect) runs this often while nothing else starts one. */
+export const SESSION_INTERVAL_MS = 2 * 60_000;
+/** How often a connection held open for the dashboard syncs. */
 export const SYNC_INTERVAL_MS = 30_000;
 /** Rebuilt rollups and config edits are sent this long after the last change. */
 export const PUSH_DEBOUNCE_MS = 2_000;
@@ -53,10 +55,18 @@ export interface BridgeDeps {
 }
 
 export interface DesktopBridge {
-  /** Connects, unless a connection is open or the permission isn't granted. */
+  /**
+   * Runs a sync session: connects, syncs and disconnects, unless the connection is held. Does
+   * nothing while a connection is open or the permission isn't granted.
+   */
   start(): Promise<void>;
   /** Pulls app events, then sends config edits and rollups that changed. */
   sync(): Promise<void>;
+  /**
+   * Keeps a connection open, syncing every SYNC_INTERVAL_MS, until the returned release is
+   * called: for the dashboard, while it is open.
+   */
+  hold(): () => void;
   /** Closes the connection and stops retrying, as when the permission is revoked. */
   stop(): Promise<void>;
 }
@@ -90,11 +100,28 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
   let debounce: ReturnType<typeof setTimeout> | undefined;
   /** Set by stop() and by a version mismatch: no retry until the next start(). */
   let stopped = false;
+  /** Open dashboards: while any is, the connection stays open. */
+  let holders = 0;
+
+  /** Ends a session cleanly: Chrome reports no disconnect to the side that closes. */
+  function end(connection: Connection): void {
+    if (link !== connection || holders > 0) return;
+    link = null;
+    clearInterval(interval);
+    interval = undefined;
+    connection.disconnect();
+  }
+
+  function keepSyncing(): void {
+    if (holders > 0 && link !== null && interval === undefined)
+      interval = setInterval(() => void sync(), SYNC_INTERVAL_MS);
+  }
 
   async function closed(connection: Connection, error: string | undefined): Promise<void> {
     if (link !== connection) return;
     link = null;
     clearInterval(interval);
+    interval = undefined;
     clearTimeout(debounce);
     await desktopConnected.setValue(false);
     if (stopped) return;
@@ -137,15 +164,20 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
       );
       return;
     }
-    await Promise.all([desktopConnected.setValue(true), browser.alarms.clear(BRIDGE_ALARM)]);
+    // The next session; a failure from here on replaces it with a retry.
+    await Promise.all([
+      desktopConnected.setValue(true),
+      browser.alarms.create(BRIDGE_ALARM, { when: deps.now() + SESSION_INTERVAL_MS }),
+    ]);
     // The first sync sends every day already rolled up, so the app gets the history.
     if ((await desktopLastSyncAt.getValue()) === null) {
       const keys = await (await deps.db).getAllKeys('daily');
       await markUnsent([...new Set(keys.map(([day]) => day))]);
     }
-    // The open port keeps the service worker alive, so a timer is enough here.
-    interval = setInterval(() => void sync(), SYNC_INTERVAL_MS);
     await sync();
+    // Held for the dashboard, the open port keeps the service worker alive, so a timer will do.
+    keepSyncing();
+    end(connection);
   }
 
   let marks: Promise<unknown> = Promise.resolve();
@@ -164,10 +196,35 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
       });
     });
 
+  /** Whether a session has something to send: config edits or rollups not yet sent. */
+  async function pending(): Promise<boolean> {
+    const unsent = await unsentDays.getValue();
+    return Object.values(unsent).some((generation) => generation > 0) || configSync.dirty();
+  }
+
+  /** Syncs PUSH_DEBOUNCE_MS after the last change, in a new session if none is open. */
   function soon(): void {
-    if (link === null) return;
     clearTimeout(debounce);
-    debounce = setTimeout(() => void sync(), PUSH_DEBOUNCE_MS);
+    debounce = setTimeout(() => {
+      if (stopped) return;
+      if (link !== null) {
+        void sync();
+        return;
+      }
+      // While backing off, the retry alarm brings the change along.
+      void (async () => {
+        if ((await attemptsItem.getValue()) === 0 && (await pending())) await start();
+      })().catch(report);
+    }, PUSH_DEBOUNCE_MS);
+  }
+
+  function start(): Promise<void> {
+    opening ??= open()
+      .catch(report)
+      .finally(() => {
+        opening = null;
+      });
+    return opening;
   }
 
   async function pullEvents(connection: Connection): Promise<void> {
@@ -232,6 +289,8 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
         await pullEvents(connection);
         await configSync.check(connection);
         await pushRollups(connection);
+        // A config the app pushed after an answer is applied, and any merge sent, before the end.
+        await configSync.idle();
         await desktopLastSyncAt.setValue(deps.now());
         // Only a full sync proves the app works: a host that says hello and then fails backs off.
         await Promise.all([attemptsItem.setValue(0), loggedItem.setValue('')]);
@@ -247,24 +306,38 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
   deps.rollups.onRebuilt((day) => {
     markUnsent([day]).then(soon, report);
   });
-  for (const item of CONFIG_ITEMS)
-    item.watch(() => {
-      if (link !== null) configSync.changed(link).catch(report);
-    });
+  // Edits made within PUSH_DEBOUNCE_MS of each other go out as one revision.
+  for (const item of CONFIG_ITEMS) item.watch(soon);
 
   return {
-    start() {
-      opening ??= open()
-        .catch(report)
-        .finally(() => {
-          opening = null;
-        });
-      return opening;
-    },
+    start,
     sync,
+    hold() {
+      holders++;
+      if (link === null) void start();
+      else keepSyncing();
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        holders--;
+        if (link !== null && holders === 0) {
+          const connection = link;
+          // A sync under way finishes first.
+          void (syncing ?? Promise.resolve()).then(() => {
+            end(connection);
+          });
+        }
+      };
+    },
     async stop() {
       stopped = true;
+      holders = 0;
+      clearTimeout(debounce);
       link?.disconnect();
+      link = null;
+      clearInterval(interval);
+      interval = undefined;
       await Promise.all([
         desktopConnected.setValue(false),
         attemptsItem.setValue(0),
