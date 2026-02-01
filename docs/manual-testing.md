@@ -105,6 +105,63 @@ Built from public references, not yet verified live: the ad marker
 Built from public references, not yet verified live: the `recommendation-source` and
 `subscribed` attributes, the search result unit and the video player's shadow root.
 
+## Desktop app (macOS)
+
+Build it first: `cd desktop/app && pnpm install && pnpm tauri build`, then move
+`desktop/target/release/bundle/macos/NeuralFeed.app` to `/Applications`.
+
+1. **First launch.** Right-click the app, **Open**, confirm the unsigned-app dialog.
+   - A three-line icon appears in the menu bar; there is no Dock icon.
+   - macOS shows a "Background item added" notice: launch at login was switched on.
+   - Expected: no Accessibility, Input Monitoring or Screen Recording prompt.
+2. **Recording.** Use an editor (for example VS Code or TextEdit) for two minutes, then click the
+   menu bar icon. The panel shows time under Create and "Now: Create". Open Preview for a minute:
+   Deep read appears.
+3. **Idle.** Leave the Mac untouched for two minutes, then open the panel: "Not counting right
+   now", and the minutes did not grow while you were away.
+4. **Browsers are skipped.** Use Chrome for a minute: app time does not grow.
+5. **Pause.** Click **Pause for 1 hour**: the panel shows "Paused until ..."; **Resume now**
+   brings it back.
+6. **Window.** Right-click the menu bar icon, **Open NeuralFeed**: the window opens with a Dock
+   icon and the sidebar (Today, Week, Feeds, Focus, Settings). Closing it keeps the menu bar icon
+   and removes the Dock icon. Opening the app again from Finder or Spotlight opens the window.
+7. **Focus.** On Focus, add an app you have open (for example Messages) to Distracting apps and
+   start a 25-minute session. The app hides within a second and hides again if you bring it back.
+   **End session**: it stays where it is. The first time, macOS asks to allow notifications;
+   allow them, start a 1-minute session (temporarily) or wait, and check "Focus session done".
+8. **Excluded apps.** In Settings, exclude your editor; its time stops growing.
+9. **Connect to Chrome.** Copy the extension id from `chrome://extensions` (Developer mode),
+   paste it in Settings, **Connect**. Check that
+   `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`
+   exists with the app's path and `chrome-extension://<id>/`, and that Settings says
+   "Connected to Chrome" plus any of Chrome Beta, Canary, Chromium, Brave or Edge you have, each
+   with the same file in its own `NativeMessagingHosts` folder. Once the extension's sync lands,
+   it pulls the app's events; until then, test the host by hand (below).
+10. **Move to Applications.** Open the app straight from the mounted disk image: the panel shows
+    "Move NeuralFeed to Applications", and Connect and Start at login refuse. Quit, drag it to
+    Applications, open it: the card is gone and Login Items lists NeuralFeed from
+    /Applications.
+11. **Sync after Chrome was closed.** Quit Chrome, use an editor for five minutes, open Chrome.
+    The extension receives those minutes on its next pull.
+12. **Launch at login.** Log out and in: the menu bar icon is back. Turn **Start at login** off in
+    Settings, log out and in: it does not start.
+13. **Quit and uninstall** as in `docs/desktop.md`.
+
+Talking to the native host without the extension (prints the hello reply):
+
+```sh
+python3 - <<'EOF'
+import json, struct, subprocess
+p = subprocess.Popen(["/Applications/NeuralFeed.app/Contents/MacOS/neuralfeed-desktop",
+                      "chrome-extension://test/"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+msg = json.dumps({"v": 1, "type": "hello"}).encode()
+p.stdin.write(struct.pack("=I", len(msg)) + msg); p.stdin.flush()
+n = struct.unpack("=I", p.stdout.read(4))[0]; print(json.loads(p.stdout.read(n)))
+EOF
+```
+
+Signing and notarisation need the maintainer's Apple Developer account and are not tested yet.
+
 ## Focus tools
 
 Needs a Chrome build loaded from `extension/.output/chrome-mv3` (`pnpm build`) and host access to
