@@ -5,6 +5,16 @@ import { api, errorMessage, type BrowserLink } from './api';
 /** Chrome extension ids are 32 letters from a to p (validate_extension_id in the core). */
 export const EXTENSION_ID = /^[a-p]{32}$/;
 
+/** Unreadable link files that were moved aside. */
+const backups = (links: BrowserLink[]) =>
+  links
+    .filter((link) => link.backup !== null)
+    .map(
+      (link) =>
+        `${link.browser}'s old link file could not be read; it was kept as ${link.backup ?? ''}.`,
+    )
+    .join(' ');
+
 /** The browsers that could not be connected, and why. */
 const failures = (links: BrowserLink[]) =>
   links
@@ -88,7 +98,7 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
             .filter((link) => link.error === null)
             .map((link) => link.browser)
             .join(', ')}
-          . Reload the extension in chrome://extensions. {failures(links)}
+          . Reload the extension in chrome://extensions. {backups(links)} {failures(links)}
         </p>
       )}
     </form>

@@ -75,7 +75,10 @@ pub fn run() -> AppResult<()> {
                     tracing::error!(%error, "handling a system event failed");
                 }
             });
-            register_from_here(app.handle())?;
+            // Never fatal: a bad browser file or login item must not stop the app launching.
+            if let Err(error) = register_from_here(app.handle()) {
+                tracing::error!(%error, "could not register this copy of the app");
+            }
             tray::build(app.handle())?;
             let recorder = app.state::<Arc<Recorder>>();
             let onboarded = recorder
@@ -139,7 +142,7 @@ fn register_from_here(app: &AppHandle) -> AppResult<()> {
     }
     if let Some(extension_id) = &settings.extension_id {
         // A browser that fails is logged, never fatal; with none updated, the next launch retries.
-        let attempts = manifest::install(&exe, extension_id)?;
+        let attempts = manifest::install(&exe, extension_id, manifest::BadFile::Keep)?;
         for attempt in &attempts {
             if let Err(error) = &attempt.result {
                 tracing::warn!(browser = attempt.browser, %error, "could not update the browser link");
