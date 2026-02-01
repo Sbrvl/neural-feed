@@ -1,0 +1,42 @@
+# docker compose up            -> mock backend on http://localhost:8000 (no GPU, no key)
+# docker compose --profile gpu up gpu   -> TRIBE v2 on an NVIDIA GPU, settings from .env
+services:
+  mock:
+    build:
+      context: ./service
+    image: neuralfeed-service:mock
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      BACKEND: mock
+      API_KEY: ${API_KEY:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    restart: unless-stopped
+
+  gpu:
+    profiles: ["gpu"]
+    build:
+      context: ./service
+      args:
+        WITH_TRIBE: "true"
+    image: neuralfeed-service:tribe
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      BACKEND: tribe
+    volumes:
+      - model-cache:/home/app/.cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  model-cache:
