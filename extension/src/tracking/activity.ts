@@ -36,12 +36,29 @@ export function isWritingTarget(target: EventTarget | null): boolean {
   return target.closest('[contenteditable]:not([contenteditable="false"])') !== null;
 }
 
-/** A playing video with some of it inside the viewport. */
-export function playingVideoInView(doc: Document, viewportHeight: number): boolean {
+/** A watched video covers at least this share of the viewport. */
+export const WATCHED_VIDEO_SHARE = 0.25;
+
+/**
+ * A video the user is plausibly watching: playing with sound, not a decorative loop, and
+ * covering WATCHED_VIDEO_SHARE of the viewport. Muted autoplay previews never count.
+ */
+export function watchedVideoInView(
+  doc: Document,
+  viewportWidth: number,
+  viewportHeight: number,
+): boolean {
   return Array.from(doc.querySelectorAll('video')).some((video) => {
-    if (video.paused || video.ended) return false;
+    if (video.paused || video.ended || video.muted || video.volume === 0 || video.loop)
+      return false;
     const rect = video.getBoundingClientRect();
-    return rect.width > 0 && rect.bottom > 0 && rect.top < viewportHeight;
+    const width = Math.min(rect.right, viewportWidth) - Math.max(rect.left, 0);
+    const height = Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0);
+    return (
+      width > 0 &&
+      height > 0 &&
+      width * height >= WATCHED_VIDEO_SHARE * viewportWidth * viewportHeight
+    );
   });
 }
 

@@ -11,6 +11,7 @@ import type { AttentionTracker } from './types';
  */
 
 export const START = 1_750_000_000_000;
+export const VIEWPORT_WIDTH = 1_000;
 
 /** A feed adapter over `[data-item]` elements; the feed is the home page. */
 export const fakeAdapter: PlatformAdapter = {
@@ -52,7 +53,7 @@ export interface Page {
   /** Steps only the wall clock, as an NTP correction does. */
   stepWallClock(ms: number): void;
   /** Places an element at `top` in the page (document coordinates) with a height. */
-  place(el: Element, top: number, height: number): void;
+  place(el: Element, top: number, height: number, width?: number): void;
   scrollTo(y: number): void;
   setPageHeight(height: number): void;
   setVisible(visible: boolean): void;
@@ -83,22 +84,23 @@ export function openPage(options: PageOptions): Page {
   let visible = true;
   let focused = true;
   let pageHeight = 10_000;
-  const layout = new WeakMap<Element, { top: number; height: number }>();
+  const layout = new WeakMap<Element, { top: number; height: number; width: number }>();
   setProperty(window, 'innerHeight', () => options.viewportHeight ?? 1_000);
+  setProperty(window, 'innerWidth', () => VIEWPORT_WIDTH);
   setProperty(window, 'scrollY', () => scrollY);
   setProperty(document, 'visibilityState', () => (visible ? 'visible' : 'hidden'));
   setProperty(document.documentElement, 'scrollHeight', () => pageHeight);
   vi.spyOn(document, 'hasFocus').mockImplementation(() => focused);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const box = layout.get(this) ?? { top: 0, height: 0 };
+    const box = layout.get(this) ?? { top: 0, height: 0, width: 0 };
     const top = box.top - scrollY;
     return {
       top,
       bottom: top + box.height,
       height: box.height,
-      width: box.height > 0 ? 100 : 0,
+      width: box.width,
       left: 0,
-      right: 100,
+      right: box.width,
       x: 0,
       y: top,
       toJSON: () => ({}),
@@ -132,8 +134,8 @@ export function openPage(options: PageOptions): Page {
     stepWallClock(ms) {
       vi.setSystemTime(Date.now() + ms);
     },
-    place(el, top, height) {
-      layout.set(el, { top, height });
+    place(el, top, height, width = VIEWPORT_WIDTH) {
+      layout.set(el, { top, height, width });
     },
     scrollTo(y) {
       scrollY = y;
