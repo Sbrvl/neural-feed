@@ -1,8 +1,11 @@
 NeuralFeed
 Copyright (c) 2026 NeuralFeed contributors. Licensed under the MIT License (see LICENSE).
 
-This repository does not include or redistribute any model weights. The inference
-service downloads them at runtime from their official sources, under their own licenses:
+The inference service does not include or redistribute any model weights; it downloads them
+at runtime from their official sources, under their own licenses. The browser extension
+bundles one small derived model and some data lists, listed at the end of this file.
+
+Inference service models:
 
 TRIBE v2 (Meta Platforms, Inc.)
   Code: https://github.com/facebookresearch/tribev2
@@ -29,3 +32,22 @@ Schaefer 2018 parcellation (service/src/neuralfeed/data/)
   https://github.com/ThomasYeoLab/CBIG
   Schaefer, A., Kong, R., Gordon, E. M., et al. (2018). Local-Global Parcellation of
   the Human Cerebral Cortex from Intrinsic Functional Connectivity MRI. Cerebral Cortex.
+
+Browser extension: bundled model and data
+
+potion-base-8M (Minish Lab), extension/public/models/
+  Derived: Latin-script vocabulary only, first 192 dimensions, int8-quantised.
+  https://huggingface.co/minishlab/potion-base-8M, MIT License, Copyright (c) Minish Lab.
+  Tokenizer vocabulary from BAAI/bge-base-en-v1.5 (MIT License).
+
+UT1 web categorisation lists (extension/src/categories/lists/)
+  Universite Toulouse Capitole, Fabrice Prigent and contributors.
+  https://dsi.ut-capitole.fr/blacklists/ (mirror: https://github.com/olbat/ut1-blacklists)
+  Licensed under Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0).
+  The derived files domains.json and sensitive.json are shared under the same licence.
+
+Chrome UX Report (CrUX) top-million list, used to rank and select the UT1 domains
+  Google LLC, via https://github.com/zakird/crux-top-lists. CC BY 4.0.
+
+Public Suffix List (extension/src/core/public-suffixes.ts)
+  https://publicsuffix.org/, Mozilla Public License 2.0.
