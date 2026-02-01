@@ -18,13 +18,23 @@ export interface AttendedSpan {
   mode: Mode;
 }
 
+/** The tab and document whose content script reported the time. */
+export interface AttendedSource {
+  tabId: number;
+  documentId?: string;
+}
+
 /**
  * Where tracking reports attended time as it arrives, before visits are stored: ingest calls it
  * for each batch, by batch id, with the batch's attended spans.
  */
 export interface AttendedTimeSink {
   /** Counts each batch id once, however often it is resent. */
-  addAttended(batchId: string, spans: readonly AttendedSpan[]): Promise<void>;
+  addAttended(
+    batchId: string,
+    spans: readonly AttendedSpan[],
+    source?: AttendedSource,
+  ): Promise<void>;
 }
 
 /** Batch ids remembered for de-duplication; content scripts resend within seconds. */

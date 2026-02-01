@@ -14,8 +14,8 @@ import { addDays, dayKey, type DayKey } from '@neuralfeed/core/time';
 import { PLATFORMS } from '@neuralfeed/core/domain';
 import type { Database } from '../storage/db';
 import { rulesItem } from '../focus/store';
-import type { AttendedSpan } from '../focus/usage';
-import { CARD_MESSAGE, CardAnswerMessageSchema, showCardInTab } from './card';
+import type { AttendedSource, AttendedSpan } from '../focus/usage';
+import { CARD_MESSAGE, CardAnswerMessageSchema, showCardInTab, type CardTarget } from './card';
 import {
   cardCopy,
   goalCopy,
@@ -66,18 +66,26 @@ export const CARD_PLATFORMS: readonly Platform[] = [
   'x',
   'reddit',
 ];
+/** The hosts of those platforms, which the injected card checks again on the page. */
+const CARD_HOSTS = CARD_PLATFORMS.flatMap((platform) =>
+  PLATFORM_ORIGINS[platform].map((origin) =>
+    origin.replace(/^https:\/\//, '').replace(/\/\*$/, ''),
+  ),
+);
 
 const stateItem = storage.defineItem<NudgeState>('local:nudgeState', { fallback: EMPTY_STATE });
 interface Pending {
   nudge: Nudge;
   /** Where the card was shown; a snoozed card comes back as a card when the user is still there. */
-  card: CardTarget | null;
+  card: CardSpot | null;
 }
-interface CardTarget {
+interface CardSpot {
   domain: string;
   header: string;
   title: string;
   body: string;
+  /** The tab and document that reported the time; the card goes only there. */
+  source?: AttendedSource;
 }
 const shownItem = storage.defineItem<Pending[]>('session:nudgeShown', { fallback: [] });
 /** Cards on pages, by the nonce each was injected with, until answered. */
@@ -100,7 +108,7 @@ export interface NudgeDeps {
 
 export interface NudgeHooks {
   /** Hears ingest's attended spans, for interval and behaviour reminders; never blocks ingest. */
-  attended(spans: readonly AttendedSpan[]): void;
+  attended(spans: readonly AttendedSpan[], source?: AttendedSource): void;
   /** Hears which days' rollups were rebuilt; today's rebuild evaluates the goals. */
   rollupsRebuilt(days: readonly DayKey[]): void;
   /** Resolves once the work queued so far has finished; for tests. */
@@ -182,26 +190,31 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
     );
   }
 
-  /** The active tab, when it shows `domain` on a platform that allows the card. */
-  async function cardTab(domain: string): Promise<number | null> {
+  /**
+   * Where the card may go: the document that reported the time, when its tab is still the active
+   * one and shows `domain` on a platform that allows the card.
+   */
+  async function cardTarget(spot: CardSpot): Promise<CardTarget | null> {
+    const documentId = spot.source?.documentId;
+    if (spot.source === undefined || documentId === undefined) return null;
     const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
     // Without a host permission for the tab, Chrome leaves out its URL: no card there.
     const host = tab?.url === undefined ? null : URL.parse(tab.url)?.hostname;
     const platform = host ? platformForHost(host) : null;
-    if (tab?.id === undefined || !host || platform === null || !CARD_PLATFORMS.includes(platform))
-      return null;
-    return registrableDomain(host) === domain ? tab.id : null;
+    if (tab?.id !== spot.source.tabId || !host || platform === null) return null;
+    if (!CARD_PLATFORMS.includes(platform) || registrableDomain(host) !== spot.domain) return null;
+    return { tabId: tab.id, documentId, allowedHosts: CARD_HOSTS };
   }
 
   async function show(pending: Pending) {
-    const tabId = pending.card === null ? null : await cardTab(pending.card.domain);
-    if (pending.card !== null && tabId !== null) {
+    const target = pending.card === null ? null : await cardTarget(pending.card);
+    if (pending.card !== null && target !== null) {
       const at = deps.now();
       const nonce = deps.newId();
       const cards = Object.entries(await cardsItem.getValue()).slice(-(SHOWN_LIMIT - 1));
       await cardsItem.setValue({ ...Object.fromEntries(cards), [nonce]: pending });
       try {
-        await showCardInTab(tabId, pending.card, nonce);
+        await showCardInTab(target, pending.card, nonce);
         return;
       } catch (error) {
         // Only a failed injection gets here; a card left unanswered never does.
@@ -271,7 +284,10 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
     return session.intention ?? null;
   }
 
-  async function reminderPending({ reminder, domain }: Due): Promise<Pending> {
+  async function reminderPending(
+    { reminder, domain }: Due,
+    source?: AttendedSource,
+  ): Promise<Pending> {
     const intention =
       reminder.kind === 'behaviour' && reminder.echoIntention && domain !== null
         ? await intentionFor(domain)
@@ -282,6 +298,7 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
             domain,
             header: `Your reminder · ${reminderWhen(reminder)}`,
             ...cardCopy(reminder, intention),
+            ...(source !== undefined && { source }),
           }
         : null;
     return { nudge: nudge(reminderCopy(reminder, intention), 'today'), card };
@@ -462,7 +479,7 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
   resync();
 
   return {
-    attended(spans) {
+    attended(spans, source) {
       run('check reminders', async () => {
         const reminders = (await listReminders()).filter(
           (reminder) => reminder.enabled && reminder.kind !== 'time',
@@ -471,7 +488,8 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
         await updateState(async (initial) => {
           const { state, due } = observeSpans(initial, spans, reminders);
           let next = state;
-          for (const entry of due) next = await deliver(next, await reminderPending(entry), true);
+          for (const entry of due)
+            next = await deliver(next, await reminderPending(entry, source), true);
           return next;
         });
       });
