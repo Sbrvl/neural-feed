@@ -149,7 +149,7 @@ export function SettingsView() {
             <p className="field-hint">On LinkedIn, nudges arrive as a system notification, because NeuralFeed never changes how LinkedIn looks.</p>
           </Group>
 
-          <Group id="bedtime" title="Bedtime" sub="Time on screen after this counts as after bedtime.">
+          <Group id="bedtime" title="Bedtime" sub="Feed time after this counts as after bedtime.">
             <div className="field-row">
               <label htmlFor="bedtime-input" className="field-label">
                 Bedtime
