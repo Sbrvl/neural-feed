@@ -214,7 +214,7 @@ export function MenuBarPanel({ focus = false, paused = false }: { focus?: boolea
         {running ? (
           <>
             <p className="menupanel-running">
-              <strong className="num">18 min left</strong>
+              <strong className="num">50 min left</strong>
               <span>{hiddenApps.slice(0, 2).join(', ')} and {hiddenApps.length - 2} more hidden</span>
             </p>
             <Button size="sm" variant="quiet" onClick={() => setRunning(false)}>

@@ -6,8 +6,9 @@ import {
   TODAY_NOW,
   INTENTIONS,
   PLATFORMS,
-  SITE_RULES,
   FOCUS_SESSION_LENGTHS,
+  TIMER_SCOPE,
+  clockOf,
   summarise,
   platformById,
   type Intention,
@@ -254,11 +255,8 @@ export function Popup({
               <h2 id="focus-pop" className="popup-section-title">
                 Focus timer
               </h2>
-              <span className="popup-section-meta">
-                Blocks {SITE_RULES.filter((r) => r.inFocusSessions).length}{" "}
-                sites and Reels
-              </span>
             </div>
+            <p className="popup-section-note">{TIMER_SCOPE.text}.</p>
             {focusing ? (
               <div className="focus-running">
                 <span className="focus-running-ring" aria-hidden="true">
@@ -280,14 +278,14 @@ export function Popup({
                       fill="none"
                       pathLength={1}
                       strokeDasharray="1"
-                      style={{ strokeDashoffset: 0.36 }}
+                      style={{ strokeDashoffset: 0 }}
                       transform="rotate(-90 18 18)"
                     />
                   </svg>
                 </span>
                 <p className="focus-running-text">
-                  <strong className="num">18 min left</strong>
-                  <span>of 50, until 18:58</span>
+                  <strong className="num">50 min left</strong>
+                  <span>started now, until {clockOf(TODAY_NOW + 50)}</span>
                 </p>
                 <Button
                   size="sm"
