@@ -1,26 +1,13 @@
-import {
-  PLATFORM_ORIGINS,
-  PLATFORMS,
-  SENSITIVE_CATEGORIES,
-  SOURCES,
-  type Source,
-} from '@neuralfeed/core/constants';
-import { chosenForYou } from '@neuralfeed/core/metrics/registry';
-import type { DailyRollup, Impression, Platform, Scope } from '@neuralfeed/core/domain';
+import { PLATFORM_ORIGINS, PLATFORMS, SENSITIVE_CATEGORIES } from '@neuralfeed/core/constants';
+import type { DailyRollup, Platform, Scope } from '@neuralfeed/core/domain';
 import { dayKey } from '@neuralfeed/core/time';
-import type {
-  CreatorTime,
-  DataSource,
-  DayRange,
-  FeedSession,
-  PlatformAccess,
-  UiSettings,
-} from '@neuralfeed/ui';
+import type { CreatorTime, DataSource, DayRange, PlatformAccess, UiSettings } from '@neuralfeed/ui';
 import { spansFromVisits } from '@neuralfeed/ui/dashboard';
 import { DEFAULT_TRACKING_SETTINGS, trackingSettings } from '../background/tracking-item';
 import { desktopConnected } from '../bridge/status';
 import { sendMessage } from '../protocol';
 import type { Database } from '../storage/db';
+import { readFeedSessions } from '../storage/feed-sessions';
 
 const systemZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -52,13 +39,6 @@ async function platformAccess(
     }),
   );
   return Object.fromEntries(entries) as Record<Platform, PlatformAccess>;
-}
-
-/** Core's chosen-for-you share over one session's impressions. */
-function chosenShare(impressions: readonly Impression[]): number | null {
-  const ms = Object.fromEntries(SOURCES.map((s) => [s, 0])) as Record<Source, number>;
-  for (const i of impressions) ms[i.source] += i.attendedMs;
-  return chosenForYou(ms);
 }
 
 /**
@@ -117,26 +97,7 @@ export function indexedDbSource(db: Promise<Database>, now = () => Date.now()): 
     },
 
     async getSessions(range) {
-      const d = await db;
-      const tx = d.transaction(['sessions', 'impressions']);
-      const [sessions, impressions] = await Promise.all([
-        tx.objectStore('sessions').index('byDay').getAll(byDay(range)),
-        tx.objectStore('impressions').index('byDay').getAll(byDay(range)),
-      ]);
-      const bySession = new Map<string, Impression[]>();
-      for (const i of impressions)
-        bySession.set(i.sessionId, [...(bySession.get(i.sessionId) ?? []), i]);
-      return sessions.map((s): FeedSession => ({
-        id: s.id,
-        platform: s.platform,
-        day: s.day,
-        startedAt: s.startedAt,
-        endedAt: s.endedAt,
-        attendedMs: s.attendedMs,
-        posts: s.impressions,
-        chosenShare: chosenShare(bySession.get(s.id) ?? []),
-        ...(s.intention ? { intention: s.intention } : {}),
-      }));
+      return readFeedSessions(await db, range);
     },
 
     async getCreators(range, limit, platform) {
