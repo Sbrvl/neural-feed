@@ -16,6 +16,13 @@ import {
   QUICK_SKIP_MS,
   SessionSchema,
   type DailyRollup,
+  DesktopAppEventSchema,
+  DomainSchema,
+  FOCUS_BLOCK_MS,
+  PageActivityEventSchema,
+  VisitSchema,
+  WORD_BUCKET_EDGES,
+  wordBucket,
 } from './domain';
 
 const item = {
@@ -40,7 +47,7 @@ const impression = {
 
 const rollup: DailyRollup = {
   day: '2026-12-19',
-  platform: 'youtube',
+  scope: 'youtube',
   scoringVersion: '3.0.0',
   attendedMs: 60_000,
   impressions: 3,
@@ -53,6 +60,18 @@ const rollup: DailyRollup = {
   sessionMs: [60_000],
   quickSkips: 1,
   afterBedtimeMs: 0,
+  msByMode: {
+    create: 0,
+    deep_read: 0,
+    learn: 0,
+    scroll: 20_000,
+    watch: 40_000,
+    communicate: 0,
+    other: 0,
+  },
+  msByCategory: { video: 60_000 },
+  switches: 2,
+  focusBlocks: [],
 };
 
 describe('item keys', () => {
@@ -137,7 +156,7 @@ describe('content events', () => {
 
   it('accept a mixed batch', () => {
     const batch = {
-      platform: 'linkedin',
+      scope: 'linkedin',
       sentAt: 1_700_000_011_000,
       events: [
         { type: 'page', state: 'feed', surfaceSource: 'suggested', at: 1_699_999_999_000 },
@@ -150,7 +169,7 @@ describe('content events', () => {
   });
 
   it('reject empty, oversized, unknown or cross-platform batches', () => {
-    const batch = (events: unknown[], platform = 'linkedin') => ({ platform, sentAt: 0, events });
+    const batch = (events: unknown[], scope = 'linkedin') => ({ scope, sentAt: 0, events });
     expect(BatchSchema.safeParse(batch([])).success).toBe(false);
     expect(
       BatchSchema.safeParse(batch(Array.from({ length: BATCH_MAX_EVENTS + 1 }, () => item)))
@@ -159,11 +178,13 @@ describe('content events', () => {
     expect(BatchSchema.safeParse(batch([{ type: 'scroll', at: 0 }])).success).toBe(false);
     expect(BatchSchema.safeParse(batch([item], 'x')).success).toBe(false);
     expect(BatchSchema.safeParse(batch([impression], 'reddit')).success).toBe(false);
+    expect(BatchSchema.safeParse(batch([item], 'web')).success).toBe(false);
+    expect(BatchSchema.safeParse(batch([item], 'desktop')).success).toBe(false);
   });
 
   it('reject an impression with more attended time than its interval', () => {
     const result = BatchSchema.safeParse({
-      platform: 'linkedin',
+      scope: 'linkedin',
       sentAt: 0,
       events: [{ ...impression, attendedMs: 10_001 }],
     });
@@ -217,5 +238,119 @@ describe('hashHandle', () => {
   it('does not collide on a thousand distinct handles', () => {
     const hashes = new Set(Array.from({ length: 1_000 }, (_, i) => hashHandle('x', `user${i}`)));
     expect(hashes.size).toBe(1_000);
+  });
+});
+
+const activity = {
+  type: 'activity',
+  domain: 'example.co.uk',
+  categoryHint: 'longform',
+  startedAt: 1_000,
+  endedAt: 61_000,
+  msByMode: { deep_read: 50_000, other: 10_000 },
+  keystrokeCount: 3,
+  wordCount: 1_800,
+} as const;
+
+describe('whole-browser records', () => {
+  it('accept registrable domains only, never URLs, paths, ports or uppercase', () => {
+    for (const ok of ['example.com', 'bbc.co.uk', 'xn--80ak6aa92e.com', 'a-b.io'])
+      expect(DomainSchema.safeParse(ok).success).toBe(true);
+    for (const bad of [
+      'https://example.com',
+      'example.com/path',
+      'example.com:8080',
+      'Example.com',
+      'localhost',
+      '-bad.com',
+      '',
+    ])
+      expect(DomainSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it('accept a page activity batch on any site, with counts but no text', () => {
+    const parsed = BatchSchema.parse({ scope: 'web', sentAt: 61_000, events: [activity] });
+    expect(parsed.events[0]).not.toHaveProperty('text');
+    expect(PageActivityEventSchema.safeParse({ ...activity, keystrokes: 'hello' }).success).toBe(
+      true,
+    );
+    expect(PageActivityEventSchema.parse({ ...activity, keystrokes: 'hello' })).not.toHaveProperty(
+      'keystrokes',
+    );
+  });
+
+  it('reject activity with more mode time than its interval', () => {
+    const tooLong = { ...activity, msByMode: { create: 40_000, deep_read: 30_000 } };
+    expect(PageActivityEventSchema.safeParse(tooLong).success).toBe(false);
+  });
+
+  it('accept browser visits with a domain and desktop visits without one', () => {
+    const visit = {
+      id: 'v-1',
+      domain: 'example.com',
+      category: 'longform',
+      day: '2026-12-19',
+      startedAt: 0,
+      endedAt: 120_000,
+      msByMode: {
+        create: 0,
+        deep_read: 120_000,
+        learn: 0,
+        scroll: 0,
+        watch: 0,
+        communicate: 0,
+        other: 0,
+      },
+      wordBucket: wordBucket(1_800),
+      topic: 'science',
+      source: 'browser',
+    } as const;
+    expect(VisitSchema.safeParse(visit).success).toBe(true);
+    expect(VisitSchema.safeParse({ ...visit, source: 'desktop' }).success).toBe(false);
+    const desktop = { ...visit, domain: undefined, source: 'desktop', category: 'work' };
+    expect(VisitSchema.safeParse(desktop).success).toBe(true);
+    expect(VisitSchema.safeParse({ ...visit, endedAt: 60_000 }).success).toBe(false);
+    expect(VisitSchema.safeParse({ ...visit, wordBucket: WORD_BUCKET_EDGES.length }).success).toBe(
+      false,
+    );
+  });
+
+  it('accept desktop app intervals in order only', () => {
+    const app = { type: 'app', appCategory: 'work', startedAt: 0, endedAt: 1 } as const;
+    expect(DesktopAppEventSchema.safeParse(app).success).toBe(true);
+    expect(DesktopAppEventSchema.safeParse({ ...app, endedAt: -1 }).success).toBe(false);
+    expect(DesktopAppEventSchema.safeParse({ ...app, title: 'Secret.docx' })).toMatchObject({
+      success: true,
+      data: app,
+    });
+  });
+
+  it('reject focus blocks shorter than 25 minutes in a rollup', () => {
+    expect(DailyRollupSchema.safeParse({ ...rollup, focusBlocks: [FOCUS_BLOCK_MS] }).success).toBe(
+      true,
+    );
+    expect(
+      DailyRollupSchema.safeParse({ ...rollup, focusBlocks: [FOCUS_BLOCK_MS - 1] }).success,
+    ).toBe(false);
+  });
+});
+
+describe('wordBucket', () => {
+  it('puts 600 words, the deep-read threshold, on an edge', () => {
+    expect(wordBucket(599)).toBe(1);
+    expect(wordBucket(600)).toBe(2);
+    expect(wordBucket(0)).toBe(0);
+    expect(wordBucket(1_000_000)).toBe(WORD_BUCKET_EDGES.length - 1);
+    expect(() => wordBucket(-1)).toThrow(RangeError);
+  });
+
+  it('is monotonic', async () => {
+    await fc.assert(
+      fc.property(fc.nat(), fc.nat(), (a, b) => {
+        expect(Math.sign(wordBucket(a) - wordBucket(b)) * Math.sign(a - b)).toBeGreaterThanOrEqual(
+          0,
+        );
+      }),
+    );
   });
 });

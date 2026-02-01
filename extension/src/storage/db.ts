@@ -2,7 +2,15 @@ import { openDB } from 'idb';
 import type { DBSchema, IDBPDatabase } from 'idb';
 import type { Platform as ClipPlatform } from '../adapters';
 import type { AnalysisResult } from '../api/schema';
-import type { DailyRollup, FeedItem, Impression, Platform, Session } from '../core/domain';
+import type {
+  DailyRollup,
+  FeedItem,
+  Impression,
+  Platform,
+  Scope,
+  Session,
+  Visit,
+} from '../core/domain';
 import type { DayKey } from '../core/time';
 
 /** Where a result came from. "Your usual" only compares results from the same source. */
@@ -42,7 +50,7 @@ interface NeuralFeedDb extends DBSchema {
   };
   /** v2 lens upload queue; removed with the lens. */
   uploads: { key: string; value: PendingUpload };
-  /** Raw events: items, impressions and sessions are kept for 30 days. */
+  /** Raw events: items, impressions, sessions and visits are kept for 30 days. */
   items: {
     key: FeedItem['key'];
     value: FeedItem;
@@ -63,9 +71,15 @@ interface NeuralFeedDb extends DBSchema {
     value: Session;
     indexes: { byDay: DayKey; byStartedAt: number };
   };
+  /** Time on any site or desktop app category (D33); raw, kept for 30 days. */
+  visits: {
+    key: string;
+    value: Visit;
+    indexes: { byDay: DayKey; byDomainDay: [string, DayKey] };
+  };
   /** Rollups, kept for good (D29). */
   daily: {
-    key: [DayKey, Platform];
+    key: [DayKey, Scope];
     value: DailyRollup;
     indexes: { byDay: DayKey };
   };
@@ -95,7 +109,10 @@ export function openDatabase(name = 'neuralfeed'): Promise<Database> {
         const sessions = db.createObjectStore('sessions', { keyPath: 'id' });
         sessions.createIndex('byDay', 'day');
         sessions.createIndex('byStartedAt', 'startedAt');
-        const daily = db.createObjectStore('daily', { keyPath: ['day', 'platform'] });
+        const visits = db.createObjectStore('visits', { keyPath: 'id' });
+        visits.createIndex('byDay', 'day');
+        visits.createIndex('byDomainDay', ['domain', 'day']);
+        const daily = db.createObjectStore('daily', { keyPath: ['day', 'scope'] });
         daily.createIndex('byDay', 'day');
       }
     },
