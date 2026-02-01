@@ -170,6 +170,35 @@ describe('Sites', () => {
   });
 });
 
+describe('Sites from a host with site totals', () => {
+  it('lists the host’s sites and apps, apps with the icon the host draws', async () => {
+    const source: DataSource = {
+      ...syntheticSource(),
+      getSiteTimes: () =>
+        Promise.resolve([
+          { site: 'news.example', ms: 3_600_000, modes: { deep_read: 1 }, category: 'news' },
+          {
+            site: 'Visual Studio Code',
+            ms: 1_800_000,
+            modes: { create: 1 },
+            category: 'work',
+            bundleId: 'com.microsoft.VSCode',
+          },
+        ]),
+    };
+    const appIcon = vi.fn((bundleId: string) => <img alt="" data-app={bundleId} />);
+    const { container } = show(SitesScreen, '#/sites?w=2026-12-07', source, { appIcon });
+    const table = await screen.findByRole('table');
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual([
+      'news.example',
+      'Visual Studio Code',
+    ]);
+    expect(container.querySelector('[data-app="com.microsoft.VSCode"]')).toBeTruthy();
+    expect(appIcon).toHaveBeenCalledWith('com.microsoft.VSCode', 24);
+  });
+});
+
 describe('Sites, excluding', () => {
   it('reads again after excluding, and says when it failed', async () => {
     const source = syntheticSource();
