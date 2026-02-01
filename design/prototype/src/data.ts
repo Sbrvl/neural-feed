@@ -94,23 +94,23 @@ export const WEEK_DAYS: Span[][] = [
   [
     span('08:20', '08:46', 'communicate', 'mail.google.com'), feed('08:46', '08:59', 'scroll', 'linkedin.com', 39, 0.5, 'check'), span('09:12', '10:40', 'create', 'github.com'),
     span('10:40', '11:05', 'communicate', 'app.slack.com'), span('11:05', '12:10', 'learn', 'developer.mozilla.org'), feed('12:40', '13:05', 'scroll', 'x.com', 168, 0.31),
-    span('13:30', '15:02', 'create', 'docs.google.com'), span('15:02', '15:40', 'communicate', 'meet.google.com'), span('15:45', '16:30', 'other', 'amazon.co.uk'),
+    span('13:30', '13:55', 'deep-read', 'docs.google.com'), span('13:55', '15:02', 'create', 'docs.google.com'), span('15:02', '15:40', 'communicate', 'meet.google.com'), span('15:45', '16:30', 'other', 'amazon.co.uk'),
     span('16:30', '17:25', 'create', 'figma.com'), feed('20:10', '21:05', 'watch', 'youtube.com', 9, 0.58), feed('22:51', '23:09', 'scroll', 'tiktok.com', 117, 0.92),
   ],
   // Tue
   [
-    span('07:58', '08:30', 'communicate', 'mail.google.com'), span('08:30', '08:52', 'deep-read', 'theatlantic.com'), span('09:48', '11:40', 'create', 'github.com'),
+    span('07:58', '08:30', 'communicate', 'mail.google.com'), span('08:30', '08:52', 'deep-read', 'theatlantic.com'), span('09:48', '10:20', 'deep-read', 'github.com'), span('10:20', '11:40', 'create', 'github.com'),
     span('11:40', '12:20', 'communicate', 'app.slack.com'), feed('12:20', '12:28', 'scroll', 'x.com', 71, 0.27), span('13:15', '14:20', 'learn', 'coursera.org'),
-    span('14:20', '15:30', 'create', 'notion.so'), span('15:30', '16:10', 'other', 'calendar.google.com'), span('16:10', '17:00', 'communicate', 'meet.google.com'),
+    span('14:20', '14:45', 'deep-read', 'notion.so'), span('14:45', '15:30', 'create', 'notion.so'), span('15:30', '16:10', 'other', 'calendar.google.com'), span('16:10', '17:00', 'communicate', 'meet.google.com'),
     feed('19:05', '19:22', 'scroll', 'reddit.com', 68, 0.29), span('19:30', '20:05', 'deep-read', 'aeon.co'), feed('21:50', '22:04', 'scroll', 'instagram.com', 81, 0.39),
     feed('22:04', '22:45', 'watch', 'youtube.com', 7, 0.66),
   ],
   // Wed
   [
     feed('08:47', '08:58', 'scroll', 'linkedin.com', 58, 0.55, 'check'), span('09:00', '09:35', 'communicate', 'mail.google.com'), span('09:35', '10:20', 'learn', 'docs.python.org'),
-    span('10:20', '10:45', 'other', 'chat.openai.com'), span('10:45', '12:05', 'create', 'github.com'), feed('12:30', '13:10', 'scroll', 'instagram.com', 214, 0.42),
+    span('10:20', '10:45', 'learn', 'chat.openai.com'), span('10:45', '12:05', 'create', 'github.com'), feed('12:30', '13:10', 'scroll', 'instagram.com', 214, 0.42),
     span('13:40', '14:55', 'communicate', 'meet.google.com'), span('14:55', '16:05', 'create', 'docs.google.com'), span('16:05', '16:40', 'deep-read', 'stratechery.com'),
-    span('17:30', '18:00', 'other', 'bbc.co.uk'), feed('20:30', '20:52', 'watch', 'youtube.com', 12, 0.41, 'learn'), span('21:10', '21:55', 'learn', 'khanacademy.org'),
+    span('17:30', '18:00', 'other', 'bbc.co.uk'), feed('20:30', '20:52', 'learn', 'youtube.com', 12, 0.41, 'learn'), span('21:10', '21:55', 'learn', 'khanacademy.org'),
   ],
   // Thu
   [
@@ -136,7 +136,7 @@ export const WEEK_DAYS: Span[][] = [
   [
     span('10:04', '10:16', 'other', 'bbc.co.uk'), span('10:30', '11:20', 'deep-read', 'longreads.com'), span('12:00', '12:40', 'learn', 'duolingo.com'),
     span('14:00', '14:30', 'other', 'ocado.com'), span('16:00', '16:45', 'create', 'notion.so'), span('19:00', '19:30', 'communicate', 'web.whatsapp.com'),
-    feed('21:12', '21:39', 'watch', 'youtube.com', 31, 0.48, 'learn'),
+    feed('21:12', '21:39', 'learn', 'youtube.com', 31, 0.48, 'learn'),
   ],
 ];
 
@@ -511,11 +511,15 @@ const EARLIER_WEEKS = { active: [0.39, 0.4], focusBlocks: 14, switchesPerHour: 1
 export const TREND_LABELS = ['16 Nov', '23 Nov', '30 Nov', '7 Dec'];
 const WEEKDAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+/** The day the focus-blocks columns peak: most blocks, then most time in them. The sentence names the same day. */
+export const busiestDay = (daily: { focusBlocks: number; focusMinutes: number }[]) =>
+  daily.reduce((b, d, i) => (d.focusBlocks > daily[b]!.focusBlocks || (d.focusBlocks === daily[b]!.focusBlocks && d.focusMinutes > daily[b]!.focusMinutes) ? i : b), 0);
+
 /** Everything the Week readout says about modes and focus, for one scope's days. */
 function weekReadout(days: Span[][], switchesByDay: number[], lastActive: number) {
   const s = summarise(days.flat());
   const daily = days.map(summarise);
-  const best = daily.reduce((b, d, i) => (d.focusMinutes > daily[b]!.focusMinutes ? i : b), 0);
+  const best = busiestDay(daily);
   const trend = [...EARLIER_WEEKS.active, lastActive, s.active];
   const most = s.active >= Math.max(...trend.slice(0, -1));
   const longest = days.flatMap((d, day) => summarise(d).focus.map((f) => ({ f, day }))).sort((a, b) => len(b.f) - len(a.f))[0]!;
@@ -530,6 +534,7 @@ function weekReadout(days: Span[][], switchesByDay: number[], lastActive: number
     focusMinutes: sum(daily.map((x) => x.focusMinutes)),
     longestFocus: Math.max(...daily.map((x) => x.longestFocus)),
     longestFocusNote: `${modeLabel(longest.f.mode)} ${placeOf(longest.f)}, ${WEEKDAYS_LONG[longest.day]} from ${clockOf(longest.f.start)}`,
+    bestDay: best,
     switchesByDay,
     switchesPerHour: Math.round(sum(switchesByDay) / switchesByDay.length),
     lastSwitchesPerHour: 11,
@@ -842,7 +847,7 @@ function weekSoFar(days: Span[][], switches: number[], lastDays: Span[][], lastS
   const all = summarise(days.flat());
   const daily = days.map(summarise);
   const lastDaily = lastDays.map(summarise);
-  const best = daily.reduce((b, d, i) => (d.focusMinutes > daily[b]!.focusMinutes ? i : b), 0);
+  const best = busiestDay(daily);
   const feeds = days.flatMap(feedSpans);
   const lastFeeds = lastDays.flatMap(feedSpans);
   return {
