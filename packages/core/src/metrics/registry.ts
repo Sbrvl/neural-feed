@@ -1,4 +1,4 @@
-import { ACTIVE_MODES, MODES, PLATFORMS, type Scope } from '../domain';
+import { ACTIVE_MODES, MODES, PLATFORMS, type Scope } from '../constants';
 import { sumRollups } from '../rollup/merge';
 import { METRIC_IDS, type Metric, type MetricId, type MetricInput } from './types';
 
