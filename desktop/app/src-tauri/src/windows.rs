@@ -8,8 +8,7 @@ use neuralfeed_desktop_core::now_ms;
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{
-    AppHandle, LogicalPosition, Manager, TitleBarStyle, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, Window, WindowEvent,
+    AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
 };
 use tauri_plugin_positioner::{Position, WindowExt};
 
@@ -39,14 +38,35 @@ fn framed<'a>(
     label: &str,
     page: &str,
     (width, height): (f64, f64),
+    traffic_lights: (f64, f64),
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
-    WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
         .title("NeuralFeed")
         .inner_size(width, height)
-        .title_bar_style(TitleBarStyle::Overlay)
-        .hidden_title(true)
         .transparent(true)
-        .effects(material(Effect::Sidebar))
+        .effects(material(Effect::Sidebar));
+    title_bar(builder, traffic_lights)
+}
+
+/// Hides the title and insets the traffic lights at `(x, y)`.
+#[cfg(target_os = "macos")]
+fn title_bar(
+    builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>,
+    (x, y): (f64, f64),
+) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
+    builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(x, y))
+}
+
+/// The overlay title bar and traffic lights exist only on macOS; elsewhere the system frame stays.
+#[cfg(not(target_os = "macos"))]
+fn title_bar(
+    builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>,
+    _: (f64, f64),
+) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
+    builder
 }
 
 /// Brings a window forward, or builds it.
@@ -74,9 +94,8 @@ pub fn open_main(app: &AppHandle, route: &str) -> AppResult<()> {
     let route = ROUTES.iter().find(|r| **r == route).unwrap_or(&ROUTES[0]);
     let hash = format!("location.hash = '#/{route}'");
     let window = show(app, MAIN, || {
-        framed(app, MAIN, "app.html", (1120.0, 760.0))
+        framed(app, MAIN, "app.html", (1120.0, 760.0), (20.0, 24.0))
             .min_inner_size(880.0, 600.0)
-            .traffic_light_position(LogicalPosition::new(20.0, 24.0))
             // Runs before the page, so the first paint is already on the route.
             .initialization_script(&hash)
             .build()
@@ -93,10 +112,9 @@ pub fn open_settings(app: &AppHandle, pane: Option<&str>) -> AppResult<()> {
     let pane = pane.and_then(|pane| PANES.iter().find(|p| **p == pane));
     let hash = pane.map(|pane| format!("location.hash = '#{pane}'"));
     let window = show(app, SETTINGS, || {
-        let builder = framed(app, SETTINGS, "settings.html", (680.0, 420.0))
+        let builder = framed(app, SETTINGS, "settings.html", (680.0, 420.0), (16.0, 20.0))
             .resizable(false)
             .maximizable(false)
-            .traffic_light_position(LogicalPosition::new(16.0, 20.0))
             .center();
         match &hash {
             // Runs before the page, so it opens on the pane.
@@ -114,10 +132,9 @@ pub fn open_settings(app: &AppHandle, pane: Option<&str>) -> AppResult<()> {
 /// First run, until it is finished.
 pub fn open_welcome(app: &AppHandle) -> AppResult<()> {
     show(app, WELCOME, || {
-        framed(app, WELCOME, "welcome.html", (640.0, 680.0))
+        framed(app, WELCOME, "welcome.html", (640.0, 680.0), (20.0, 24.0))
             .resizable(false)
             .maximizable(false)
-            .traffic_light_position(LogicalPosition::new(20.0, 24.0))
             .center()
             .build()
     })?;

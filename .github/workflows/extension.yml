@@ -2,7 +2,7 @@ name: extension
 
 on:
   push:
-    branches: [main, clean-main]
+    branches: [main]
     paths:
       - extension/**
       - packages/**

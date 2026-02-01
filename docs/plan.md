@@ -15,7 +15,7 @@ docs/               architecture, evals, methodology, model card, privacy, deplo
 
 ## PRs
 
-All PRs target `clean-main` until the maintainer approves replacing `main` (blocker 3).
+At the time, all PRs targeted a temporary `clean-main` branch until `main` was replaced with the clean history (since done; see [blockers.md](blockers.md)).
 
 | # | Title | Contents | Depends on |
 |---|---|---|---|

@@ -2,7 +2,7 @@ name: desktop
 
 on:
   push:
-    branches: [main, clean-main]
+    branches: [main]
     paths:
       - desktop/**
       - packages/core/src/domain.ts
