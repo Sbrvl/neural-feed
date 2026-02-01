@@ -398,7 +398,8 @@ export function wholePercents(shares: number[]): number[] {
   const exact = shares.map((s) => (s / total) * 100);
   const out = exact.map(Math.floor);
   const order = exact.map((e, i) => [e - Math.floor(e), i] as const).sort((a, b) => b[0] - a[0]);
-  for (let k = 0; k < 100 - out.reduce((a, b) => a + b, 0); k++) out[order[k]![1]]! += 1;
+  const missing = 100 - out.reduce((a, b) => a + b, 0);
+  for (let k = 0; k < missing; k++) out[order[k]![1]]! += 1;
   return out.map((p) => p / 100);
 }
 
