@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeShare, dayStart, durationParts, isExtensionId, modeRows } from './format';
+import { activeShare, dayStart, durationParts, isExtensionId, modeRows, listJoin } from './format';
 
 describe('dayStart', () => {
   it('starts the day at 04:00', () => {
@@ -43,4 +43,13 @@ it('recognises extension ids', () => {
   expect(isExtensionId('abcdefghijklmnopabcdefghijklmnop')).toBe(true);
   expect(isExtensionId('abcdefghijklmnopabcdefghijklmnoz')).toBe(false);
   expect(isExtensionId('short')).toBe(false);
+});
+
+describe('listJoin', () => {
+  it('joins browser names for a sentence', () => {
+    expect(listJoin([])).toBe('');
+    expect(listJoin(['Chrome'])).toBe('Chrome');
+    expect(listJoin(['Chrome', 'Brave'])).toBe('Chrome and Brave');
+    expect(listJoin(['Chrome', 'Brave', 'Edge'])).toBe('Chrome, Brave and Edge');
+  });
 });

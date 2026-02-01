@@ -147,17 +147,18 @@ pub fn list_apps(recorder: State<'_, Arc<Recorder>>) -> Vec<AppInfo> {
     recorder.catalogue.apps()
 }
 
-/// Installs the native-messaging manifest for this extension, pointing Chrome at this binary.
+/// Installs the native-messaging manifest for this extension, pointing Chrome and the other
+/// installed Chromium browsers at this binary. Returns the browsers connected.
 #[tauri::command]
 pub fn connect_chrome(
     recorder: State<'_, Arc<Recorder>>,
     extension_id: String,
-) -> AppResult<String> {
+) -> AppResult<Vec<&'static str>> {
     let extension_id = extension_id.trim().to_owned();
     let host = std::env::current_exe().map_err(neuralfeed_desktop_core::Error::from)?;
-    let path = manifest::install(&host, &extension_id)?;
+    let installed = manifest::install(&host, &extension_id)?;
     recorder.update_settings(|s| s.extension_id = Some(extension_id))?;
-    Ok(path.display().to_string())
+    Ok(installed.into_iter().map(|item| item.browser).collect())
 }
 
 /// Opens the app window on a route (today, week, feeds, focus or settings).
