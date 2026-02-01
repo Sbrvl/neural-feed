@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { dayKey } from '@neuralfeed/core/time';
 import { pageNonce, parseBlockPage, type BlockTarget } from '../../focus/block-page';
-import { nonceItem, overrideCountsItem } from '../../focus/store';
+import { nonceItem, overrideCountsItem } from '../../focus/items';
 import { useStored } from '../../ui/hooks';
 import { Notice } from '../../ui/Notice';
 

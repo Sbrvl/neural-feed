@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { evaluateGoal, type Goal } from '@neuralfeed/core/goals';
-import { PLATFORMS, type Platform } from '@neuralfeed/core/domain';
+import { PLATFORMS, type Platform } from '@neuralfeed/core/constants';
 import { PLATFORM_LABELS } from '@neuralfeed/core/labels';
 import {
   Badge,
@@ -18,29 +18,26 @@ import {
 } from '@neuralfeed/ui';
 import { GoalMeter, goalLabel } from '@neuralfeed/ui/charts';
 import { PageHeader, localTime } from '@neuralfeed/ui/dashboard';
-import { saveTrackingSettings, trackingSettings } from '../../background/scopes';
-import { WHOLE_BROWSER_ORIGIN } from '../../background/platforms';
-import { desktopConnected, desktopLastSyncAt } from '../../bridge/bridge';
-import { RuleDomainSchema } from '../../focus/rules';
+import { trackingSettings, WHOLE_BROWSER_ORIGIN } from '../../background/tracking-item';
+import { desktopConnected, desktopLastSyncAt } from '../../bridge/status';
 import { sendMessage } from '../../protocol';
-import { type NudgeSettings, type Reminder } from '../../nudges/schema';
+import { goalsItem, nudgeSettingsItem, remindersItem } from '../../nudges/items';
+import type { NudgeSettings, Reminder } from '../../nudges/schema';
+import { exportCsv, exportJson } from './export';
+import { GOAL_KINDS_TEXT } from './goal-text';
+import { PlatformToggles } from './PlatformToggles';
+import { useNow, useRuleDomainCheck, useStored } from './useStored';
 import {
-  goalsItem,
-  nudgeSettingsItem,
-  remindersItem,
   removeGoal,
   removeReminder,
   saveGoal,
   saveReminder,
+  saveTrackingSettings,
   setGoalNudges,
   setNotificationPrivacy,
   setWeeklyReadout,
   setWrapUpTime,
-} from '../../nudges/store';
-import { exportCsv, exportJson } from './export';
-import { GOAL_KINDS_TEXT } from './goal-text';
-import { PlatformToggles } from './PlatformToggles';
-import { useNow, useStored } from './useStored';
+} from './writes';
 
 const SECTIONS = [
   ['scope', 'What to track'],
@@ -834,6 +831,7 @@ function AddReminder({
   const [site, setSite] = useState('');
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const isRuleDomain = useRuleDomainCheck();
   // The id is given when the reminder is saved.
   const base = { id: '', text: text.trim(), enabled: true };
   const reminder: Reminder =
@@ -851,9 +849,7 @@ function AddReminder({
                 : { type: 'mode', mode, minutes: Number(after) },
           };
   const siteOk =
-    kind !== 'behaviour' ||
-    trigger !== 'site' ||
-    RuleDomainSchema.safeParse(site.trim().toLowerCase()).success;
+    kind !== 'behaviour' || trigger !== 'site' || isRuleDomain(site.trim().toLowerCase());
   const add = async () => {
     setError(null);
     try {

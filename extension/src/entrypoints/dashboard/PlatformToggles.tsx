@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PLATFORMS, type Platform } from '@neuralfeed/core/domain';
+import { PLATFORMS, type Platform } from '@neuralfeed/core/constants';
 import { PLATFORM_LABELS } from '@neuralfeed/core/labels';
 import {
   PermissionBadge,
