@@ -15,8 +15,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.js'],
+    files: ['**/*.js', '**/*.mjs'],
     extends: [tseslint.configs.disableTypeChecked],
+  },
+  {
+    files: ['scripts/**'],
+    languageOptions: { globals: globals.node },
   },
   reactHooks.configs.flat.recommended,
   {
