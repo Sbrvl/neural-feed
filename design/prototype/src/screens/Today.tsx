@@ -89,7 +89,7 @@ export function TodayView({ state }: { state?: string }) {
       </section>
 
       <section className="tiles tiles-4" aria-label="Today’s numbers">
-        <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(whole.focusBlocks)} note={minutes(whole.focusMinutes) + ' in total'} />
+        <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(whole.focusBlocks)} note={whole.focusMinutes === whole.activeMinutes ? `Longest ${minutes(whole.longestFocus)}` : `${minutes(whole.focusMinutes)} in blocks`} />
         <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(todaySwitches)} note={`Fewest from ${clock(longest.start)} to ${clock(longest.end)}`} />
         {feedsOpen ? (
           <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(TODAY.chosen)} note={minutes(TODAY.feedMinutes) + ' of feeds today'} />
