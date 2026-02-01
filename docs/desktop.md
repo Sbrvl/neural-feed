@@ -156,7 +156,8 @@ permission is granted, and stops when it is revoked.
   transaction, and acknowledges them after the commit. Invalid or out-of-range events are
   acknowledged and dropped. It then sends the rollups of every day rebuilt since the last sync,
   packed under 1 MB a message, with a `summary` (the headline numbers) per day. The current day
-  is sent open whenever it changes, and once more closed after 04:00. The first sync sends every
+  is sent open whenever it changes, and once more closed at 06:00 (2 h after its 04:00 end, so late
+  batches and app spans across 04:00 still reach it; the app takes updates until then). The first sync sends every
   stored day.
 - **Config.** The config holds the site rules, every hide switch and feature block by id, and
   the shared settings `bedtimeMinute`, `excludedDomains`, `excludedSensitive`, `pausedUntil` and

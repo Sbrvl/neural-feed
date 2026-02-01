@@ -91,12 +91,19 @@ export const byteLength = (message: unknown): number =>
 const ENVELOPE_BYTES = 1_024;
 
 /**
+ * A day is closed, and frozen in the app, this long after its 04:00 end, so late batches and app
+ * spans that ran past 04:00 still reach it.
+ */
+export const CLOSE_GRACE_MS = 2 * 3_600_000;
+
+/**
  * Packs rollups into as few `rollups` messages as stay under MAX_MESSAGE_BYTES. Days before
- * `today` go as closed. A rollup too large to send alone is left out and counted in `skipped`.
+ * `openFrom` (the day CLOSE_GRACE_MS ago) go as closed. A rollup too large to send alone is left
+ * out and counted in `skipped`.
  */
 export function rollupMessages(
   rollups: readonly DailyRollup[],
-  today: DayKey,
+  openFrom: DayKey,
 ): { messages: Extract<Request, { type: 'rollups' }>[]; skipped: number } {
   const messages: Extract<Request, { type: 'rollups' }>[] = [];
   const limit = MAX_MESSAGE_BYTES - ENVELOPE_BYTES;
@@ -107,7 +114,7 @@ export function rollupMessages(
     const wire: WireRollup = {
       day: rollup.day,
       scope: rollup.scope,
-      closed: rollup.day < today,
+      closed: rollup.day < openFrom,
       data: rollup,
     };
     // One more byte for the comma between rollups.
