@@ -295,6 +295,16 @@ describe('behaviour reminders', () => {
     ]);
   });
 
+  it('uses a notification on sites other than the five card platforms', async () => {
+    activeUrl = 'https://github.com/notifications';
+    await opening('github.com');
+    const hooks = start();
+    hooks.attended([span(0, 1, 'create', 'github.com')]);
+    await hooks.settled();
+    expect(executeScript).not.toHaveBeenCalled();
+    expect(shown).toHaveLength(1);
+  });
+
   it('notifies when the tab is not one the extension may read', async () => {
     await opening('reddit.com');
     const hooks = start();
