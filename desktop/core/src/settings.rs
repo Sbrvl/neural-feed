@@ -16,6 +16,10 @@ pub struct Settings {
     pub excluded_apps: Vec<String>,
     /// Nothing is recorded before this time (ms since the epoch).
     pub paused_until: Option<i64>,
+    /// Bundle ids hidden during a Focus session.
+    pub distraction_apps: Vec<String>,
+    /// The running Focus session ends at this time (ms since the epoch).
+    pub focus_until: Option<i64>,
     /// Launch at login was switched on at first run (D43). Kept so a later "off" is respected.
     pub launch_at_login_initialised: bool,
 }
@@ -55,6 +59,13 @@ impl Settings {
             .collect()
     }
 
+    pub fn distraction_set(&self) -> HashSet<String> {
+        self.distraction_apps
+            .iter()
+            .map(|id| id.to_lowercase())
+            .collect()
+    }
+
     pub fn is_paused(&self, now: i64) -> bool {
         self.paused_until.is_some_and(|until| until > now)
     }
@@ -73,6 +84,8 @@ mod tests {
             extension_id: Some("a".repeat(32)),
             excluded_apps: vec!["com.Example.App".into()],
             paused_until: Some(10),
+            distraction_apps: vec!["com.hnc.Discord".into()],
+            focus_until: Some(20),
             launch_at_login_initialised: true,
         };
         settings.save(&path).unwrap();
