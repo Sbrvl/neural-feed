@@ -93,7 +93,19 @@ export function createSessionController(deps: ControllerDeps) {
     };
     await sessionState.setValue(next);
     await deps.showBadge(0);
-    await deps.openRecorder();
+    try {
+      await deps.openRecorder();
+    } catch (error) {
+      const idle: SessionState = {
+        status: 'idle',
+        lastSessionId: next.sessionId,
+        endReason: 'captureError',
+        error: { message: `Could not start the recorder: ${messageOf(error)}`, fix: 'none' },
+      };
+      await sessionState.setValue(idle);
+      await deps.showBadge(null);
+      return idle;
+    }
     return next;
   }
 
