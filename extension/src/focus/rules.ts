@@ -81,7 +81,7 @@ export function coversDomain(ruleDomain: string, domain: string): boolean {
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
 /** The local calendar date at `ts`; feed days roll over at 04:00, calendar days at midnight. */
-function calendarDay(ts: number, timeZone: string): DayKey {
+export function calendarDay(ts: number, timeZone: string): DayKey {
   const feedDay = dayKey(ts, timeZone);
   return minuteOfDay(ts, timeZone) < 4 * 60 ? addDays(feedDay, 1) : feedDay;
 }

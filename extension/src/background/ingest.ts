@@ -224,14 +224,19 @@ async function ingestOne(
     batch.id,
     activity.flatMap(({ domain, segments }) =>
       splitByDay(segments, timeZone).flatMap((part) =>
-        part.segments.map(({ startedAt, endedAt }) => ({
+        part.segments.map(({ mode, startedAt, endedAt }) => ({
           domain,
           day: part.day,
           startedAt,
           endedAt,
+          mode,
         })),
       ),
     ),
+    {
+      tabId,
+      ...(sender.documentId !== undefined && { documentId: sender.documentId }),
+    },
   );
   return { accepted: stored ? batch.events.length : 0 };
 }
