@@ -19,7 +19,7 @@ export default defineBackground(() => {
     openRecorder,
     closeRecorder,
     splitClip: (clipId) => sendMessage('splitClip', { clipId }),
-    stopCapture: () => sendMessage('stopCapture'),
+    stopCapture: (discard) => sendMessage('stopCapture', { discard }),
     showBadge,
     results: { add: async (clip) => (await results).add(clip) },
     newId: () => crypto.randomUUID(),
