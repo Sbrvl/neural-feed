@@ -1,4 +1,5 @@
 import type { Database, ResultSource, StoredClip } from './db';
+import { historyClearedAt } from './session';
 
 export class ResultsRepository {
   constructor(private readonly db: Database) {}
@@ -26,7 +27,22 @@ export class ResultsRepository {
     return recent;
   }
 
-  async deleteAll(): Promise<void> {
-    await this.db.clear('clips');
+  /** Every stored clip of every source, oldest first: what deleteAll removes. */
+  async listAll(): Promise<StoredClip[]> {
+    return this.db.getAllFromIndex('clips', 'byRecordedAt');
+  }
+
+  /**
+   * Deletes every result and every recorded clip still waiting for upload, and marks the time
+   * so results of clips already on their way are dropped when they arrive.
+   */
+  async deleteAll(now = Date.now()): Promise<void> {
+    await historyClearedAt.setValue(now);
+    const tx = this.db.transaction(['clips', 'uploads'], 'readwrite');
+    await Promise.all([
+      tx.objectStore('clips').clear(),
+      tx.objectStore('uploads').clear(),
+      tx.done,
+    ]);
   }
 }
