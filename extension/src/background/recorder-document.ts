@@ -1,7 +1,7 @@
 const RECORDER_PATH = '/offscreen.html';
 
 /** The offscreen document hosts tab capture, MediaRecorder and the upload queue. */
-export async function recorderOpen(): Promise<boolean> {
+async function recorderOpen(): Promise<boolean> {
   const contexts = await browser.runtime.getContexts({
     contextTypes: [browser.runtime.ContextType.OFFSCREEN_DOCUMENT],
   });
