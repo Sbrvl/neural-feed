@@ -4,14 +4,18 @@ import type { PlatformAdapter } from '../types';
 import {
   capture,
   clipText,
+  findPhrase,
   first,
   hasExpandedToggle,
+  hasLabel,
   itemKey,
   outermost,
   pageSource,
+  pageUrl,
   videoFormat,
   videoMs,
 } from '../dom';
+import { labelsFor } from '../labels';
 
 const HOME_SORTS = /^\/(?:best|hot|new|top|rising)?\/?$/;
 const FEED_PAGES =
@@ -26,11 +30,29 @@ const ITEM = [
 ].join(', ');
 const POST_ID = /\/comments\/(\w+)/;
 
-/** Every element under `root` that matches, looking inside open shadow roots too. */
+/** Shadow hosts found under a scope, kept until the scope gains or loses children. */
+const hostCache = new WeakMap<ParentNode, { children: number; hosts: Element[] }>();
+
+/** The elements under `scope` with an open shadow root (custom elements only, so the walk is short). */
+function shadowHosts(scope: ParentNode): Element[] {
+  const cached = hostCache.get(scope);
+  if (cached?.children === scope.childElementCount) return cached.hosts;
+  const hosts = Array.from(scope.querySelectorAll('*')).filter(
+    (el) => el.localName.includes('-') && el.shadowRoot !== null,
+  );
+  hostCache.set(scope, { children: scope.childElementCount, hosts });
+  return hosts;
+}
+
+/**
+ * Every element under `root` that matches, looking inside open shadow roots too. Feeds are
+ * searched from their shreddit-feed, so the rest of the page isn't walked.
+ */
 function deepQueryAll(root: ParentNode, selector: string): Element[] {
-  const found = Array.from(root.querySelectorAll(selector));
-  for (const el of root.querySelectorAll('*')) {
-    if (el.shadowRoot) found.push(...deepQueryAll(el.shadowRoot, selector));
+  const scope = root.querySelector('shreddit-feed') ?? root;
+  const found = Array.from(scope.querySelectorAll(selector));
+  for (const host of shadowHosts(scope)) {
+    if (host.shadowRoot) found.push(...deepQueryAll(host.shadowRoot, selector));
   }
   return found;
 }
@@ -96,13 +118,21 @@ function isAd(el: Element): boolean {
 }
 
 /**
- * Home mixes joined communities with recommendations, which carry a recommendation-source
- * (an empty value means the post is from a joined community).
+ * Ads are marked by element and attributes, backed up by a Promoted label. Recommendations
+ * carry a recommendation-source (empty for joined communities) or a context line such as
+ * "Because you visited…". On home, a post with neither readable is `unknown`, not followed.
+ * Labels are read in the page's language only.
  */
 function itemSource(el: Element): Source {
-  if (isAd(el)) return 'sponsored';
-  if (el.getAttribute('recommendation-source')) return 'suggested';
-  return pageSource(el, (url) => sourceIn(el.ownerDocument, url));
+  const labels = labelsFor(el);
+  if (isAd(el) || (labels && hasLabel(el, labels.sponsored))) return 'sponsored';
+  const recommendation = el.getAttribute('recommendation-source');
+  if (recommendation) return 'suggested';
+  if (labels && findPhrase(el, labels.recommended, 'start')) return 'suggested';
+  const surface = pageSource(el, (url) => sourceIn(el.ownerDocument, url));
+  const onHome = HOME_SORTS.test(pageUrl(el)?.pathname ?? '');
+  const readable = recommendation !== null || el.hasAttribute('data-fullname');
+  return onHome && !readable ? 'unknown' : surface;
 }
 
 function sourceIn(doc: Document, url: URL): Source {
