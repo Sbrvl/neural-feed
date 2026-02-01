@@ -226,7 +226,10 @@
 }
 .segmented-option {
   position: relative;
+  display: inline-flex;
+  align-items: center;
   height: 30px;
+  cursor: pointer;
   padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-sm);
@@ -247,6 +250,18 @@
 }
 .segmented-option[data-state='on'] {
   color: var(--text);
+}
+/* The radio stays in the page for keyboard and screen readers; the label draws it. */
+.segmented-input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.segmented-option:has(.segmented-input:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
 }
 .segmented-indicator {
   position: absolute;
@@ -372,6 +387,7 @@
 
 /* ---------- Definition popover ---------- */
 .def-trigger {
+  anchor-name: var(--def-anchor);
   display: inline-grid;
   place-items: center;
   width: 20px;
@@ -387,12 +403,11 @@
     background-color var(--duration-fast) var(--ease-out);
 }
 .def-trigger:hover,
-.def-trigger[data-state='open'] {
+.def-trigger:has(+ .def-popover:popover-open) {
   background: var(--surface-hover);
   color: var(--text);
 }
 .def-popover {
-  z-index: 50;
   width: max-content;
   max-width: 280px;
   padding: var(--space-3) var(--space-4);
@@ -400,8 +415,22 @@
   border-radius: var(--radius-lg);
   background: var(--surface-raised);
   box-shadow: var(--shadow-2);
-  transform-origin: var(--radix-popover-content-transform-origin);
+  color: var(--text);
+  transform-origin: top left;
   animation: pop-in var(--duration-base) var(--ease-out);
+}
+@supports (position-area: bottom) {
+  .def-popover {
+    position-anchor: var(--def-anchor);
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block, flip-inline;
+    inset: auto;
+    margin: 6px 0 0;
+  }
+}
+.def-term,
+.def-body {
+  display: block;
 }
 .def-term {
   font-size: var(--type-small-size);

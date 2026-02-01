@@ -149,8 +149,13 @@ describe('Definition', () => {
     const { container } = render(
       <Definition term="Focus blocks">Stretches of 25 minutes.</Definition>,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'What are focus blocks?' }));
-    expect(screen.getByRole('dialog').textContent).toContain('Stretches of 25 minutes.');
+    const trigger = screen.getByRole('button', { name: 'What are focus blocks?' });
+    // jsdom keeps a popover hidden and can't open it; the browser does (e2e).
+    const popover = screen.getByRole('dialog', { hidden: true });
+    expect(popover.getAttribute('aria-label')).toBe('Focus blocks');
+    expect(trigger.getAttribute('popovertarget')).toBe(popover.id);
+    expect(popover.getAttribute('popover')).toBe('auto');
+    expect(popover.textContent).toContain('Stretches of 25 minutes.');
     await expectAccessible(container);
   });
 
