@@ -30,6 +30,9 @@ const button = (root: ShadowRoot, name: string) => {
   return found;
 };
 
+/** The page's own host, where the card may be shown. */
+const HERE = [location.hostname];
+
 let sendMessage: ReturnType<typeof vi.fn<(message: unknown) => Promise<void>>>;
 
 beforeEach(() => {
@@ -46,13 +49,20 @@ afterEach(() => {
 describe('showNudgeCard', () => {
   it('shows one polite, labelled card in a closed shadow root', () => {
     const root = captureRoot();
-    showNudgeCard('Your reminder · after 20 min scrolling', 'Still what you wanted?', '', 'n0');
+    showNudgeCard(
+      'Your reminder · after 20 min scrolling',
+      'Still what you wanted?',
+      '',
+      'n0',
+      HERE,
+    );
     expect(
       showNudgeCard(
         'Your reminder · after 20 min scrolling',
         'Is this still it?',
         'You came to learn something.',
         'n1',
+        HERE,
       ),
     ).toBe(true);
     expect(document.querySelectorAll('#neuralfeed-nudge-card')).toHaveLength(1);
@@ -71,7 +81,7 @@ describe('showNudgeCard', () => {
     ['Dismiss', 'dismiss'],
   ] as const)('%s sends %s back with the nonce and removes the card', (name, answer) => {
     const root = captureRoot();
-    showNudgeCard('h', 't', '', 'nonce-1');
+    showNudgeCard('h', 't', '', 'nonce-1', HERE);
     button(root(), name).click();
     expect(sendMessage).toHaveBeenCalledWith({ neuralfeedNudgeCard: 'nonce-1', answer });
     expect(CardAnswerMessageSchema.safeParse(sendMessage.mock.calls[0]?.[0]).success).toBe(true);
@@ -82,16 +92,21 @@ describe('showNudgeCard', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     sendMessage.mockImplementation(() => Promise.reject(new Error('no receiver')));
     const root = captureRoot();
-    showNudgeCard('h', 't', '', 'n');
+    showNudgeCard('h', 't', '', 'n', HERE);
     button(root(), 'Done').click();
     await vi.waitFor(() => {
       expect(warn).toHaveBeenCalled();
     });
   });
 
+  it('shows nothing when the page has moved to a site the card is not allowed on', () => {
+    expect(showNudgeCard('h', 't', '', 'n', ['www.reddit.com'])).toBe(false);
+    expect(document.getElementById('neuralfeed-nudge-card')).toBeNull();
+  });
+
   it('animates only when the user allows motion', () => {
     const root = captureRoot();
-    showNudgeCard('h', 't', '', 'n');
+    showNudgeCard('h', 't', '', 'n', HERE);
     const css = root().querySelector('style')?.textContent ?? '';
     expect(css).toMatch(
       /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*aside \{ animation/,
@@ -100,15 +115,17 @@ describe('showNudgeCard', () => {
   });
 });
 
+const TARGET = { tabId: 7, documentId: 'doc-1', allowedHosts: ['www.reddit.com'] };
+
 describe('showCardInTab', () => {
   it('resolves once the card is injected, without waiting for an answer', async () => {
     const executeScript = vi.fn(() => Promise.resolve([{ frameId: 0, result: true }]));
     Object.assign(fakeBrowser.scripting, { executeScript });
-    await showCardInTab(7, { header: 'h', title: 't', body: '' }, 'n1');
+    await showCardInTab(TARGET, { header: 'h', title: 't', body: '' }, 'n1');
     expect(executeScript).toHaveBeenCalledWith({
-      target: { tabId: 7 },
+      target: { tabId: 7, documentIds: ['doc-1'] },
       func: showNudgeCard,
-      args: ['h', 't', '', 'n1'],
+      args: ['h', 't', '', 'n1', ['www.reddit.com']],
     });
   });
 
@@ -116,6 +133,8 @@ describe('showCardInTab', () => {
     Object.assign(fakeBrowser.scripting, {
       executeScript: vi.fn(() => Promise.resolve([{ frameId: 0, result: null }])),
     });
-    await expect(showCardInTab(7, { header: 'h', title: 't', body: '' }, 'n1')).rejects.toThrow();
+    await expect(
+      showCardInTab(TARGET, { header: 'h', title: 't', body: '' }, 'n1'),
+    ).rejects.toThrow();
   });
 });

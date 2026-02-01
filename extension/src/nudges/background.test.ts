@@ -48,6 +48,9 @@ function start() {
   return hooks;
 }
 
+/** The tab and document that reported the time, as ingest passes them. */
+const SOURCE = { tabId: 4, documentId: 'doc-1' };
+
 const snoozeAlarms = async () =>
   (await fakeBrowser.alarms.getAll()).filter((a) => a.name.startsWith('nudges:snooze:'));
 
@@ -238,17 +241,18 @@ describe('behaviour reminders', () => {
     });
     await opening('reddit.com');
     const hooks = start();
-    hooks.attended([span(0, 1, 'scroll', 'reddit.com')]);
+    hooks.attended([span(0, 1, 'scroll', 'reddit.com')], SOURCE);
     await hooks.settled();
     expect(shown).toEqual([]);
     expect(executeScript).toHaveBeenCalledWith(
       expect.objectContaining({
-        target: { tabId: 4 },
+        target: { tabId: 4, documentIds: ['doc-1'] },
         args: [
           'Your reminder · on opening reddit.com',
           'Still on the task you opened this for?',
           'You came to check something.',
           expect.any(String),
+          expect.arrayContaining(['www.reddit.com', 'www.youtube.com']),
         ],
       }),
     );
@@ -258,7 +262,7 @@ describe('behaviour reminders', () => {
     activeUrl = 'https://www.reddit.com/';
     await opening('reddit.com');
     const first = start();
-    first.attended([span(0, 1, 'scroll', 'reddit.com')]);
+    first.attended([span(0, 1, 'scroll', 'reddit.com')], SOURCE);
     await first.settled();
     const call = executeScript.mock.calls[0] as unknown as [{ args: string[] }];
     const nonce = call[0].args[3];
@@ -295,6 +299,34 @@ describe('behaviour reminders', () => {
     ]);
   });
 
+  it('notifies instead when the user moved to another tab or the document is unknown', async () => {
+    activeUrl = 'https://www.reddit.com/';
+    await opening('reddit.com');
+    const hooks = start();
+    hooks.attended([span(0, 1, 'scroll', 'reddit.com')], { tabId: 9, documentId: 'doc-9' });
+    await hooks.settled();
+    clock += 20 * MIN;
+    hooks.attended([span(20, 1, 'scroll', 'reddit.com')], { tabId: 4 });
+    await hooks.settled();
+    expect(executeScript).not.toHaveBeenCalled();
+    expect(shown).toHaveLength(2);
+  });
+
+  it('notifies when the page navigated between the check and the injection', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    activeUrl = 'https://www.reddit.com/';
+    // Chrome refuses a document that is no longer in the tab.
+    executeScript.mockImplementation(() => Promise.reject(new Error('No document with id doc-1')));
+    await opening('reddit.com');
+    const hooks = start();
+    hooks.attended([span(0, 1, 'scroll', 'reddit.com')], SOURCE);
+    await hooks.settled();
+    expect(executeScript).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { tabId: 4, documentIds: ['doc-1'] } }),
+    );
+    expect(shown).toHaveLength(1);
+  });
+
   it('uses a notification on sites other than the five card platforms', async () => {
     activeUrl = 'https://github.com/notifications';
     await opening('github.com');
@@ -308,7 +340,7 @@ describe('behaviour reminders', () => {
   it('notifies when the tab is not one the extension may read', async () => {
     await opening('reddit.com');
     const hooks = start();
-    hooks.attended([span(0, 1, 'scroll', 'reddit.com')]);
+    hooks.attended([span(0, 1, 'scroll', 'reddit.com')], SOURCE);
     await hooks.settled();
     expect(executeScript).not.toHaveBeenCalled();
     expect(shown).toHaveLength(1);
@@ -323,7 +355,7 @@ describe('behaviour reminders', () => {
       return Promise.reject(new Error('the tab was busy'));
     });
     const hooks = start();
-    hooks.attended([span(0, 1, 'scroll', 'reddit.com')]);
+    hooks.attended([span(0, 1, 'scroll', 'reddit.com')], SOURCE);
     await hooks.settled();
     expect(executeScript).toHaveBeenCalled();
     expect(shown).toEqual([]);
@@ -334,7 +366,7 @@ describe('behaviour reminders', () => {
       clock += MIN;
       return Promise.reject(new Error('no access'));
     });
-    hooks.attended([span(20, 1, 'scroll', 'reddit.com')]);
+    hooks.attended([span(20, 1, 'scroll', 'reddit.com')], SOURCE);
     await hooks.settled();
     expect(executeScript).toHaveBeenCalledTimes(2);
     expect(shown).toEqual([]);
@@ -346,7 +378,7 @@ describe('behaviour reminders', () => {
     executeScript.mockImplementation(() => Promise.reject(new Error('no access')));
     await opening('reddit.com');
     const hooks = start();
-    hooks.attended([span(0, 1, 'scroll', 'reddit.com')]);
+    hooks.attended([span(0, 1, 'scroll', 'reddit.com')], SOURCE);
     await vi.waitFor(() => {
       expect(shown).toHaveLength(1);
     });
