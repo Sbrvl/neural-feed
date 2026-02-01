@@ -1,5 +1,9 @@
-// Demo data for the prototype: one believable week, Mon 7 to Sun 13 December 2026,
-// compared with the week before. Every derived figure is computed here, so the screens agree.
+// Demo data for the prototype. One event log drives every screen: the stretches of each day in
+// WEEK_DAYS (Mon 7 to Sun 13 December 2026), TODAY_SPANS (Saturday 19 December) and the app stretches
+// the Mac adds. Every figure a screen shows is worked out from that log here, so the screens agree;
+// scripts/check-data.ts fails the build when two of them don't.
+
+import { minutes } from './format.ts';
 
 export type PlatformId = 'youtube' | 'tiktok' | 'instagram' | 'linkedin' | 'x' | 'reddit';
 export type PermissionState = 'on' | 'off' | 'needs-permission';
@@ -30,253 +34,6 @@ export interface Platform {
 /** What every feed integration does, said once where feeds are listed; a platform's termsNote differs only when it is an exception. */
 export const FEED_NOTE = 'Reads the page you have open. Nudges appear as a small card you can dismiss.';
 
-export const PLATFORMS: Platform[] = [
-  {
-    id: 'youtube', name: 'YouTube', host: 'youtube.com', minutes: 128, lastWeekMinutes: 141,
-    chosen: 0.62, sponsored: 0.04, quickSkips: 0.33, posts: 214, sessions: 11,
-    insight: { headline: 'Shorts were 64% of what you saw', detail: 'but 31% of your YouTube time. Long videos you searched for took the rest.' },
-    detailSentence: 'Shorts were most of what you saw but under a third of the time. Long videos you searched for took the rest.',
-    formats: [['Long video', 0.63], ['Short video', 0.31], ['Live', 0.06]],
-    topCreators: [['@lena.builds', 22], ['@tacticsboard', 17], ['@slowroads', 9], ['@pantrylab', 7]],
-    permission: 'on',
-    termsNote: 'Reads the page you have open. Nudges appear as a small card you can dismiss.',
-  },
-  {
-    id: 'tiktok', name: 'TikTok', host: 'tiktok.com', minutes: 96, lastWeekMinutes: 83,
-    chosen: 0.94, sponsored: 0.07, quickSkips: 0.58, posts: 611, sessions: 9,
-    insight: { headline: '94% came from For You', detail: 'Thursday’s 47-minute session started at 23:41 and is your longest this week.' },
-    detailSentence: 'Almost all of it came from For You, and Thursday’s session ran from 23:41 to 00:28.',
-    formats: [['Short video', 0.97], ['Live', 0.03]],
-    topCreators: [['@fridgeraid', 13], ['@deskcomedy', 11], ['@kit.and.kettle', 6]],
-    permission: 'on',
-    termsNote: 'Reads the page you have open. Nudges appear as a small card you can dismiss.',
-  },
-  {
-    id: 'instagram', name: 'Instagram', host: 'instagram.com', minutes: 71, lastWeekMinutes: 88,
-    chosen: 0.71, sponsored: 0.11, quickSkips: 0.47, posts: 398, sessions: 14,
-    insight: { headline: 'Reels were 72% of your Instagram time', detail: '58% of it from accounts you don’t follow.' },
-    detailSentence: 'Reels took most of the time, and more than half came from accounts you don’t follow.',
-    formats: [['Short video', 0.72], ['Carousel', 0.16], ['Image', 0.12]],
-    topCreators: [['@deskcomedy', 6], ['@marta.draws', 5], ['@fieldnotes.cook', 4]],
-    permission: 'on',
-    termsNote: 'Reads the page you have open. Nudges appear as a small card you can dismiss.',
-  },
-  {
-    id: 'linkedin', name: 'LinkedIn', host: 'linkedin.com', minutes: 58, lastWeekMinutes: 61,
-    chosen: 0.61, sponsored: 0.12, quickSkips: 0.52, posts: 287, sessions: 13,
-    insight: { headline: '61% was chosen for you', detail: '4 creators made half of it.' },
-    detailSentence: 'You moved past 52% of posts within 3 seconds, mostly text posts.',
-    formats: [['Text', 0.48], ['Image', 0.21], ['Document', 0.17], ['Short video', 0.14]],
-    topCreators: [['@priya.writes', 12], ['@ops.daniel', 7], ['@hiringwithjo', 6], ['@growthnotes', 4]],
-    permission: 'on',
-    termsNote: 'Read-only. NeuralFeed never changes how LinkedIn looks; nudges arrive as system notifications.',
-  },
-  {
-    id: 'x', name: 'X', host: 'x.com', minutes: 37, lastWeekMinutes: 49,
-    chosen: 0.81, sponsored: 0.09, quickSkips: 0.55, posts: 342, sessions: 10,
-    insight: { headline: 'The For You tab took 81% of your X time', detail: 'You moved past 55% of posts within 3 seconds.' },
-    detailSentence: 'Most of the time was on the For You tab, where you moved past more than half the posts quickly.',
-    formats: [['Text', 0.58], ['Image', 0.24], ['Short video', 0.12], ['Link', 0.06]],
-    topCreators: [['@kernelpanic', 5], ['@ruthmakes', 3]],
-    permission: 'on',
-    termsNote: 'Reads the page you have open. Nudges appear as a small card you can dismiss.',
-  },
-  {
-    id: 'reddit', name: 'Reddit', host: 'reddit.com', minutes: 22, lastWeekMinutes: 29,
-    chosen: 0.29, sponsored: 0.05, quickSkips: 0.24, posts: 96, sessions: 6,
-    insight: { headline: '71% came from subreddits you joined', detail: 'The most chosen-by-you feed this week.' },
-    detailSentence: 'Most of it came from subreddits you joined. Tracking has been paused since Chrome access was removed on Dec 11.',
-    formats: [['Text', 0.52], ['Link', 0.22], ['Image', 0.18], ['Long video', 0.08]],
-    topCreators: [['r/espresso', 6], ['r/learnprogramming', 4]],
-    permission: 'needs-permission',
-    termsNote: 'Reads the page you have open. Nudges appear as a small card you can dismiss.',
-  },
-];
-
-export const platformById = (id: string): Platform | undefined => PLATFORMS.find((p) => p.id === id);
-
-export const WEEK = {
-  number: 50,
-  start: '2026-12-07',
-  label: 'Dec 7 – 13',
-  longLabel: 'Monday 7 to Sunday 13 December',
-  previousLabel: 'Nov 30 – Dec 6',
-  feedMinutes: 397,
-  lastWeekFeedMinutes: 451,
-  chosen: 0.71,
-  lastWeekChosen: 0.64,
-  quickSkips: 0.46,
-  lastWeekQuickSkips: 0.43,
-  longestSession: 47,
-  lastWeekLongestSession: 33,
-  longestSessionNote: 'TikTok, Thursday from 23:41',
-  afterBedtime: 93,
-  lastWeekAfterBedtime: 61,
-  bedtime: '23:00',
-  sentence: '54 minutes less than last week, but more of it was chosen for you, mostly short video.',
-  posts: 1948,
-  sessions: 63,
-  unknownSourceShare: 0.06,
-};
-
-export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
-
-/** Daily values for the week, Monday first. */
-export const DAILY = {
-  feedMinutes: [52, 48, 61, 73, 71, 54, 38],
-  chosen: [0.66, 0.64, 0.7, 0.81, 0.74, 0.69, 0.61],
-  quickSkips: [0.41, 0.42, 0.45, 0.53, 0.48, 0.46, 0.39],
-  longestSession: [18, 14, 22, 47, 31, 26, 12],
-  afterBedtime: [9, 0, 0, 47, 11, 26, 0],
-};
-
-export interface Topic { name: string; share: number; token: string }
-/** Shares of classified time. Unclassified time is reported separately. */
-export const TOPICS: Topic[] = [
-  { name: 'Tech and AI', share: 0.22, token: '--topic-1' },
-  { name: 'Comedy', share: 0.17, token: '--topic-2' },
-  { name: 'Careers', share: 0.14, token: '--topic-3' },
-  { name: 'Football', share: 0.12, token: '--topic-4' },
-  { name: 'Cooking', share: 0.09, token: '--topic-5' },
-  { name: 'Other', share: 0.26, token: '--topic-other' },
-];
-export const LAST_WEEK_TOPICS: Record<string, number> = { 'Tech and AI': 0.2, Comedy: 0.13, Careers: 0.15, Football: 0.16, Cooking: 0.08, Other: 0.28 };
-export const UNCLASSIFIED_SHARE = 0.14;
-export const OTHER_TOPICS = ['Music', 'Gaming', 'Fitness', 'Personal finance', 'Travel', 'Design', 'News and politics', 'Science'];
-
-export const CREATORS: { handle: string; platform: PlatformId; minutes: number }[] = [
-  { handle: '@lena.builds', platform: 'youtube', minutes: 22 },
-  { handle: '@tacticsboard', platform: 'youtube', minutes: 17 },
-  { handle: '@deskcomedy', platform: 'tiktok', minutes: 17 },
-  { handle: '@fridgeraid', platform: 'tiktok', minutes: 13 },
-  { handle: '@priya.writes', platform: 'linkedin', minutes: 12 },
-];
-export const OTHER_CREATOR_COUNT = 1187;
-
-export const FORMATS: [Format, number, number][] = [
-  // format, this week share, last week share
-  ['Short video', 0.34, 0.29],
-  ['Long video', 0.22, 0.27],
-  ['Text', 0.15, 0.15],
-  ['Image', 0.1, 0.11],
-  ['Carousel', 0.08, 0.07],
-  ['Document', 0.04, 0.04],
-  ['Link', 0.04, 0.05],
-  ['Live', 0.03, 0.02],
-];
-
-/** Minutes by hour of day for the week. Index 0 is 04:00, when days roll over. */
-export const HOURS: number[] = [0, 0, 2, 14, 22, 9, 6, 8, 35, 19, 7, 9, 11, 18, 24, 27, 26, 42, 40, 65, 28, 0, 0, 0];
-
-/** Index of the hour the bedtime falls in (23:00). */
-export const BEDTIME_INDEX = 19;
-
-/** Minutes after bedtime by day and hour, from the sessions that ran late. */
-const NIGHT: Record<number, number[]> = { 0: [9, 0, 0], 3: [19, 28, 0], 4: [11, 0, 0], 5: [26, 0, 0] };
-
-/** Minutes by day (Monday first) and hour (from 04:00). Rows add up to the daily totals. */
-export const DAY_HOURS: number[][] = DAILY.feedMinutes.map((dayTotal, d) => {
-  const night = NIGHT[d] ?? [0, 0, 0];
-  const dayPart = dayTotal - night.reduce((a, b) => a + b, 0);
-  const daySum = HOURS.reduce((a, m, h) => (h >= 19 && h <= 21 ? a : a + m), 0);
-  return HOURS.map((m, h) => (h >= 19 && h <= 21 ? (night[h - 19] ?? 0) : Math.round((m * dayPart) / daySum)));
-});
-export const hourLabel = (i: number): string => String((i + 4) % 24).padStart(2, '0') + ':00';
-
-export interface Session {
-  day: (typeof DAYS)[number];
-  date: string;
-  platform: PlatformId;
-  start: string;
-  end: string;
-  minutes: number;
-  posts: number;
-  chosen: number;
-  intention?: Intention;
-}
-
-export const SESSIONS: Session[] = [
-  { day: 'Sun', date: 'Dec 13', platform: 'youtube', start: '21:12', end: '21:39', minutes: 27, posts: 31, chosen: 0.48, intention: 'learn' },
-  { day: 'Sun', date: 'Dec 13', platform: 'reddit', start: '10:04', end: '10:16', minutes: 12, posts: 22, chosen: 0.21 },
-  { day: 'Sat', date: 'Dec 12', platform: 'tiktok', start: '23:18', end: '23:44', minutes: 26, posts: 168, chosen: 0.96, intention: 'pass-time' },
-  { day: 'Sat', date: 'Dec 12', platform: 'instagram', start: '13:02', end: '13:15', minutes: 13, posts: 74, chosen: 0.69 },
-  { day: 'Fri', date: 'Dec 11', platform: 'youtube', start: '22:40', end: '23:11', minutes: 31, posts: 18, chosen: 0.71 },
-  { day: 'Fri', date: 'Dec 11', platform: 'x', start: '08:12', end: '08:21', minutes: 9, posts: 84, chosen: 0.83, intention: 'catch-up' },
-  { day: 'Thu', date: 'Dec 10', platform: 'tiktok', start: '23:41', end: '00:28', minutes: 47, posts: 293, chosen: 0.97, intention: 'pass-time' },
-  { day: 'Thu', date: 'Dec 10', platform: 'linkedin', start: '12:31', end: '12:50', minutes: 19, posts: 140, chosen: 0.72, intention: 'check' },
-  { day: 'Thu', date: 'Dec 10', platform: 'instagram', start: '18:05', end: '18:17', minutes: 12, posts: 66, chosen: 0.74 },
-  { day: 'Wed', date: 'Dec 9', platform: 'youtube', start: '20:30', end: '20:52', minutes: 22, posts: 12, chosen: 0.41, intention: 'learn' },
-  { day: 'Wed', date: 'Dec 9', platform: 'linkedin', start: '08:47', end: '08:58', minutes: 11, posts: 58, chosen: 0.55, intention: 'check' },
-  { day: 'Tue', date: 'Dec 8', platform: 'instagram', start: '21:50', end: '22:04', minutes: 14, posts: 81, chosen: 0.7 },
-  { day: 'Tue', date: 'Dec 8', platform: 'x', start: '12:20', end: '12:28', minutes: 8, posts: 71, chosen: 0.79 },
-  { day: 'Mon', date: 'Dec 7', platform: 'tiktok', start: '22:51', end: '23:09', minutes: 18, posts: 117, chosen: 0.92 },
-  { day: 'Mon', date: 'Dec 7', platform: 'linkedin', start: '09:02', end: '09:10', minutes: 8, posts: 39, chosen: 0.5, intention: 'check' },
-];
-
-export const INTENTIONS: { id: Intention; label: string }[] = [
-  { id: 'check', label: 'Check something' },
-  { id: 'catch-up', label: 'Catch up' },
-  { id: 'pass-time', label: 'Pass time' },
-  { id: 'learn', label: 'Learn' },
-];
-export const intentionLabel = (id: Intention): string => INTENTIONS.find((i) => i.id === id)?.label ?? id;
-
-export interface Goal {
-  id: string;
-  label: string;
-  scope: string;
-  target: number;
-  current: number;
-  unit: 'min' | '%' | 'blocks';
-  /** "over": aim to reach the target; "under": aim to stay below it. */
-  direction: 'over' | 'under';
-  period: 'today' | 'this week';
-}
-
-export const GOALS: Goal[] = [
-  { id: 'active', label: 'Active share', scope: 'at least 40% a week', target: 40, current: 47, unit: '%', direction: 'over', period: 'this week' },
-  // Today's values match TODAY_SPANS: 5 focus blocks, 21 min on tiktok.com.
-  { id: 'focus', label: 'Focus blocks', scope: 'two a day', target: 2, current: 5, unit: 'blocks', direction: 'over', period: 'today' },
-  { id: 'tiktok-daily', label: 'TikTok', scope: 'up to 30 min a day', target: 30, current: 21, unit: 'min', direction: 'under', period: 'today' },
-  { id: 'bedtime', label: 'After bedtime', scope: 'up to 60 min a week', target: 60, current: 93, unit: 'min', direction: 'under', period: 'this week' },
-];
-
-export const SUGGESTED_GOAL = {
-  title: 'Keep feed time after 23:00 under an hour next week',
-  why: 'It was 93 minutes this week. 47 of them were one TikTok session on Thursday.',
-};
-
-/** Today, Saturday 19 December, as the popup shows it at 14:32. */
-export const TODAY = {
-  label: 'Saturday, Dec 19',
-  time: '18:40',
-  feedMinutes: 117,
-  chosen: 0.73,
-  // Same visits as TODAY_SPANS: youtube.com 14:02, instagram.com 08:55, tiktok.com 12:30, linkedin.com 18:22, x.com 16:35.
-  byPlatform: [['youtube', 38], ['instagram', 25], ['tiktok', 21], ['linkedin', 18], ['x', 15]] as [PlatformId, number][],
-  /** Mode changes lasting at least 30 s, per hour on screen (the core's rule). */
-  switchesPerHour: 8,
-  calmest: '15:20 to 16:35',
-  activeTab: 'instagram' as PlatformId,
-  currentSessionMinutes: 6,
-};
-
-/** First-week state: day three, four feeds on. */
-export const FIRST_WEEK = {
-  day: 3,
-  feedMinutes: 134,
-  chosen: 0.74,
-  quickSkips: 0.44,
-  longestSession: 29,
-  afterBedtime: 12,
-  switchesPerHour: 10,
-  platforms: 4,
-  sentence: 'Three days in: 2 h 14 min across four feeds, and 74% of it was chosen for you.',
-};
-
-/* ====================================================================================
- * Whole-browser scope (spec section 14): modes, the day as a timeline, sites.
- * ==================================================================================== */
 
 export type Mode = 'create' | 'deep-read' | 'learn' | 'scroll' | 'watch' | 'communicate' | 'other';
 
@@ -311,73 +68,86 @@ export interface Span {
   site: string;
   /** What the user said the visit was for, when the popup asked (feeds only). */
   intention?: Intention;
+  /** Feeds only: posts that were the focal item, and the share of time on posts chosen for you. */
+  posts?: number;
+  chosen?: number;
 }
+
+
+/** "23:41" for a time in minutes after 04:00. */
+export const clockOf = (m: number): string => {
+  const h = (Math.floor(m / 60) + 4) % 24;
+  return String(h).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+};
 
 const t = (hhmm: string): number => {
   const [h = 0, m = 0] = hhmm.split(':').map(Number);
   return ((h - 4 + 24) % 24) * 60 + m;
 };
 const span = (a: string, b: string, mode: Mode, site: string, intention?: Intention): Span => ({ start: t(a), end: t(b) === 0 ? 1440 : t(b), mode, site, intention });
+/** A feed stretch, with what the extension read from the feed. */
+const feed = (a: string, b: string, mode: Mode, site: string, posts: number, chosen: number, intention?: Intention): Span => ({ ...span(a, b, mode, site, intention), posts, chosen });
 
 /** Seven days, Monday first. Short gaps between spans are idle time. */
 export const WEEK_DAYS: Span[][] = [
   // Mon
   [
-    span('08:20', '08:46', 'communicate', 'mail.google.com'), span('08:46', '09:10', 'scroll', 'linkedin.com'), span('09:12', '10:40', 'create', 'github.com'),
-    span('10:40', '11:05', 'communicate', 'app.slack.com'), span('11:05', '12:10', 'learn', 'developer.mozilla.org'), span('12:40', '13:05', 'scroll', 'x.com'),
+    span('08:20', '08:46', 'communicate', 'mail.google.com'), feed('08:46', '08:59', 'scroll', 'linkedin.com', 39, 0.5, 'check'), span('09:12', '10:40', 'create', 'github.com'),
+    span('10:40', '11:05', 'communicate', 'app.slack.com'), span('11:05', '12:10', 'learn', 'developer.mozilla.org'), feed('12:40', '13:05', 'scroll', 'x.com', 168, 0.31),
     span('13:30', '15:02', 'create', 'docs.google.com'), span('15:02', '15:40', 'communicate', 'meet.google.com'), span('15:45', '16:30', 'other', 'amazon.co.uk'),
-    span('16:30', '17:25', 'create', 'figma.com'), span('20:10', '21:05', 'watch', 'youtube.com'), span('22:51', '23:09', 'scroll', 'tiktok.com'),
+    span('16:30', '17:25', 'create', 'figma.com'), feed('20:10', '21:05', 'watch', 'youtube.com', 9, 0.58), feed('22:51', '23:09', 'scroll', 'tiktok.com', 117, 0.92),
   ],
   // Tue
   [
     span('07:58', '08:30', 'communicate', 'mail.google.com'), span('08:30', '08:52', 'deep-read', 'theatlantic.com'), span('09:48', '11:40', 'create', 'github.com'),
-    span('11:40', '12:20', 'communicate', 'app.slack.com'), span('12:20', '12:28', 'scroll', 'x.com'), span('13:15', '14:20', 'learn', 'coursera.org'),
+    span('11:40', '12:20', 'communicate', 'app.slack.com'), feed('12:20', '12:28', 'scroll', 'x.com', 71, 0.27), span('13:15', '14:20', 'learn', 'coursera.org'),
     span('14:20', '15:30', 'create', 'notion.so'), span('15:30', '16:10', 'other', 'calendar.google.com'), span('16:10', '17:00', 'communicate', 'meet.google.com'),
-    span('19:30', '20:05', 'deep-read', 'aeon.co'), span('21:50', '22:04', 'scroll', 'instagram.com'), span('22:04', '22:45', 'watch', 'youtube.com'),
+    feed('19:05', '19:22', 'scroll', 'reddit.com', 68, 0.29), span('19:30', '20:05', 'deep-read', 'aeon.co'), feed('21:50', '22:04', 'scroll', 'instagram.com', 81, 0.39),
+    feed('22:04', '22:45', 'watch', 'youtube.com', 7, 0.66),
   ],
   // Wed
   [
-    span('08:47', '08:58', 'scroll', 'linkedin.com'), span('09:00', '09:35', 'communicate', 'mail.google.com'), span('09:35', '10:20', 'learn', 'docs.python.org'),
-    span('10:20', '10:45', 'other', 'chat.openai.com'), span('10:45', '12:05', 'create', 'github.com'), span('12:30', '13:10', 'scroll', 'instagram.com'),
+    feed('08:47', '08:58', 'scroll', 'linkedin.com', 58, 0.55, 'check'), span('09:00', '09:35', 'communicate', 'mail.google.com'), span('09:35', '10:20', 'learn', 'docs.python.org'),
+    span('10:20', '10:45', 'other', 'chat.openai.com'), span('10:45', '12:05', 'create', 'github.com'), feed('12:30', '13:10', 'scroll', 'instagram.com', 214, 0.42),
     span('13:40', '14:55', 'communicate', 'meet.google.com'), span('14:55', '16:05', 'create', 'docs.google.com'), span('16:05', '16:40', 'deep-read', 'stratechery.com'),
-    span('17:30', '18:00', 'other', 'bbc.co.uk'), span('20:30', '20:52', 'watch', 'youtube.com'), span('21:10', '21:55', 'learn', 'khanacademy.org'),
+    span('17:30', '18:00', 'other', 'bbc.co.uk'), feed('20:30', '20:52', 'watch', 'youtube.com', 12, 0.41, 'learn'), span('21:10', '21:55', 'learn', 'khanacademy.org'),
   ],
   // Thu
   [
-    span('08:10', '08:40', 'communicate', 'mail.google.com'), span('08:40', '09:15', 'scroll', 'x.com'), span('09:20', '10:15', 'create', 'figma.com'),
-    span('10:15', '10:40', 'communicate', 'app.slack.com'), span('10:40', '11:20', 'other', 'chat.openai.com'), span('12:31', '12:50', 'scroll', 'linkedin.com'),
-    span('13:20', '14:10', 'communicate', 'meet.google.com'), span('14:10', '15:00', 'learn', 'developer.mozilla.org'), span('15:00', '15:45', 'create', 'github.com'),
-    span('18:05', '18:17', 'scroll', 'instagram.com'), span('20:00', '21:30', 'watch', 'youtube.com'), span('23:41', '00:28', 'scroll', 'tiktok.com'),
+    span('08:10', '08:40', 'communicate', 'mail.google.com'), feed('08:40', '08:58', 'scroll', 'x.com', 139, 0.33), span('09:20', '10:15', 'create', 'figma.com'),
+    span('10:15', '10:40', 'communicate', 'app.slack.com'), span('10:40', '11:20', 'other', 'chat.openai.com'), span('13:20', '14:10', 'communicate', 'meet.google.com'),
+    span('14:10', '15:00', 'learn', 'developer.mozilla.org'), span('15:00', '15:45', 'create', 'github.com'), feed('17:20', '17:39', 'scroll', 'linkedin.com', 140, 0.72, 'check'),
+    feed('18:05', '18:17', 'scroll', 'instagram.com', 66, 0.36), feed('20:00', '21:30', 'watch', 'youtube.com', 14, 0.71), feed('23:41', '00:28', 'scroll', 'tiktok.com', 293, 0.97, 'pass-time'),
   ],
   // Fri
   [
-    span('08:12', '08:21', 'scroll', 'x.com'), span('09:05', '10:50', 'create', 'github.com'), span('10:50', '11:30', 'communicate', 'app.slack.com'),
-    span('11:30', '12:15', 'deep-read', 'paulgraham.com'), span('12:15', '12:45', 'scroll', 'instagram.com'), span('13:30', '14:15', 'communicate', 'meet.google.com'),
-    span('14:15', '15:10', 'learn', 'docs.rs'), span('15:10', '16:00', 'other', 'amazon.co.uk'), span('16:00', '16:30', 'scroll', 'reddit.com'),
-    span('19:40', '20:30', 'watch', 'netflix.com'), span('21:00', '21:40', 'scroll', 'tiktok.com'), span('22:40', '23:11', 'watch', 'youtube.com'),
+    feed('08:12', '08:21', 'scroll', 'x.com', 84, 0.24, 'catch-up'), span('09:05', '10:50', 'create', 'github.com'), span('10:50', '11:30', 'communicate', 'app.slack.com'),
+    span('11:30', '12:15', 'deep-read', 'paulgraham.com'), feed('12:15', '12:45', 'scroll', 'instagram.com', 161, 0.4), span('13:30', '14:15', 'communicate', 'meet.google.com'),
+    span('14:15', '15:10', 'learn', 'docs.rs'), span('15:10', '16:00', 'other', 'amazon.co.uk'), span('16:00', '16:30', 'deep-read', 'theguardian.com'),
+    span('19:40', '20:30', 'watch', 'netflix.com'), feed('21:00', '21:40', 'scroll', 'tiktok.com', 236, 0.95), feed('22:40', '23:11', 'watch', 'youtube.com', 18, 0.71),
   ],
   // Sat
   [
-    span('09:40', '10:10', 'scroll', 'instagram.com'), span('10:15', '11:05', 'deep-read', 'newyorker.com'), span('11:30', '12:00', 'other', 'airbnb.co.uk'),
-    span('13:02', '13:15', 'scroll', 'instagram.com'), span('15:00', '16:20', 'create', 'github.com'), span('17:00', '17:40', 'watch', 'youtube.com'),
-    span('21:30', '22:10', 'communicate', 'web.whatsapp.com'), span('23:18', '23:44', 'scroll', 'tiktok.com'),
+    feed('09:40', '10:10', 'scroll', 'instagram.com', 152, 0.38), span('10:15', '11:05', 'deep-read', 'newyorker.com'), span('11:30', '12:00', 'other', 'airbnb.co.uk'),
+    feed('13:02', '13:15', 'scroll', 'instagram.com', 74, 0.41), span('15:00', '16:20', 'create', 'github.com'), feed('17:00', '17:40', 'watch', 'youtube.com', 11, 0.62),
+    span('21:30', '22:10', 'communicate', 'web.whatsapp.com'), feed('23:18', '23:44', 'scroll', 'tiktok.com', 168, 0.96, 'pass-time'),
   ],
   // Sun
   [
-    span('10:04', '10:16', 'scroll', 'reddit.com'), span('10:30', '11:20', 'deep-read', 'longreads.com'), span('12:00', '12:40', 'learn', 'duolingo.com'),
+    span('10:04', '10:16', 'other', 'bbc.co.uk'), span('10:30', '11:20', 'deep-read', 'longreads.com'), span('12:00', '12:40', 'learn', 'duolingo.com'),
     span('14:00', '14:30', 'other', 'ocado.com'), span('16:00', '16:45', 'create', 'notion.so'), span('19:00', '19:30', 'communicate', 'web.whatsapp.com'),
-    span('21:12', '21:39', 'watch', 'youtube.com'),
+    feed('21:12', '21:39', 'watch', 'youtube.com', 31, 0.48, 'learn'),
   ],
 ];
 
 /** Today, Saturday 19 December, at 18:40. */
 export const TODAY_NOW = t('18:40');
 export const TODAY_SPANS: Span[] = [
-  span('08:42', '08:55', 'communicate', 'web.whatsapp.com'), span('08:55', '09:20', 'scroll', 'instagram.com', 'catch-up'), span('09:34', '10:02', 'deep-read', 'aeon.co'),
-  span('10:05', '11:48', 'create', 'github.com'), span('11:48', '12:05', 'communicate', 'mail.google.com'), span('12:30', '12:51', 'scroll', 'tiktok.com', 'pass-time'),
-  span('13:10', '13:58', 'learn', 'developer.mozilla.org'), span('14:02', '14:40', 'watch', 'youtube.com'), span('15:20', '16:35', 'create', 'figma.com'),
-  span('16:35', '16:50', 'scroll', 'x.com'), span('17:05', '17:40', 'deep-read', 'stratechery.com'), span('17:45', '18:20', 'other', 'amazon.co.uk'),
-  span('18:22', '18:40', 'scroll', 'linkedin.com', 'check'),
+  span('08:42', '08:55', 'communicate', 'web.whatsapp.com'), feed('08:55', '09:20', 'scroll', 'instagram.com', 131, 0.4, 'catch-up'), span('09:34', '10:02', 'deep-read', 'aeon.co'),
+  span('10:05', '11:48', 'create', 'github.com'), span('11:48', '12:05', 'communicate', 'mail.google.com'), feed('12:30', '12:51', 'scroll', 'tiktok.com', 131, 0.95, 'pass-time'),
+  span('13:10', '13:58', 'learn', 'developer.mozilla.org'), feed('14:02', '14:40', 'watch', 'youtube.com', 9, 0.6), span('15:20', '16:35', 'create', 'figma.com'),
+  feed('16:35', '16:50', 'scroll', 'x.com', 118, 0.28), span('17:05', '17:40', 'deep-read', 'stratechery.com'), span('17:45', '18:20', 'other', 'amazon.co.uk'),
+  feed('18:22', '18:40', 'scroll', 'linkedin.com', 104, 0.61, 'check'),
 ];
 
 /** A typical Saturday: the median of the last four, drawn faintly behind today. */
@@ -411,36 +181,355 @@ export function summarise(spans: Span[]) {
   };
 }
 
+
+export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+/** The week's dates, Monday first. */
+const DATES = ['Dec 7', 'Dec 8', 'Dec 9', 'Dec 10', 'Dec 11', 'Dec 12', 'Dec 13'] as const;
+/** 23:00, the bedtime, in minutes after 04:00. */
+const BEDTIME = t('23:00');
+const len = (s: Span) => s.end - s.start;
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
+/** What the log can't hold: per-platform rates, last week's totals and the words for each feed. */
+type PlatformFacts = Omit<Platform, 'minutes' | 'posts' | 'sessions' | 'chosen'>;
+const PLATFORM_FACTS: PlatformFacts[] = [
+  {
+    id: 'youtube', name: 'YouTube', host: 'youtube.com', lastWeekMinutes: 318,
+    sponsored: 0.04, quickSkips: 0.33,
+    insight: { headline: '63% came from suggestions', detail: 'Thursday’s 1 h 30 min evening was your longest feed session this week.' },
+    detailSentence: 'With Shorts hidden it was long videos, and most were suggested beside the one before.',
+    formats: [['Long video', 0.91], ['Live', 0.09]],
+    topCreators: [['@lena.builds', 22], ['@tacticsboard', 17], ['@slowroads', 9], ['@pantrylab', 7]],
+    permission: 'on',
+    termsNote: FEED_NOTE,
+  },
+  {
+    id: 'tiktok', name: 'TikTok', host: 'tiktok.com', lastWeekMinutes: 104,
+    sponsored: 0.07, quickSkips: 0.58,
+    insight: { headline: '96% came from For You', detail: 'Thursday’s 47-minute session started at 23:41, after your bedtime.' },
+    detailSentence: 'Almost all of it came from For You, and Thursday’s session ran from 23:41 to 00:28.',
+    formats: [['Short video', 0.97], ['Live', 0.03]],
+    topCreators: [['@fridgeraid', 13], ['@deskcomedy', 11], ['@kit.and.kettle', 6]],
+    permission: 'on',
+    termsNote: FEED_NOTE,
+  },
+  {
+    id: 'instagram', name: 'Instagram', host: 'instagram.com', lastWeekMinutes: 151,
+    sponsored: 0.11, quickSkips: 0.47,
+    insight: { headline: '60% came from accounts you follow', detail: 'Reels are hidden, so this was posts and carousels.' },
+    detailSentence: 'With Reels hidden it was posts and carousels, and most came from accounts you follow.',
+    formats: [['Carousel', 0.52], ['Image', 0.48]],
+    topCreators: [['@marta.draws', 9], ['@fieldnotes.cook', 7], ['@deskcomedy', 5]],
+    permission: 'on',
+    termsNote: FEED_NOTE,
+  },
+  {
+    id: 'linkedin', name: 'LinkedIn', host: 'linkedin.com', lastWeekMinutes: 49,
+    sponsored: 0.12, quickSkips: 0.52,
+    insight: { headline: '61% was chosen for you', detail: '4 creators made two thirds of it.' },
+    detailSentence: 'You moved past 52% of posts within 3 seconds, mostly text posts.',
+    formats: [['Text', 0.48], ['Image', 0.21], ['Document', 0.17], ['Short video', 0.14]],
+    topCreators: [['@priya.writes', 12], ['@ops.daniel', 7], ['@hiringwithjo', 6], ['@growthnotes', 4]],
+    permission: 'on',
+    termsNote: 'Read-only. NeuralFeed never changes how LinkedIn looks; nudges arrive as system notifications.',
+  },
+  {
+    id: 'x', name: 'X', host: 'x.com', lastWeekMinutes: 77,
+    sponsored: 0.09, quickSkips: 0.55,
+    insight: { headline: '70% came from accounts you follow', detail: 'For you is hidden, so Following opens first.' },
+    detailSentence: 'Following opens first since For you was hidden, and you moved past more than half the posts quickly.',
+    formats: [['Text', 0.58], ['Image', 0.24], ['Short video', 0.12], ['Link', 0.06]],
+    topCreators: [['@kernelpanic', 5], ['@ruthmakes', 3]],
+    permission: 'on',
+    termsNote: FEED_NOTE,
+  },
+  {
+    id: 'reddit', name: 'Reddit', host: 'reddit.com', lastWeekMinutes: 31,
+    sponsored: 0.05, quickSkips: 0.24,
+    insight: { headline: '71% came from subreddits you joined', detail: 'One session, on Tuesday, before Chrome access was removed.' },
+    detailSentence: 'Most of it came from subreddits you joined. Tracking has been paused since Chrome access was removed on Dec 11.',
+    formats: [['Text', 0.52], ['Link', 0.22], ['Image', 0.18], ['Long video', 0.08]],
+    topCreators: [['r/espresso', 6], ['r/learnprogramming', 4]],
+    permission: 'needs-permission',
+    termsNote: FEED_NOTE,
+  },
+];
+
+/** A feed's stretches in a list of spans. */
+const onFeed = (spans: Span[], host: string) => spans.filter((s) => s.site === host && s.posts !== undefined);
+/** Share of time chosen for you, weighted by minutes. */
+const chosenShare = (spans: Span[]) => {
+  const total = sum(spans.map(len));
+  return total ? sum(spans.map((s) => len(s) * (s.chosen ?? 0))) / total : 0;
+};
+
+export const PLATFORMS: Platform[] = PLATFORM_FACTS.map((f) => {
+  const spans = WEEK_DAYS.flatMap((d) => onFeed(d, f.host));
+  return { ...f, minutes: sum(spans.map(len)), posts: sum(spans.map((s) => s.posts ?? 0)), sessions: spans.length, chosen: round2(chosenShare(spans)) };
+});
+
+export const platformById = (id: string): Platform | undefined => PLATFORMS.find((p) => p.id === id);
+const FEED_HOSTS = new Set(PLATFORMS.map((p) => p.host));
+const feedSpans = (spans: Span[]) => spans.filter((s) => FEED_HOSTS.has(s.site) && s.posts !== undefined);
+const platformOf = (s: Span) => PLATFORMS.find((p) => p.host === s.site)!;
+/** Quick skips, weighted by posts: each platform's rate applied to the posts of each stretch. */
+const quickSkipShare = (spans: Span[]) => {
+  const posts = sum(spans.map((s) => s.posts ?? 0));
+  return posts ? sum(spans.map((s) => (s.posts ?? 0) * platformOf(s).quickSkips)) / posts : 0;
+};
+const afterBedtime = (spans: Span[]) => sum(spans.map((s) => Math.max(0, s.end - Math.max(s.start, BEDTIME))));
+
+const WEEK_FEEDS = WEEK_DAYS.map(feedSpans);
+const ALL_FEEDS = WEEK_FEEDS.flat();
+const longestFeed = WEEK_FEEDS.flatMap((d, day) => d.map((s) => ({ s, day }))).sort((a, b) => len(b.s) - len(a.s))[0]!;
+
+/** Daily values for the week, Monday first. */
+export const DAILY = {
+  feedMinutes: WEEK_FEEDS.map((d) => sum(d.map(len))),
+  chosen: WEEK_FEEDS.map((d) => round2(chosenShare(d))),
+  quickSkips: WEEK_FEEDS.map((d) => round2(quickSkipShare(d))),
+  longestSession: WEEK_FEEDS.map((d) => Math.max(0, ...d.map(len))),
+  afterBedtime: WEEK_FEEDS.map(afterBedtime),
+};
+
+const feedMinutes = sum(DAILY.feedMinutes);
+const lastWeekFeedMinutes = sum(PLATFORMS.map((p) => p.lastWeekMinutes));
+const feedChange = feedMinutes - lastWeekFeedMinutes;
+const weekChosen = round2(chosenShare(ALL_FEEDS));
+const LAST_WEEK_CHOSEN = 0.64;
+const biggestRise = [...PLATFORMS].sort((a, b) => b.minutes - b.lastWeekMinutes - (a.minutes - a.lastWeekMinutes))[0]!;
+
+export const WEEK = {
+  number: 50,
+  start: '2026-12-07',
+  label: 'Dec 7 – 13',
+  longLabel: 'Monday 7 to Sunday 13 December',
+  previousLabel: 'Nov 30 – Dec 6',
+  feedMinutes,
+  lastWeekFeedMinutes,
+  chosen: weekChosen,
+  lastWeekChosen: LAST_WEEK_CHOSEN,
+  quickSkips: round2(quickSkipShare(ALL_FEEDS)),
+  lastWeekQuickSkips: 0.43,
+  longestSession: len(longestFeed.s),
+  lastWeekLongestSession: 52,
+  longestSessionDay: longestFeed.day,
+  longestSessionNote: `${platformOf(longestFeed.s).name}, ${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][longestFeed.day]} from ${clockOf(longestFeed.s.start)}`,
+  afterBedtime: sum(DAILY.afterBedtime),
+  lastWeekAfterBedtime: 61,
+  bedtime: '23:00',
+  /** The feeds hero: the change in time, and where it came from. */
+  sentence: `${minutes(Math.abs(feedChange))} ${feedChange < 0 ? 'less' : 'more'} in feeds than last week. ${biggestRise.name} was the one that grew, by ${minutes(biggestRise.minutes - biggestRise.lastWeekMinutes)}.`,
+  posts: sum(PLATFORMS.map((p) => p.posts)),
+  sessions: ALL_FEEDS.length,
+  unknownSourceShare: 0.06,
+  sponsored: round2(sum(PLATFORMS.map((p) => p.sponsored * p.minutes)) / feedMinutes),
+};
+
+export interface Topic { name: string; share: number; token: string }
+/** Shares of classified time. Unclassified time is reported separately. */
+export const TOPICS: Topic[] = [
+  { name: 'Tech and AI', share: 0.22, token: '--topic-1' },
+  { name: 'Comedy', share: 0.17, token: '--topic-2' },
+  { name: 'Careers', share: 0.14, token: '--topic-3' },
+  { name: 'Football', share: 0.12, token: '--topic-4' },
+  { name: 'Cooking', share: 0.09, token: '--topic-5' },
+  { name: 'Other', share: 0.26, token: '--topic-other' },
+];
+export const LAST_WEEK_TOPICS: Record<string, number> = { 'Tech and AI': 0.2, Comedy: 0.13, Careers: 0.15, Football: 0.16, Cooking: 0.08, Other: 0.28 };
+export const UNCLASSIFIED_SHARE = 0.14;
+export const OTHER_TOPICS = ['Music', 'Gaming', 'Fitness', 'Personal finance', 'Travel', 'Design', 'News and politics', 'Science'];
+
+/** The week's top creators across feeds: each handle's minutes on every platform it appeared on. */
+export const CREATORS: { handle: string; platform: PlatformId; minutes: number }[] = (() => {
+  const by = new Map<string, { handle: string; platform: PlatformId; minutes: number; best: number }>();
+  for (const p of PLATFORMS)
+    for (const [handle, m] of p.topCreators) {
+      const c = by.get(handle) ?? { handle, platform: p.id, minutes: 0, best: 0 };
+      if (m > c.best) Object.assign(c, { platform: p.id, best: m });
+      c.minutes += m;
+      by.set(handle, c);
+    }
+  return [...by.values()].sort((a, b) => b.minutes - a.minutes).slice(0, 5).map(({ handle, platform, minutes }) => ({ handle, platform, minutes }));
+})();
+export const OTHER_CREATOR_COUNT = 1187;
+
+
+/** Feed time by format: each platform's format mix applied to its minutes, this week and last. */
+export const FORMATS: [Format, number, number][] = (() => {
+  const byFormat = new Map<Format, [number, number]>();
+  for (const p of PLATFORMS)
+    for (const [f, share] of p.formats) {
+      const [now, before] = byFormat.get(f) ?? [0, 0];
+      byFormat.set(f, [now + share * p.minutes, before + share * p.lastWeekMinutes]);
+    }
+  return [...byFormat.entries()]
+    .map(([f, [now, before]]): [Format, number, number] => [f, round2(now / feedMinutes), round2(before / lastWeekFeedMinutes)])
+    .sort((a, b) => b[1] - a[1]);
+})();
+
+/** What moved in the format mix, in words: the feed that grew, and why the short video didn't come from the hidden features. */
+export const FORMATS_NOTE = `Short video rose with TikTok, up ${minutes(biggestRise.minutes - biggestRise.lastWeekMinutes)}. Shorts and Reels are hidden, so none of it came from YouTube or Instagram.`;
+
+/** Feed minutes by hour for a list of spans. Index 0 is 04:00, when days roll over. */
+const byHour = (spans: Span[]) =>
+  Array.from({ length: 24 }, (_, h) => sum(spans.map((s) => Math.max(0, Math.min(s.end, (h + 1) * 60) - Math.max(s.start, h * 60)))));
+/** Minutes by day (Monday first) and hour (from 04:00). Rows add up to the daily totals. */
+export const DAY_HOURS: number[][] = WEEK_FEEDS.map(byHour);
+/** Minutes by hour of day for the whole week. */
+export const HOURS: number[] = byHour(ALL_FEEDS);
+/** Index of the hour the bedtime falls in (23:00). */
+export const BEDTIME_INDEX = BEDTIME / 60;
+export const hourLabel = (i: number): string => String((i + 4) % 24).padStart(2, '0') + ':00';
+
+export interface Session {
+  day: (typeof DAYS)[number];
+  date: string;
+  platform: PlatformId;
+  start: string;
+  end: string;
+  minutes: number;
+  posts: number;
+  chosen: number;
+  intention?: Intention;
+}
+
+/** Every feed session of the week, newest first. */
+export const SESSIONS: Session[] = WEEK_FEEDS.flatMap((d, day) =>
+  d.map((s) => ({
+    day: DAYS[day]!,
+    date: DATES[day]!,
+    platform: platformOf(s).id,
+    start: clockOf(s.start),
+    end: clockOf(s.end),
+    minutes: len(s),
+    posts: s.posts ?? 0,
+    chosen: s.chosen ?? 0,
+    intention: s.intention,
+  })),
+).reverse();
+
+export const INTENTIONS: { id: Intention; label: string }[] = [
+  { id: 'check', label: 'Check something' },
+  { id: 'catch-up', label: 'Catch up' },
+  { id: 'pass-time', label: 'Pass time' },
+  { id: 'learn', label: 'Learn' },
+];
+export const intentionLabel = (id: Intention): string => INTENTIONS.find((i) => i.id === id)?.label ?? id;
+
+
+export interface Goal {
+  id: string;
+  label: string;
+  scope: string;
+  target: number;
+  current: number;
+  unit: 'min' | '%' | 'blocks';
+  /** "over": aim to reach the target; "under": aim to stay below it. */
+  direction: 'over' | 'under';
+  period: 'today' | 'this week';
+}
+
+const todayFeeds = feedSpans(TODAY_SPANS);
+const todayOn = (id: PlatformId) => sum(todayFeeds.filter((s) => platformOf(s).id === id).map(len));
+
+/** Today, Saturday 19 December, at 18:40. */
+export const TODAY = {
+  label: 'Saturday, Dec 19',
+  time: '18:40',
+  feedMinutes: sum(todayFeeds.map(len)),
+  chosen: round2(chosenShare(todayFeeds)),
+  byPlatform: PLATFORMS.map((p): [PlatformId, number] => [p.id, todayOn(p.id)])
+    .filter(([, m]) => m > 0)
+    .sort((a, b) => b[1] - a[1]),
+  /** Mode changes lasting at least 30 s, per hour on screen (the core's rule). */
+  switchesPerHour: 8,
+  calmest: '15:20 to 16:35',
+  /** The tab in front at 18:40: the LinkedIn visit that started at 18:22. */
+  activeTab: 'linkedin' as PlatformId,
+  afterBedtime: afterBedtime(TODAY_SPANS),
+};
+
+/**
+ * First-week state: installed on Thursday 17 December, so today is day 3. Thursday and Friday
+ * reuse Tuesday's and Wednesday's shapes; the third day is today.
+ */
+export const FIRST_WEEK_DAYS: Span[][] = [WEEK_DAYS[1]!, WEEK_DAYS[2]!, TODAY_SPANS];
+/** Days of the calendar week (Mon 14 to Sun 20) before the install: nothing was recorded. */
+export const FIRST_WEEK_OFFSET = 3;
+const firstFeeds = FIRST_WEEK_DAYS.flatMap(feedSpans);
+const FIRST_WEEK_SWITCHES = [9, 11, TODAY.switchesPerHour];
+export const FIRST_WEEK = {
+  day: FIRST_WEEK_DAYS.length,
+  feedMinutes: sum(firstFeeds.map(len)),
+  afterBedtime: sum(FIRST_WEEK_DAYS.map(afterBedtime)),
+  switchesPerHour: Math.round(sum(FIRST_WEEK_SWITCHES) / FIRST_WEEK_SWITCHES.length),
+  platforms: new Set(firstFeeds.map((s) => s.site)).size,
+};
+
 /** Minutes per mode last week, for comparisons. */
 export const LAST_WEEK_MODES: Record<Mode, number> = {
   create: 781, 'deep-read': 176, learn: 341, scroll: 498, watch: 402, communicate: 612, other: 318,
 };
+const activeOf = (mm: Record<Mode, number>) => {
+  const total = sum(Object.values(mm));
+  return total ? sum(MODES.filter((m) => m.active).map((m) => mm[m.id])) / total : 0;
+};
 
-const weekSummary = summarise(WEEK_DAYS.flat());
+/** The first full week, Week 47 (Nov 16 to 22), and the two after it: the start of the trend. */
+const EARLIER_WEEKS = { active: [0.39, 0.4], focusBlocks: 14, switchesPerHour: 12, chosen: 0.74 };
+export const TREND_LABELS = ['Nov 16', 'Nov 23', 'Nov 30', 'Dec 7'];
+const WEEKDAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** Everything the Week readout says about modes and focus, for one scope's days. */
+function weekReadout(days: Span[][], switchesByDay: number[], lastActive: number) {
+  const s = summarise(days.flat());
+  const daily = days.map(summarise);
+  const best = daily.reduce((b, d, i) => (d.focusMinutes > daily[b]!.focusMinutes ? i : b), 0);
+  const trend = [...EARLIER_WEEKS.active, lastActive, s.active];
+  const most = s.active >= Math.max(...trend.slice(0, -1));
+  const longest = days.flatMap((d, day) => summarise(d).focus.map((f) => ({ f, day }))).sort((a, b) => len(b.f) - len(a.f))[0]!;
+  return {
+    modes: s.mm,
+    attended: s.total,
+    active: s.active,
+    lastActive,
+    focusBlocks: s.focusBlocks,
+    lastFocusBlocks: 19,
+    focusMinutes: s.focusMinutes,
+    longestFocus: s.longestFocus,
+    longestFocusNote: `${modeLabel(longest.f.mode)} on ${longest.f.site}, ${WEEKDAYS_LONG[longest.day]} from ${clockOf(longest.f.start)}`,
+    switchesByDay,
+    switchesPerHour: Math.round(sum(switchesByDay) / switchesByDay.length),
+    lastSwitchesPerHour: 11,
+    trend,
+    /** Says what the figure can't: the rank among the weeks there are, and the day that carried it. */
+    sentence: `${most ? 'Your most active week of the four so far.' : 'Not your most active week of the four.'} ${WEEKDAYS_LONG[best]} had the most focus: ${daily[best]!.focusBlocks} blocks, ${minutes(daily[best]!.focusMinutes)}.`,
+    firstWeek: { active: EARLIER_WEEKS.active[0]!, focusBlocks: EARLIER_WEEKS.focusBlocks, switchesPerHour: EARLIER_WEEKS.switchesPerHour, chosen: EARLIER_WEEKS.chosen },
+  };
+}
+
+const BROWSER_SWITCHES = [10, 9, 11, 12, 9, 6, 5];
 const lastTotal = sum(Object.values(LAST_WEEK_MODES));
-const lastActive = (LAST_WEEK_MODES.create + LAST_WEEK_MODES['deep-read'] + LAST_WEEK_MODES.learn) / lastTotal;
+export const DAYWEEK = { ...weekReadout(WEEK_DAYS, BROWSER_SWITCHES, activeOf(LAST_WEEK_MODES)), lastAttended: lastTotal };
 
-export const DAYWEEK = {
-  modes: weekSummary.mm,
-  attended: weekSummary.total,
-  lastAttended: lastTotal,
-  active: weekSummary.active,
-  lastActive,
-  focusBlocks: weekSummary.focusBlocks,
-  lastFocusBlocks: 19,
-  focusMinutes: weekSummary.focusMinutes,
-  longestFocus: weekSummary.longestFocus,
-  longestFocusNote: 'Create on github.com, Tuesday from 09:48',
-  switchesPerHour: 9,
-  lastSwitchesPerHour: 11,
-  switchesByDay: [10, 9, 11, 12, 9, 6, 5],
-  /** Says what the figure can't: the rank and where the change came from. */
-  sentence: 'Your most active week in eight, mostly 2 h more on github.com.',
+export const GOALS: Goal[] = [
+  { id: 'active', label: 'Active share', scope: 'at least 40% a week', target: 40, current: Math.round(DAYWEEK.active * 100), unit: '%', direction: 'over', period: 'this week' },
+  { id: 'focus', label: 'Focus blocks', scope: 'two a day', target: 2, current: summarise(TODAY_SPANS).focusBlocks, unit: 'blocks', direction: 'over', period: 'today' },
+  { id: 'tiktok-daily', label: 'TikTok', scope: 'up to 30 min a day', target: 30, current: todayOn('tiktok'), unit: 'min', direction: 'under', period: 'today' },
+  { id: 'bedtime', label: 'After bedtime', scope: 'up to 60 min a week', target: 60, current: WEEK.afterBedtime, unit: 'min', direction: 'under', period: 'this week' },
+];
+
+const latest = WEEK_FEEDS.flatMap((d, day) => d.map((s) => ({ s, day, late: afterBedtime([s]) }))).sort((a, b) => b.late - a.late)[0]!;
+export const SUGGESTED_GOAL = {
+  title: 'Keep feed time after 23:00 under an hour next week',
+  why: `It was ${WEEK.afterBedtime} minutes this week. ${latest.late} of them were one ${platformOf(latest.s).name} session on ${WEEKDAYS_LONG[latest.day]}.`,
 };
 
 export type SiteCategory =
   | 'Work tools' | 'Reference and docs' | 'Learning' | 'Long-form' | 'Social' | 'Video' | 'Communication'
   | 'AI assistants' | 'Shopping' | 'News' | 'Entertainment';
+
 
 export interface Site {
   domain: string;
@@ -450,24 +539,34 @@ export interface Site {
   visits: number;
 }
 
-export const SITES: Site[] = [
-  { domain: 'github.com', category: 'Work tools', minutes: 412, modes: { create: 0.78, learn: 0.14, other: 0.08 }, visits: 61 },
-  { domain: 'mail.google.com', category: 'Communication', minutes: 176, modes: { communicate: 0.86, create: 0.14 }, visits: 94 },
-  { domain: 'youtube.com', category: 'Video', minutes: 128, modes: { watch: 0.69, scroll: 0.31 }, visits: 23 },
-  { domain: 'meet.google.com', category: 'Communication', minutes: 124, modes: { communicate: 1 }, visits: 9 },
-  { domain: 'docs.google.com', category: 'Work tools', minutes: 121, modes: { create: 0.82, 'deep-read': 0.11, other: 0.07 }, visits: 18 },
-  { domain: 'developer.mozilla.org', category: 'Reference and docs', minutes: 109, modes: { learn: 0.91, 'deep-read': 0.09 }, visits: 37 },
-  { domain: 'tiktok.com', category: 'Social', minutes: 96, modes: { scroll: 1 }, visits: 12 },
-  { domain: 'app.slack.com', category: 'Communication', minutes: 102, modes: { communicate: 0.74, create: 0.26 }, visits: 140 },
-  { domain: 'figma.com', category: 'Work tools', minutes: 109, modes: { create: 0.88, other: 0.12 }, visits: 14 },
-  { domain: 'instagram.com', category: 'Social', minutes: 71, modes: { scroll: 0.92, communicate: 0.08 }, visits: 19 },
-  { domain: 'chat.openai.com', category: 'AI assistants', minutes: 65, modes: { create: 0.41, other: 0.59 }, visits: 22 },
-  { domain: 'linkedin.com', category: 'Social', minutes: 58, modes: { scroll: 0.83, communicate: 0.17 }, visits: 17 },
-  { domain: 'coursera.org', category: 'Learning', minutes: 65, modes: { learn: 0.84, watch: 0.16 }, visits: 3 },
-  { domain: 'amazon.co.uk', category: 'Shopping', minutes: 95, modes: { other: 1 }, visits: 11 },
-  { domain: 'theatlantic.com', category: 'Long-form', minutes: 22, modes: { 'deep-read': 0.86, other: 0.14 }, visits: 4 },
-  { domain: 'x.com', category: 'Social', minutes: 37, modes: { scroll: 0.9, watch: 0.1 }, visits: 26 },
-];
+const CATEGORY: Record<string, SiteCategory> = {
+  'github.com': 'Work tools', 'docs.google.com': 'Work tools', 'notion.so': 'Work tools', 'figma.com': 'Work tools', 'calendar.google.com': 'Work tools',
+  'mail.google.com': 'Communication', 'app.slack.com': 'Communication', 'meet.google.com': 'Communication', 'web.whatsapp.com': 'Communication',
+  'developer.mozilla.org': 'Reference and docs', 'docs.python.org': 'Reference and docs', 'docs.rs': 'Reference and docs',
+  'coursera.org': 'Learning', 'khanacademy.org': 'Learning', 'duolingo.com': 'Learning',
+  'theatlantic.com': 'Long-form', 'aeon.co': 'Long-form', 'stratechery.com': 'Long-form', 'paulgraham.com': 'Long-form', 'newyorker.com': 'Long-form', 'longreads.com': 'Long-form',
+  'theguardian.com': 'News', 'bbc.co.uk': 'News', 'chat.openai.com': 'AI assistants',
+  'amazon.co.uk': 'Shopping', 'ocado.com': 'Shopping', 'airbnb.co.uk': 'Shopping',
+  'youtube.com': 'Video', 'netflix.com': 'Entertainment',
+  'tiktok.com': 'Social', 'instagram.com': 'Social', 'linkedin.com': 'Social', 'x.com': 'Social', 'reddit.com': 'Social',
+};
+
+/** Every site in the week's log, longest first. */
+const ALL_SITES: Site[] = (() => {
+  const by = new Map<string, Span[]>();
+  for (const s of WEEK_DAYS.flat()) by.set(s.site, [...(by.get(s.site) ?? []), s]);
+  return [...by.entries()]
+    .map(([domain, spans]) => {
+      const total = sum(spans.map(len));
+      const mm = modeMinutes(spans);
+      const modes = Object.fromEntries(MODES.filter((m) => mm[m.id] > 0).map((m) => [m.id, round2(mm[m.id] / total)]));
+      return { domain, category: CATEGORY[domain] ?? 'Entertainment', minutes: total, modes, visits: spans.length };
+    })
+    .sort((a, b) => b.minutes - a.minutes);
+})();
+/** The sites shown: the top 16 of the week. */
+export const SITES: Site[] = ALL_SITES.slice(0, 16);
+export const SITE_TOTALS = { count: ALL_SITES.length, restMinutes: DAYWEEK.attended - sum(SITES.map((s) => s.minutes)) };
 
 export const EXCLUDED: { label: string; kind: 'category' | 'domain'; note: string }[] = [
   { label: 'Banking and payments', kind: 'category', note: 'Excluded by default' },
@@ -476,10 +575,12 @@ export const EXCLUDED: { label: string; kind: 'category' | 'domain'; note: strin
   { label: 'workday.com', kind: 'domain', note: 'Excluded by you on Dec 2' },
 ];
 
+
+
 export const DESKTOP_COMPANION = { installed: false };
 
 /* ====================================================================================
- * Focus tools (spec section 15, D40): site rules, hidden recommendations, focus sessions.
+ * Limits (spec section 15, D40): site rules, hidden features, the focus timer.
  * ==================================================================================== */
 
 export type RuleKind = 'block' | 'limit' | 'schedule';
@@ -497,13 +598,16 @@ export interface SiteRule {
   overrides: number;
   inFocusSessions: boolean;
   usedToday?: number;
+  /** When the rule was made; the week shown obeys every rule made before it. */
+  since: string;
 }
 
+
 export const SITE_RULES: SiteRule[] = [
-  { id: 'r1', domain: 'tiktok.com', kind: 'limit', minutes: 30, overrides: 1, inFocusSessions: true, usedToday: 21 },
-  { id: 'r2', domain: 'x.com', kind: 'schedule', days: 'Weekdays', from: '09:00', to: '12:00', overrides: 2, inFocusSessions: true },
-  { id: 'r3', domain: 'linkedin.com', kind: 'schedule', days: 'Weekdays', from: '09:00', to: '17:00', overrides: 0, inFocusSessions: true },
-  { id: 'r4', domain: 'reddit.com', kind: 'block', overrides: 0, inFocusSessions: true },
+  { id: 'r1', domain: 'tiktok.com', kind: 'limit', minutes: 30, overrides: 1, inFocusSessions: true, usedToday: todayOn('tiktok'), since: 'Dec 14' },
+  { id: 'r2', domain: 'x.com', kind: 'schedule', days: 'Weekdays', from: '09:00', to: '12:00', overrides: 2, inFocusSessions: true, since: 'Nov 30' },
+  { id: 'r3', domain: 'linkedin.com', kind: 'schedule', days: 'Weekdays', from: '09:00', to: '17:00', overrides: 0, inFocusSessions: true, since: 'Nov 30' },
+  { id: 'r4', domain: 'news.ycombinator.com', kind: 'block', overrides: 0, inFocusSessions: true, since: 'Nov 18' },
 ];
 
 export const ruleSummary = (r: SiteRule): string =>
@@ -569,15 +673,40 @@ export const REMINDERS: Reminder[] = [
   { id: 'm4', kind: 'behaviour', when: 'On opening linkedin.com', text: 'Still on the task you opened this for?', on: false, via: 'Notification' },
 ];
 
-/** Two weeks after a change, compared with the two weeks before (spec section 15). */
+
+const youtube = platformById('youtube')!;
+/** YouTube before Shorts were hidden on Nov 30: Nov 16 to 29. After: the two weeks since, this one and the last. */
+const YOUTUBE_BEFORE_SHORTS = 980;
+const youtubeAfter = youtube.minutes + youtube.lastWeekMinutes;
+/**
+ * Two weeks after a change against the two weeks before (spec section 15). Said as a before and after,
+ * never as a cause: other things changed in those weeks too.
+ */
 export const FOCUS_EFFECTS = [
-  { id: 'shorts', sentence: 'Since hiding Shorts, scrolling on YouTube fell 40%.', before: 168, after: 101, since: 'Nov 23' },
-  { id: 'x-schedule', sentence: 'Since the weekday morning schedule on x.com, morning switches fell from 12 to 8 an hour.', before: 12, after: 8, since: 'Nov 30' },
+  {
+    id: 'shorts',
+    platform: 'youtube' as PlatformId,
+    sentence: `YouTube time was ${Math.round((1 - youtubeAfter / YOUTUBE_BEFORE_SHORTS) * 100)}% lower in the 2 weeks after you hid Shorts than in the 2 weeks before.`,
+    before: YOUTUBE_BEFORE_SHORTS,
+    after: youtubeAfter,
+    since: 'Nov 30',
+  },
+  {
+    id: 'x-schedule',
+    platform: 'x' as PlatformId,
+    sentence: 'Weekday morning switches were 8 an hour in the 2 weeks after the x.com schedule, against 12 in the 2 weeks before.',
+    before: 12,
+    after: 8,
+    since: 'Nov 30',
+  },
 ];
+/** Said under every before-and-after figure. */
+export const EFFECT_NOTE = 'Before and after, not proof.';
 
 export const FOCUS_WEEK = { overrides: 3, blockedVisits: 41, sessions: 6, sessionMinutes: 290 };
 
 export const FOCUS_SESSION_LENGTHS = [25, 50, 90] as const;
+
 
 /* ====================================================================================
  * Retention without pressure: the first week, notifications, the month mark.
@@ -592,37 +721,11 @@ export const FIRST_WEEK_ARC = [
   { day: 7, title: 'First week readout', body: 'Seven days side by side, with one goal you could try.' },
 ];
 
-export const NOTIFICATIONS = {
-  evening: { time: '21:00', title: 'Today', body: 'Today: 61% active, 5 focus blocks, longest 1 h 43 min on github.com.' },
-  weekly: { title: 'Week 50', body: 'Week 50: 47% active, 24 focus blocks. Your readout is ready.' },
-  goal: { title: 'Goal met', body: 'Active share reached 40% this week.' },
-  focusEnd: { title: 'Focus timer ended', body: '50 min: 42 creating on figma.com, 8 in mail.' },
-};
-
-/** Four weeks in: the first week against the latest. */
-export const THEN_VS_NOW = {
-  then: { label: 'Week 47 · Nov 16 – 22', active: 0.39, focusBlocks: 14, switches: 27, chosen: 0.74 },
-  now: { label: 'Week 50 · Dec 7 – 13', active: 0.47, focusBlocks: 24, switches: 21, chosen: 0.71 },
-};
 
 /* ---------- Mac app (D44): desktop apps ---------- */
 
 export type AppRule = 'hide' | 'allow';
 export type DesktopApp = { id: string; name: string; minutes: number; mode: Mode; rule: AppRule; note?: string };
-
-/** Apps in front this week, outside Chrome. Only the app name and minutes are kept, never window titles. */
-export const DESKTOP_APPS: DesktopApp[] = [
-  { id: 'xcode', name: 'Xcode', minutes: 388, mode: 'create', rule: 'allow' },
-  { id: 'figma', name: 'Figma', minutes: 236, mode: 'create', rule: 'allow' },
-  { id: 'slack', name: 'Slack', minutes: 198, mode: 'communicate', rule: 'hide', note: 'Badges paused too' },
-  { id: 'imessage', name: 'Messages', minutes: 142, mode: 'communicate', rule: 'hide' },
-  { id: 'notion', name: 'Notion', minutes: 121, mode: 'deep-read', rule: 'allow' },
-  { id: 'discord', name: 'Discord', minutes: 97, mode: 'communicate', rule: 'hide' },
-  { id: 'spotify', name: 'Spotify', minutes: 64, mode: 'other', rule: 'allow', note: 'Keeps playing' },
-  { id: 'steam', name: 'Steam', minutes: 58, mode: 'watch', rule: 'hide' },
-  { id: 'whatsapp', name: 'WhatsApp', minutes: 41, mode: 'communicate', rule: 'hide' },
-  { id: 'applenews', name: 'News', minutes: 26, mode: 'scroll', rule: 'hide' },
-];
 
 /**
  * Today on the Mac (spec §17): the browser day plus the apps in front between browser visits.
@@ -635,9 +738,22 @@ export const MAC_APP_SPANS: Span[] = [
 ];
 export const MAC_TODAY_SPANS: Span[] = [...MAC_APP_SPANS, ...TODAY_SPANS].sort((a, b) => a.start - b.start);
 const macSum = summarise(MAC_TODAY_SPANS);
-export const MAC_TODAY = { browser: summarise(TODAY_SPANS).total, apps: macSum.total - summarise(TODAY_SPANS).total, total: macSum.total, active: macSum.active };
+const browserToday = summarise(TODAY_SPANS).total;
+/** One more switch an hour for every two app stretches in a day: moving between apps is a change of activity too. */
+const withAppSwitches = (browser: number, appStretches: number) => browser + Math.round(appStretches / 2);
+export const MAC_TODAY = {
+  browser: browserToday,
+  apps: macSum.total - browserToday,
+  total: macSum.total,
+  active: macSum.active,
+  switchesPerHour: withAppSwitches(TODAY.switchesPerHour, MAC_APP_SPANS.length),
+};
 
-const APP_CYCLE: [Mode, string][] = [['create', 'Xcode'], ['communicate', 'Slack'], ['create', 'Figma'], ['communicate', 'Messages'], ['deep-read', 'Notion'], ['other', 'Spotify']];
+const APP_CYCLE: [Mode, string][] = [
+  ['create', 'Xcode'], ['communicate', 'Slack'], ['create', 'Figma'], ['communicate', 'Messages'],
+  ['deep-read', 'Notion'], ['communicate', 'Discord'], ['other', 'Spotify'], ['communicate', 'WhatsApp'],
+];
+const APP_NAMES = new Set(APP_CYCLE.map(([, name]) => name));
 /** Fills gaps of 10 min or more between 08:00 and 23:00 with app time, up to 40 min each. Deterministic, so every screen agrees. */
 function withApps(day: Span[], offset: number): Span[] {
   const out = [...day];
@@ -653,15 +769,48 @@ function withApps(day: Span[], offset: number): Span[] {
   return out.sort((a, b) => a.start - b.start);
 }
 export const MAC_WEEK_DAYS: Span[][] = WEEK_DAYS.map((d, i) => withApps(d, i));
-const macWeek = summarise(MAC_WEEK_DAYS.flat());
+const macSwitches = MAC_WEEK_DAYS.map((d, i) => withAppSwitches(BROWSER_SWITCHES[i]!, d.filter((s) => APP_NAMES.has(s.site)).length));
+const macActive = summarise(MAC_WEEK_DAYS.flat()).active;
 export const MAC_DAYWEEK = {
-  ...DAYWEEK,
-  modes: macWeek.mm,
-  attended: macWeek.total,
-  lastAttended: Math.round(macWeek.total * 0.98),
-  active: macWeek.active,
-  lastActive: macWeek.active - (DAYWEEK.active - DAYWEEK.lastActive),
-  focusBlocks: macWeek.focusBlocks,
-  focusMinutes: macWeek.focusMinutes,
-  longestFocus: macWeek.longestFocus,
+  ...weekReadout(MAC_WEEK_DAYS, macSwitches, macActive - (DAYWEEK.active - DAYWEEK.lastActive)),
+  lastAttended: Math.round(summarise(MAC_WEEK_DAYS.flat()).total * 0.98),
 };
+
+const APP_FACTS: Record<string, { id: string; rule: AppRule; note?: string }> = {
+  Xcode: { id: 'xcode', rule: 'allow' },
+  Figma: { id: 'figma', rule: 'allow' },
+  Slack: { id: 'slack', rule: 'hide', note: 'Badges paused too' },
+  Messages: { id: 'imessage', rule: 'hide' },
+  Notion: { id: 'notion', rule: 'allow' },
+  Discord: { id: 'discord', rule: 'hide' },
+  Spotify: { id: 'spotify', rule: 'allow', note: 'Keeps playing' },
+  WhatsApp: { id: 'whatsapp', rule: 'hide' },
+};
+/** Apps in front this week, outside Chrome, from the Mac's log. Only the app name and minutes are kept, never window titles. */
+export const DESKTOP_APPS: DesktopApp[] = APP_CYCLE.map(([mode, name]) => ({
+  ...APP_FACTS[name]!,
+  name,
+  mode,
+  minutes: sum(MAC_WEEK_DAYS.flat().filter((s) => s.site === name).map(len)),
+})).sort((a, b) => b.minutes - a.minutes);
+
+/* ---------- Scope: what a figure covers ---------- */
+
+export type Scope = 'browser' | 'mac';
+/** Said next to every figure that depends on scope: Active share, notifications, share cards. */
+export const SCOPE_LABEL: Record<Scope, string> = { browser: 'in Chrome', mac: 'whole Mac' };
+
+/** Notifications quote the scope that sends them: the extension counts Chrome, the Mac app the whole Mac. */
+export function notificationsFor(scope: Scope) {
+  const day = summarise(scope === 'mac' ? MAC_TODAY_SPANS : TODAY_SPANS);
+  const longest = [...day.focus].sort((a, b) => len(b) - len(a))[0]!;
+  const week = scope === 'mac' ? MAC_DAYWEEK : DAYWEEK;
+  const label = SCOPE_LABEL[scope];
+  return {
+    evening: { time: '21:00', title: 'Today', body: `Today, ${label}: ${Math.round(day.active * 100)}% active, ${day.focusBlocks} focus blocks, longest ${minutes(len(longest))} on ${longest.site}.` },
+    weekly: { title: `Week ${WEEK.number}`, body: `Week ${WEEK.number}, ${label}: ${Math.round(week.active * 100)}% active, ${week.focusBlocks} focus blocks. Your readout is ready.` },
+    goal: { title: 'Goal met', body: `Active share ${scope === 'mac' ? 'on the whole Mac' : 'in Chrome'} reached 40% this week.` },
+    focusEnd: { title: 'Focus timer ended', body: '50 min: 42 creating on figma.com, 8 in mail.' },
+  };
+}
+export const NOTIFICATIONS = notificationsFor('browser');

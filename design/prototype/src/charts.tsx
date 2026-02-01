@@ -428,7 +428,7 @@ export function ModeBar({ minutesByMode, size = 'lg', legend = true }: { minutes
   );
 }
 
-/* ---------- Trend: eight weeks of one share, a line and a quiet area ---------- */
+/* ---------- Trend: one share over the weeks so far, a line and a quiet area ---------- */
 
 export function Trend({ values, labels, format = percent, height = 56 }: { values: number[]; labels: string[]; format?: (v: number) => string; height?: number }) {
   const [ref, w] = useWidth<HTMLDivElement>();
