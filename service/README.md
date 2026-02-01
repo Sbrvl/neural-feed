@@ -2,6 +2,8 @@
 
 FastAPI service that scores short WebM clips with TRIBE v2 cortical predictions. Every result is a model estimate, not a measurement; see [docs/methodology.md](../docs/methodology.md).
 
+To run it in Docker (mock or GPU), see [docs/deploy.md](../docs/deploy.md).
+
 ## Run locally (mock backend)
 
 ```bash
