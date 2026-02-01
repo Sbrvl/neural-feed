@@ -81,11 +81,11 @@ Each decision was put to five independent reviewers (staff engineer, product des
 
 ## D13. What we deliberately do not add
 
-PostgreSQL/pgvector, LangGraph/Agents SDK, Langfuse/LangSmith and an MCP server were all considered. There is no LLM step, no multi-user server state and no retrieval, so each would be decoration. Structured JSON logs (structlog) with request ids cover observability. An MCP tool that lets an assistant query *local* history is on the roadmap, not in code. "Evals" for this project are the scoring regression suite and fixed-input thresholds (see `docs/evals.md`).
+PostgreSQL/pgvector, LangGraph/Agents SDK, Langfuse/LangSmith and an MCP server were all considered. There is no LLM step, no multi-user server state and no retrieval, so each would be decoration. Structured JSON logs (structlog) with request ids cover observability. An MCP tool that lets an assistant query *local* history is on the roadmap, not in code. "Evals" for this project are the scoring regression suite and fixed-input thresholds (see `docs/evals.md`). *Superseded by D48:* the service and its regression suite are deleted.
 
 ## D14. Licensing
 
-**Pick:** MIT for this repository's code. `NOTICE` states that TRIBE v2 is CC BY-NC 4.0, that its text features use Llama 3.2 ("Built with Llama"), and that any deployment running the model must therefore be non-commercial. Weights are never redistributed: they download at runtime, the real backend needs the operator's own `HF_TOKEN` with the Llama 3.2 license accepted, and no published image contains them. `tribe_compat` contains only original code (runtime patches that call upstream objects); if it ever copies upstream code, that file must carry a CC BY-NC header. The README carries the citation.
+**Pick:** MIT for this repository's code. `NOTICE` states that TRIBE v2 is CC BY-NC 4.0, that its text features use Llama 3.2 ("Built with Llama"), and that any deployment running the model must therefore be non-commercial. Weights are never redistributed: they download at runtime, the real backend needs the operator's own `HF_TOKEN` with the Llama 3.2 license accepted, and no published image contains them. `tribe_compat` contains only original code (runtime patches that call upstream objects); if it ever copies upstream code, that file must carry a CC BY-NC header. The README carries the citation. *Superseded by D48:* the service is deleted, so NOTICE and the README no longer carry the TRIBE v2 and Llama terms.
 
 ## D15. Naming and tone
 
@@ -142,7 +142,7 @@ Batches are flushed every 5 s, every 50 events, on hide and on `pagehide`. The s
 Rollups keep histograms and sums, never medians or finished metrics, and are stamped with the scoring version. Raw events are kept for 30 days. (Engineering review.)
 
 ## D30. TRIBE v2 becomes a standalone research tool
-The extension drops tab capture and the lens. `service/` stays as a documented, tested research service for clips you provide. *Why:* it keeps the work without making the product depend on a GPU or tab capture. (All three reviews.)
+The extension drops tab capture and the lens. `service/` stays as a documented, tested research service for clips you provide. *Why:* it keeps the work without making the product depend on a GPU or tab capture. (All three reviews.) *Superseded by D48:* the service is deleted.
 
 ## D31. Wording rules
 - Describe behaviour ("you scrolled"), never states.
@@ -206,4 +206,4 @@ IndexedDB version 4 deletes the v2 lens stores (`clips`, `uploads`) and the lens
 The prototype animates with the `motion` library. The shipped dashboard, popup and Mac app use CSS transitions and keyframes on the motion tokens in `@neuralfeed/ui` (durations, easings), and `prefers-reduced-motion` turns them off. *Why:* Motion adds about 30 kB gzipped to every page that uses it, against the 150 kB route budget (D45), and CSS covers every animation the boards ask for. *Rejected:* Motion's smaller `m` build, still a runtime cost for effects CSS does natively.
 
 ## D48. The research service is removed
-*Date:* 2026-12-20. `service/` (the TRIBE v2 inference service), its Docker and deploy files, its CI workflow and its model card are deleted. This supersedes the part of D30 that kept the service as a research tool. *Why:* the owner asked to remove unused folders; neither the extension nor the Mac app uses it; and its deployments (the Hugging Face Space and the AWS server) are gone. The code stays in the git history.
+*Date:* 2026-12-20. `service/` (the TRIBE v2 inference service), its Docker and deploy files, its CI workflow and its model card are deleted. This supersedes the part of D30 that kept the service as a research tool. *Why:* the owner asked to remove unused folders; neither the extension nor the Mac app uses it; and its deployments (the Hugging Face Space and the AWS server) are gone. The code stays in the git history. It also supersedes the service parts of D13 and D14.
