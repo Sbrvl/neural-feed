@@ -5,8 +5,21 @@
 mod imp {
     use objc2::rc::Retained;
     use objc2::rc::autoreleasepool;
-    use objc2_app_kit::{NSRunningApplication, NSWorkspace};
-    use objc2_foundation::{NSActivityOptions, NSDictionary, NSNumber, NSProcessInfo, NSString};
+    use std::ptr::NonNull;
+    use std::sync::Arc;
+
+    use block2::RcBlock;
+    use objc2_app_kit::{
+        NSRunningApplication, NSWorkspace, NSWorkspaceDidWakeNotification,
+        NSWorkspaceSessionDidBecomeActiveNotification,
+        NSWorkspaceSessionDidResignActiveNotification, NSWorkspaceWillSleepNotification,
+    };
+    use objc2_foundation::{
+        NSActivityOptions, NSDictionary, NSDistributedNotificationCenter, NSNotification,
+        NSNotificationCenter, NSNumber, NSProcessInfo, NSString,
+    };
+
+    use crate::system::SystemEvent;
 
     use crate::focus::RunningApp;
 
@@ -16,6 +29,59 @@ mod imp {
             let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
             app.bundleIdentifier().map(|id| id.to_string())
         })
+    }
+
+    /// Calls `on_event` for session, lock and sleep notifications, for the app's lifetime. Call
+    /// it on the main thread, whose run loop delivers them.
+    pub fn watch_system(on_event: impl Fn(SystemEvent) + Send + Sync + 'static) {
+        let on_event: Arc<dyn Fn(SystemEvent) + Send + Sync> = Arc::new(on_event);
+        let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
+        // SAFETY: these are immutable NSString constants exported by AppKit.
+        let workspace_events = unsafe {
+            [
+                (
+                    NSWorkspaceSessionDidResignActiveNotification,
+                    SystemEvent::SessionResigned,
+                ),
+                (
+                    NSWorkspaceSessionDidBecomeActiveNotification,
+                    SystemEvent::SessionActivated,
+                ),
+                (NSWorkspaceWillSleepNotification, SystemEvent::WillSleep),
+                (NSWorkspaceDidWakeNotification, SystemEvent::DidWake),
+            ]
+        };
+        for (name, event) in workspace_events {
+            observe(&workspace, name, event, Arc::clone(&on_event));
+        }
+        let distributed = NSDistributedNotificationCenter::defaultCenter();
+        for (name, event) in [
+            ("com.apple.screenIsLocked", SystemEvent::ScreenLocked),
+            ("com.apple.screenIsUnlocked", SystemEvent::ScreenUnlocked),
+        ] {
+            observe(
+                &distributed,
+                &NSString::from_str(name),
+                event,
+                Arc::clone(&on_event),
+            );
+        }
+    }
+
+    fn observe(
+        center: &NSNotificationCenter,
+        name: &NSString,
+        event: SystemEvent,
+        on_event: Arc<dyn Fn(SystemEvent) + Send + Sync>,
+    ) {
+        let block = RcBlock::new(move |_: NonNull<NSNotification>| on_event(event));
+        // SAFETY: the block is 'static and only calls a Send + Sync closure; nil object and
+        // queue mean any sender, delivered on the posting (main) thread.
+        let token = unsafe {
+            center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block)
+        };
+        // Observers live as long as the app, so the token is never removed.
+        std::mem::forget(token);
     }
 
     /// Keeps macOS from App-Napping the app, which would stretch the one-second ticks. Held for
@@ -140,6 +206,8 @@ mod imp {
 
     pub fn prevent_app_nap() {}
 
+    pub fn watch_system(_on_event: impl Fn(crate::system::SystemEvent) + Send + Sync + 'static) {}
+
     pub fn running_apps() -> Vec<RunningApp> {
         Vec::new()
     }
@@ -155,7 +223,7 @@ mod imp {
 
 pub use imp::{
     display_sleep_prevented, frontmost_bundle_id, frontmost_is_this_app, hide_apps, idle_seconds,
-    prevent_app_nap, running_apps,
+    prevent_app_nap, running_apps, watch_system,
 };
 
 #[cfg(test)]
