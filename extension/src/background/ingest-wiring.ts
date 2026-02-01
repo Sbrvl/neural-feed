@@ -2,7 +2,6 @@ import { UNCLASSIFIED } from '../core/taxonomy';
 import { onMessage } from '../protocol';
 import type { Database } from '../storage/db';
 import type { RollupRefresher } from '../storage/repo';
-import { scheduleRetention } from './alarms';
 import { createIngest, type TopicClassifier } from './ingest';
 import { watchPlatforms } from './platforms';
 
@@ -11,12 +10,16 @@ const unclassified: TopicClassifier = {
   classify: () => Promise.resolve({ topic: UNCLASSIFIED, model: 'none' }),
 };
 
-/** Until the rollup maths lands in core, raw events are stored and rollups wait for a rebuild. */
+/**
+ * Until the rollup maths lands in core (#26), raw events are stored and rollups wait for a
+ * rebuild. Retention (scheduleRetention in ./alarms) is wired together with it: deleting raw
+ * events before rollups hold them would lose the data for good.
+ */
 const rollupsPending: RollupRefresher = () => Promise.resolve();
 
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** Wires NeuralFeed 3 tracking into the background: ingest, content-script registration, retention. */
+/** Wires NeuralFeed 3 tracking into the background: ingest and content-script registration. */
 export function startTracking(db: Promise<Database>): void {
   const ingest = createIngest({
     db,
@@ -30,7 +33,4 @@ export function startTracking(db: Promise<Database>): void {
   });
   onMessage('ingest', ({ sender, data }) => ingest(data, sender));
   watchPlatforms();
-  scheduleRetention(db, timeZone).catch((error: unknown) => {
-    console.error('NeuralFeed could not schedule the retention sweep', error);
-  });
 }
