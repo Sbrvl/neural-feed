@@ -1194,6 +1194,16 @@
   background: var(--text-3);
 }
 /* Met: the goal tick takes the ink once, with one soft pulse. No confetti, no colour change. */
+.meter-warn {
+  position: absolute;
+  top: 2px;
+  width: 2px;
+  height: 8px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text-3);
+  opacity: 0.6;
+}
 .meter.is-met .meter-target {
   background: var(--data-ink);
   animation: goal-met var(--duration-slow) var(--ease-spring) 1 both;
