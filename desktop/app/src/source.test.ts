@@ -47,10 +47,11 @@ const history = (over: Partial<History> = {}): History => ({
   ],
   // The first was sent to the extension and is inside its desktop rollup; the second was not.
   spans: [
-    { ...span(NOON - 60 * MIN, 10), acked: true },
-    { ...span(NOON - 30 * MIN, 20, 'communicate'), acked: false },
+    { ...span(NOON - 60 * MIN, 10), acked: true, app: null },
+    { ...span(NOON - 30 * MIN, 20, 'communicate'), acked: false, app: null },
   ],
-  open: span(NOON - 5 * MIN, 5),
+  open: { ...span(NOON - 5 * MIN, 5), acked: false, app: null },
+  activity: [],
   now: NOON,
   ...over,
 });
@@ -166,10 +167,87 @@ describe('tauriSource', () => {
     expect(settings.platforms.tiktok).toBe('off');
   });
 
-  it('has no feed sessions or creators, which stay in the browser', async () => {
+  it('lists sites and apps: apps by name and icon, Chrome by domain, excluded ones left out', async () => {
+    const code = { bundleId: 'com.microsoft.VSCode', name: 'Visual Studio Code' };
+    answer({
+      history: history({
+        spans: [
+          // Recorded before apps were kept: by its category.
+          { ...span(NOON - 60 * MIN, 10), acked: true, app: null },
+          { ...span(NOON - 30 * MIN, 20), acked: false, app: code },
+        ],
+        open: { ...span(NOON - 5 * MIN, 5), acked: false, app: code },
+        activity: [
+          {
+            day: DAY,
+            sites: [
+              { domain: 'news.example', category: 'news', msByMode: { deep_read: 40 * MIN } },
+              { domain: 'a.com', category: 'social', msByMode: { scroll: 50 * MIN } },
+              { domain: 'clinic.example', category: 'health', msByMode: { learn: 60 * MIN } },
+            ],
+            sessions: [],
+          },
+        ],
+      }),
+      get_settings: settingsView(),
+      browser_config: {
+        revision: 1,
+        settings: { excludedDomains: ['a.com'], excludedSensitive: ['health'] },
+        siteRules: [],
+        featureBlocks: {},
+      },
+    });
+    const sites = await tauriSource().getSiteTimes?.({ from: DAY, to: DAY });
+    expect(sites?.map((s) => [s.site, s.ms, s.bundleId])).toEqual([
+      ['news.example', 40 * MIN, undefined],
+      ['Visual Studio Code', 25 * MIN, 'com.microsoft.VSCode'],
+      ['work', 10 * MIN, undefined],
+    ]);
+  });
+
+  it('lists Chrome’s feed sessions, and creators from its rollups by hashed id', async () => {
+    const youtube = rollup('youtube', { scroll: 10 * MIN });
+    answer({
+      history: history({
+        rollups: [
+          {
+            day: DAY,
+            scope: 'youtube',
+            closed: false,
+            data: { ...youtube, creatorMs: { aaaaaaaaaaaaaa: 3 * MIN, bbbbbbbbbbbbbb: 7 * MIN } },
+          },
+        ],
+        activity: [
+          {
+            day: DAY,
+            sites: [],
+            sessions: [
+              {
+                id: 's1',
+                platform: 'youtube',
+                startedAt: NOON - 20 * MIN,
+                endedAt: NOON - 10 * MIN,
+                attendedMs: 10 * MIN,
+                posts: 4,
+                chosenShare: 0.5,
+              },
+            ],
+          },
+        ],
+      }),
+    });
     const source = tauriSource();
-    expect(await source.getSessions({ from: DAY, to: DAY })).toEqual([]);
-    expect((await source.getCreators({ from: DAY, to: DAY }, 5)).top).toEqual([]);
+    const range = { from: DAY, to: DAY };
+    expect(await source.getSessions(range)).toEqual([
+      expect.objectContaining({ id: 's1', day: DAY, posts: 4, chosenShare: 0.5 }),
+    ]);
+    const creators = await source.getCreators(range, 1, 'youtube');
+    expect(creators).toEqual({
+      top: [{ handle: 'bbbbbbbbbbbbbb', platform: 'youtube', ms: 7 * MIN }],
+      others: 1,
+      totalMs: 10 * MIN,
+    });
+    expect((await source.getCreators(range, 5, 'x')).top).toEqual([]);
   });
 
   it('reads again on a change event and every minute, and stops when unsubscribed', async () => {

@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Dialog, Icon, Switch, type IconName } from '@neuralfeed/ui';
 import { api, configOf, errorMessage, type BrowserConfig, type SharedSettings } from '../api';
+import { chromeLink } from '../ChromeStatus';
 import { useLive } from '../useLive';
 
 /**
@@ -15,6 +16,10 @@ const PANES = [
   { id: 'data', label: 'Data', icon: 'lock' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[];
 type PaneId = (typeof PANES)[number]['id'];
+
+/** The pane a `#chrome` style hash names, as the app opens Settings on one. */
+export const paneOf = (hash: string): PaneId | undefined =>
+  PANES.find((p) => `#${p.id}` === hash)?.id;
 
 const BEDTIMES = [21 * 60, 22 * 60, 22 * 60 + 30, 23 * 60, 23 * 60 + 30, 0, 60];
 const hhmm = (minute: number) =>
@@ -234,20 +239,18 @@ function Notifications({ run }: { run: ReturnType<typeof useRun>['run'] }) {
 
 function Chrome({ run }: { run: ReturnType<typeof useRun>['run'] }) {
   const settings = useLive(api.getSettings).value;
+  const [now] = useState(Date.now);
   if (!settings) return null;
   const seen = settings.extensionSeenAt;
+  const link = chromeLink(seen, now);
   return (
     <Group
       title="Chrome"
-      foot="The extension hands this app minutes per site and mode. Chrome time is never counted twice."
+      foot="The extension hands this app minutes per site and mode, and your feed sessions. Chrome time is never counted twice."
     >
       <Row
         label="Chrome extension"
-        note={
-          seen === null
-            ? 'Not connected'
-            : `Connected · last seen ${new Date(seen).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
-        }
+        note={link.detail === null ? link.text : `${link.text}. ${link.detail}`}
       >
         {seen === null ? (
           <Button
@@ -364,6 +367,17 @@ const VIEWS: Readonly<
 
 export function Settings({ initial = 'general' }: { initial?: PaneId }) {
   const [pane, setPane] = useState<PaneId>(initial);
+  // The app opens a pane by setting the hash, also when Settings is already open.
+  useEffect(() => {
+    const follow = () => {
+      const next = paneOf(window.location.hash);
+      if (next) setPane(next);
+    };
+    window.addEventListener('hashchange', follow);
+    return () => {
+      window.removeEventListener('hashchange', follow);
+    };
+  }, []);
   const { error, run } = useRun();
   const current = PANES.find((p) => p.id === pane) ?? PANES[0];
   const View = VIEWS[current.id];
