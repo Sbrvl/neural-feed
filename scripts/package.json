@@ -14,6 +14,9 @@
     "typecheck": "tsc --noEmit",
     "build:psl": "tsx categories/build-psl.ts"
   },
+  "dependencies": {
+    "@neuralfeed/core": "workspace:*"
+  },
   "devDependencies": {
     "@huggingface/transformers": "^3.8.1",
     "@types/node": "^25.4.0",
