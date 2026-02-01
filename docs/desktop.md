@@ -130,9 +130,10 @@ Version 1, documented in full in `desktop/core/src/native.rs`:
 | `ack {ids}` | `acked {count}` |
 | `rollups {rollups: [{day, scope, closed, data}]}` | `stored {stored, frozen}` (the current day is replaced; closed days are frozen) |
 | `summary {day, data}` | `stored` |
-| `config {sinceRevision?}` | `config {revision, settings, siteRules, featureBlocks}` or `unchanged {revision}` |
+| `config {sinceRevision?, storeId?}` | `config {revision, storeId, settings, siteRules, featureBlocks}` or `unchanged {revision, storeId}` |
 | `putConfig {revision, settings, siteRules, featureBlocks}` | `config {...}`: the config that won |
-| `wipe` | `wiped`: the rollups, summaries and browser config are deleted, so revisions restart at 0; the app's own events stay. Sent when the user deletes everything, or on the next connection if the app was away |
+| `notify {id, title, body, route}` | `notified {shown}`: while the app runs, queued for it to post within a second; otherwise `shown: false` with nothing stored, and the extension shows the nudge in Chrome, so it never shows twice |
+| `wipe` | `wiped`: the rollups, summaries and browser config are deleted, and the store takes a new id, so revisions restart at 0; the app's own events stay. Sent when the user deletes everything, or on the next connection if the app was away |
 
 Every response carries `"v": 1`, and `hello` is answered whatever version it carries. A
 response over 1 MB (a large config) arrives as `chunk {index, count, data}` messages; join
@@ -146,13 +147,20 @@ shared example is in `desktop/fixtures/desktop-app-events.json`.
 The bridge lives in `extension/src/bridge/`. It runs only once the optional `nativeMessaging`
 permission is granted, and stops when it is revoked.
 
-- **Connect.** On service worker start and when the permission is added, it connects and sends
-  `hello`. If the app speaks no version this extension speaks, it disconnects and waits for an
-  update. `local:desktopConnected` is `true` while connected, and `local:desktopLastSyncAt` holds
-  the end of the last sync. A closed port is retried on an alarm after 30 s, doubling to 30
-  minutes; the same failure (such as the app not being installed) is logged once per browser
+- **Sessions, not a standing port.** Each sync is a session: connect, `hello`, sync,
+  disconnect, so neither the service worker nor the host process stays up between them
+  (measurements in [performance.md](performance.md)). A session runs on an alarm every 2
+  minutes, on browser startup, when the permission is added, and 2 s after the last config edit
+  or rebuilt rollup (several edits within 2 s go out as one revision). A page that opens a
+  runtime port named `neuralfeed-dashboard` (`DASHBOARD_PORT`) keeps the connection open, syncing
+  every 30 s, until it closes. If the app speaks no version this extension speaks, it
+  disconnects and waits for an update. `local:desktopConnected` is `true` while the app answers
+  (set by each session's `hello`, cleared when one fails), and `local:desktopLastSyncAt` holds the
+  end of the last full sync. A failed session is retried on an alarm after 30 s, doubling to 30
+  minutes, and the backoff resets only after a full sync; changes made meanwhile wait for the
+  retry. The same failure (such as the app not being installed) is logged once per browser
   session.
-- **Sync, every 30 s and 2 s after a change.** One request is in flight at a time. It pulls
+- **Sync.** One request is in flight at a time. It pulls
   events until none are left, stores them as `desktop` visits under their own ids in one
   transaction, and acknowledges them after the commit. Invalid or out-of-range events are
   acknowledged and dropped. It then sends the rollups of every day rebuilt since the last sync,
@@ -166,12 +174,23 @@ permission is granted, and stops when it is revoked.
   permissions. On connect the extension asks with `sinceRevision`. An edit on either side wins
   by revision: the app keeps the revision, an extension edit goes out as the agreed revision
   plus one, and the app stores it only if that is higher than its own, so an app edit made
-  meanwhile wins the tie. A config from the app is applied through the focus store, so effect
-  reporting sees its changes. An empty app takes the extension's config as revision 1.
+  meanwhile wins the tie. A tie keeps both edits: the extension applies the app's copy, puts its
+  own edits to other rules (by id), switches and settings on top and sends that as the next
+  revision. Where both sides changed the same rule, switch or setting, the app's copy stays and
+  `local:desktopConfigConflict` (`{at, subjects}`) is set for a "Changed on your Mac" notice; the
+  same happens when the app is two or more revisions ahead. A config from the app is applied
+  through the focus store, one write per store, so effect reporting sees its changes. An empty app takes the extension's config as revision 1. Each app
+  database has a random store id, sent with every config: when it differs from the one the
+  extension last synced with (the app was reset or reinstalled), the app wins and the extension
+  adopts its config, whatever the revisions.
+- **Notifications.** Nudges go to the Mac app while `local:desktopConnected` is true: `notify`
+  runs in a session of its own, or on the dashboard's open connection, and the nudge shows in
+  Chrome instead when the app is not running or can't be reached.
 - **In the app.** The `rollups` command returns the stored rollups for a range of days. The
   extension's rollups already trim desktop time the browser covered, so the sum of a day's
   scopes is the whole day. `browser_config` and `set_browser_config` read and edit the config;
-  the host pushes an app edit after its next answer, so within one 30 s sync.
+  the extension gets an app edit in the next session, within 2 minutes (30 s while the dashboard
+  is open).
 - **Tests.** `extension/src/bridge/*.test.ts` run against a fake host that speaks the protocol.
   `contract.test.ts` runs the same bridge against the real host binary; CI builds it on macOS and
   sets `NEURALFEED_NATIVE_HOST`, and the file is skipped without it.

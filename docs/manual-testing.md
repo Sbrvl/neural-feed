@@ -157,12 +157,12 @@ and `sqlite3 "$DB"` means
 `sqlite3 ~/Library/Application\ Support/com.neuralfeed.desktop/neuralfeed.sqlite3`.
 
 1. **Connected.** In the worker console, `await chrome.storage.local.get(['desktopConnected',
-   'desktopLastSyncAt'])` gives `true` and a time within the last 30 s.
-2. **Events arrive once.** Use an editor for two minutes, wait 30 s. In DevTools, Application,
+   'desktopLastSyncAt'])` gives `true` and a time within the last 2 minutes.
+2. **Events arrive once.** Use an editor for two minutes, wait 2 minutes. In DevTools, Application,
    IndexedDB, `neuralfeed`, `visits` holds `desktop-...` visits with no domain, and
    `sqlite3 "$DB" "select count(*) from events where acked_at is null"` gives 0 (or only the span
    still open in the app).
-3. **Rollups reach the app.** Within a minute, `sqlite3 "$DB" "select day, scope, closed from
+3. **Rollups reach the app.** Within 2 minutes, `sqlite3 "$DB" "select day, scope, closed from
    rollups"` lists today with `closed` 0 for `desktop` and the browser scopes you used, and
    `select day from summaries` lists today. After 06:00 the previous day shows `closed` 1.
 4. **Config from the extension.** In the worker console, run
@@ -172,18 +172,21 @@ and `sqlite3 "$DB"` means
    revision.
 5. **Config from the app.** Edit the config in the app's store, for example
    `sqlite3 "$DB" "update browser_config set revision = revision + 1, config = json_set(config,
-   '$.siteRules', json('[]'))"`. Within 30 s, `example.com` opens again and
+   '$.siteRules', json('[]'))"`. Within 2 minutes, `example.com` opens again and
    `await chrome.storage.local.get('focusRules')` is empty.
-6. **App quits.** Quit NeuralFeed: `desktopConnected` turns `false` and the worker console shows
-   one warning. Open the app again: the extension reconnects within a minute or so (the retry
-   waits 30 s, then doubles up to 30 minutes); reloading the extension reconnects at once.
+6. **Host missing for a while.** Move the host binary away: within 2 minutes
+   `desktopConnected` turns `false` and the worker console shows one warning. Put it back: the
+   next retry (30 s, then doubling up to 30 minutes) reconnects; reloading the extension
+   reconnects at once.
 7. **App not installed.** Move the `com.neuralfeed.desktop.json` manifest out of
    `NativeMessagingHosts` and reload the extension: one "native messaging host not found"
    warning in the worker console, not one per retry, and no errors. Put it back.
 8. **Permission revoked.** `await chrome.permissions.remove({ permissions: ['nativeMessaging'] })`
    from the `blocked.html` console: `desktopConnected` turns `false` and nothing retries.
-9. **Activity Monitor.** With the app connected, the extension's service worker stays running
-   (the open port keeps it alive); its CPU stays at about 0% between the 30 s syncs.
+9. **Sessions.** In Activity Monitor, `neuralfeed-native-host` appears only for a moment every 2
+   minutes. In `chrome://serviceworker-internals`, with no tabs open the extension's worker goes
+   from RUNNING to STOPPED about 30 s after each session. Opening a page that connects a
+   `neuralfeed-dashboard` port keeps the host running until the page closes.
 
 Talking to the native host without the extension (prints the hello reply):
 
