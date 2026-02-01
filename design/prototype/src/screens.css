@@ -3654,3 +3654,10 @@ fieldset.field {
     white-space: normal;
   }
 }
+.pc-access {
+  margin-left: auto;
+  text-decoration: none;
+}
+.switch-row:has(.switch[data-disabled]) .switch-label {
+  color: var(--text-2);
+}
