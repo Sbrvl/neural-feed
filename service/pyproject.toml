@@ -6,14 +6,20 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "fastapi>=0.115",
+    "limits>=4.0",
     "nilearn>=0.11",
     "numpy>=2.0",
     "pydantic>=2.10",
+    "pydantic-settings>=2.8",
+    "python-multipart>=0.0.20",
     "structlog>=24.4",
+    "uvicorn[standard]>=0.34",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28",
     "mypy>=1.15",
     "pytest>=8.3",
     "ruff>=0.11",
@@ -26,7 +32,6 @@ build-backend = "uv_build"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["app.py", "parcellation.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "S", "PT", "RET", "ARG", "PL", "BLE", "TRY"]
