@@ -41,6 +41,23 @@ export interface AppInfo {
   mode?: Mode;
 }
 
+/** One day's rollup for one scope, as the extension sent it (`DailyRollup` in the core). */
+export interface StoredRollup {
+  day: string;
+  scope: string;
+  /** A closed day never changes again. */
+  closed: boolean;
+  data: Record<string, unknown>;
+}
+
+/** What the extension enforces; edited in the app or the extension, last writer wins by revision. */
+export interface BrowserConfig {
+  settings: Record<string, unknown>;
+  siteRules: Record<string, unknown>[];
+  /** Feature blocks and hide switches by switch id, such as `feature.youtube.shorts`. */
+  featureBlocks: Record<string, boolean>;
+}
+
 /** The Rust commands in app/src-tauri/src/commands.rs. */
 export const api = {
   today: (since: number) => invoke<Today>('today', { since }),
@@ -56,6 +73,9 @@ export const api = {
   stopFocus: () => invoke<null>('stop_focus'),
   setDistractionApps: (apps: string[]) => invoke<null>('set_distraction_apps', { apps }),
   quit: () => invoke<null>('quit'),
+  rollups: (from: string, to: string) => invoke<StoredRollup[]>('rollups', { from, to }),
+  browserConfig: () => invoke<(BrowserConfig & { revision: number }) | null>('browser_config'),
+  setBrowserConfig: (config: BrowserConfig) => invoke<number>('set_browser_config', { config }),
 };
 
 /** Commands reject with the Rust error's message. */

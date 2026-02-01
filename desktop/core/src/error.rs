@@ -29,6 +29,8 @@ pub enum Error {
     InvalidExtensionId(String),
     #[error("{0} is not supported on this platform")]
     Unsupported(&'static str),
+    #[error("invalid browser config: {0}")]
+    InvalidConfig(String),
     #[error("invalid rollup or summary key {0:?}")]
     InvalidRollup(String),
     #[error("unknown {kind} {value:?} in the database")]

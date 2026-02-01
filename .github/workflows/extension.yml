@@ -6,6 +6,9 @@ on:
     paths:
       - extension/**
       - packages/**
+      - desktop/core/**
+      - desktop/fixtures/**
+      - desktop/Cargo.lock
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -14,6 +17,9 @@ on:
     paths:
       - extension/**
       - packages/**
+      - desktop/core/**
+      - desktop/fixtures/**
+      - desktop/Cargo.lock
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -79,9 +85,35 @@ jobs:
           path: extension/playwright-report
           if-no-files-found: ignore
 
+  # The desktop bridge against the real Rust native host, so the two sides can't drift apart.
+  native-host-contract:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop
+      - run: cargo build -p neuralfeed-desktop-core --bin neuralfeed-native-host --locked
+        working-directory: desktop
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter neuralfeed-extension...
+      - run: pnpm exec vitest run src/bridge/contract.test.ts
+        working-directory: extension
+        env:
+          NEURALFEED_NATIVE_HOST: ${{ github.workspace }}/desktop/target/debug/neuralfeed-native-host
+
   badge:
     if: github.event_name == 'push'
-    needs: [check, e2e]
+    needs: [check, e2e, native-host-contract]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
