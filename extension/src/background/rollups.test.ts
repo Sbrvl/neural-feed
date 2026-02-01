@@ -130,6 +130,21 @@ describe('rollup scheduler', () => {
     expect(await fakeBrowser.alarms.get(ROLLUP_ALARM)).toBeUndefined();
   });
 
+  it('reports the days it rebuilt', async () => {
+    await seedHeavyDay();
+    const rebuilt = vi.fn();
+    const rollups = createRollupScheduler({
+      db: Promise.resolve(db),
+      settings: () => Promise.resolve(SETTINGS),
+      now: () => NOW,
+      rebuilt,
+    });
+    await rollups.touched([DAY], true);
+    await vi.waitFor(() => {
+      expect(rebuilt).toHaveBeenCalledWith([DAY]);
+    });
+  });
+
   it('rebuilds a dirty day when it is read, and nothing when no day is dirty', async () => {
     await seedHeavyDay();
     const rollups = scheduler();
