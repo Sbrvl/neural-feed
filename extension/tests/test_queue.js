@@ -1,5 +1,5 @@
 // tests/test_queue.js — Vitest unit tests for FIFO reel queue logic
-// Run: cd tests && npm test
+// Run: cd extension/tests && npm test
 
 import { describe, it, expect, beforeEach } from 'vitest';
 
