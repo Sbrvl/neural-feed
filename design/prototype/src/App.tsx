@@ -153,7 +153,7 @@ function dashboardView(section: string, sub: string, state: ViewState, mac = fal
     case 'today':
       return <TodayView state={state} />;
     case 'week':
-      return <WeekView drill={(sub || null) as WeekDrill | null} state={state} />;
+      return sub === '50' ? <WeekView drill={null} state={state} past /> : <WeekView drill={(sub || null) as WeekDrill | null} state={state} />;
     case 'sites':
       return <SitesView />;
     case 'feeds':
@@ -182,7 +182,11 @@ function macView(sub: string, third: string, state: ViewState): ReactNode {
       return <MacSettings pane={third} />;
     default: {
       const view = sub || 'today';
-      return <MacWindow active={view}>{dashboardView(view, third, state, true)}</MacWindow>;
+      return (
+        <MacWindow active={view} period={view === 'week' && third === '50' ? 'week-50' : undefined}>
+          {dashboardView(view, third, state, true)}
+        </MacWindow>
+      );
     }
   }
 }

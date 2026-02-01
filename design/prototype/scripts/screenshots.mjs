@@ -13,6 +13,7 @@ const out = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'screenshots'
 export const SCREENS = [
   ['today', '/today'],
   ['week', '/week'],
+  ['week-last', '/week/50'],
   ['week-modes', '/week/modes'],
   ['week-focus', '/week/focus'],
   ['week-topics', '/week/topics'],
