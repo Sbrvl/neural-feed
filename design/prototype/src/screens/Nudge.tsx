@@ -16,7 +16,7 @@ export function NudgeBoard() {
           <FakeFeed>
             <NudgeCard
               title="20 minutes so far. Keep going?"
-              body="Mostly Reels from accounts you don’t follow."
+              body="Mostly videos from accounts you don’t follow."
             />
           </FakeFeed>
           <figcaption>Continuous scroll, on Instagram, TikTok, YouTube, X and Reddit: a card in a shadow-DOM overlay</figcaption>
@@ -94,7 +94,7 @@ function FakeFeed({ children }: { children: React.ReactNode }) {
         <span />
         <span />
         <span />
-        <span className="fakefeed-url">instagram.com/reels</span>
+        <span className="fakefeed-url">tiktok.com/foryou</span>
       </div>
       <div className="fakefeed-body" aria-hidden="true">
         <div className="fakefeed-col">
