@@ -64,15 +64,13 @@ class NetworkSeries(_Model):
 
 
 class Metrics(_Model):
-    """The seven bounded metrics; formulas in docs/methodology.md."""
+    """The five bounded, scale-free metrics; formulas in docs/methodology.md."""
 
-    coordination: UnitInterval
-    control_share: UnitInterval
-    dynamism: UnitInterval
-    balance: UnitInterval
-    sensory_dominance: UnitInterval
-    fragmentation: UnitInterval
-    salience_capture: UnitInterval
+    dmn_control_correlation: UnitInterval
+    control_vs_sensory: UnitInterval
+    dmn_control_balance: UnitInterval
+    cognitive_variability_share: UnitInterval
+    salience_vs_control: UnitInterval
 
 
 class Timeseries(_Model):
