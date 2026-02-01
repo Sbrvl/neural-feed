@@ -6,7 +6,7 @@ import {
   TrackingSettingsSchema,
 } from '../background/scopes';
 import { SWITCHES, type SwitchId } from '../focus/hide';
-import { RuleDomainSchema, SiteRuleSchema, type SiteRule } from '../focus/rules';
+import { MAX_SITE_RULES, RuleDomainSchema, SiteRuleSchema, type SiteRule } from '../focus/rules';
 import {
   focusListItem,
   removeRule,
@@ -85,7 +85,7 @@ export async function readLocalConfig(): Promise<BrowserConfig> {
       pausedUntil: tracking.pausedUntil,
       focusList,
     },
-    siteRules: validRules(rules, 'in storage'),
+    siteRules: validRules(rules, 'in storage').slice(0, MAX_SITE_RULES),
     featureBlocks: Object.fromEntries(
       SWITCHES.map(({ id }) => [id, switches.includes(id)]),
     ) as Record<SwitchId, boolean>,

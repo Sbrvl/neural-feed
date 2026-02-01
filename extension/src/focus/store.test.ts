@@ -66,6 +66,22 @@ describe('effect reporting', () => {
   });
 });
 
+describe('limits', () => {
+  it('keeps at most 500 site rules', async () => {
+    const rule = (i: number): SiteRule => ({
+      id: `r${i}`,
+      domain: 'example.com',
+      kind: 'block',
+      enabled: false,
+      createdAt: 0,
+    });
+    await rulesItem.setValue(Array.from({ length: 500 }, (_, i) => rule(i)));
+    await expect(saveRule(rule(500))).rejects.toThrow();
+    await saveRule({ ...rule(0), enabled: true });
+    expect(await rulesItem.getValue()).toHaveLength(500);
+  });
+});
+
 describe('overrides', () => {
   it('lasts five minutes, counts per day and drops expired overrides', async () => {
     await recordOverride({ domain: 'reddit.com' }, NOW, PARIS);
