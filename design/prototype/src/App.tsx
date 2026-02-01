@@ -214,7 +214,7 @@ function DashboardShell({ active, children }: { active: string; children: ReactN
         <div className="sidebar-foot">
           <p className="sidebar-status">
             <span className="live-dot" aria-hidden="true" />
-            Recording · whole browser
+            Recording · in Chrome
           </p>
           <p className="sidebar-privacy">
             <Icon name="lock" size={14} />
