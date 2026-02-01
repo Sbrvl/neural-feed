@@ -13,7 +13,13 @@ import {
 import { isRegistrableDomain, platformForHost, registrableDomain } from '../core/hosts';
 import { UNCLASSIFIED } from '../core/taxonomy';
 import type { Database } from '../storage/db';
-import { writeBatch, type PreparedActivity, type RollupRefresher } from '../storage/repo';
+import type { AttendedTimeSink } from '../focus/usage';
+import {
+  splitByDay,
+  writeBatch,
+  type PreparedActivity,
+  type RollupRefresher,
+} from '../storage/repo';
 import type { CategoryLookup } from '../tracking/domains';
 import { scopeAllowed } from './platforms';
 import { isExcluded, isPaused, loadTrackingSettings } from './scopes';
@@ -69,6 +75,8 @@ export interface IngestDeps {
   /** The bundled domain list, which names sensitive sites (banking, health, adult) for exclusion. */
   categories: CategoryLookup;
   refreshRollups: RollupRefresher;
+  /** Hears attended time per domain and day as batches are stored, for daily limits (#27). */
+  attended: AttendedTimeSink;
   newId(): string;
   now(): number;
   timeZone(): string;
@@ -188,5 +196,14 @@ async function ingestOne(
     },
   );
   await tabFeeds.setValue({ ...feeds, [tabId]: feed });
-  return { accepted: stored ? batch.events.length : 0 };
+  if (!stored) return { accepted: 0 };
+  // Only a newly stored batch counts, so a resent one never adds its time twice.
+  for (const { domain, segments } of activity)
+    for (const part of splitByDay(segments, deps.timeZone()))
+      await deps.attended.addAttendedMs(
+        domain,
+        part.day,
+        part.segments.reduce((sum, s) => sum + s.endedAt - s.startedAt, 0),
+      );
+  return { accepted: batch.events.length };
 }

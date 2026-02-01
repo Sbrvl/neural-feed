@@ -1,6 +1,7 @@
 import { createPackagedTopicClassifier } from '../classifier';
 import { onMessage } from '../protocol';
 import type { Database } from '../storage/db';
+import { liveUsage } from '../focus/usage';
 import { rebuildDailyRollups } from '../storage/repo';
 import { scheduleRetention } from './alarms';
 import { bundledCategories } from './categories';
@@ -17,6 +18,8 @@ export function startTracking(db: Promise<Database>): void {
     classifier: createPackagedTopicClassifier(),
     categories: bundledCategories,
     refreshRollups: rebuildDailyRollups,
+    // The live totals the focus tools' daily limits read (#27).
+    attended: liveUsage,
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
     timeZone,
