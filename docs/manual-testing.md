@@ -146,6 +146,13 @@ Build it first: `cd desktop/app && pnpm install && pnpm tauri build`, then move
 12. **Launch at login.** Log out and in: the menu bar icon is back. Turn **Start at login** off in
     Settings, log out and in: it does not start.
 13. **Quit and uninstall** as in `docs/desktop.md`.
+14. **Energy (spec section 18).** With the app running and its window closed for 5 minutes, open
+    Activity Monitor, choose View, All Processes, and find `neuralfeed-desktop`.
+    - CPU tab: watch % CPU for one minute; the average stays at or under 0.3%. Idle Wake Ups
+      (add the column with View, Columns) stays near 1 a second.
+    - Memory tab: Memory stays at or under 80 MB.
+
+    Record the numbers, the Mac model and macOS version in `docs/performance.md`.
 
 Talking to the native host without the extension (prints the hello reply):
 
