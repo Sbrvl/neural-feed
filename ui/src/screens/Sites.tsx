@@ -12,7 +12,7 @@ import { Menu } from '../primitives/Menu';
 import { Segmented } from '../primitives/Segmented';
 import { useToast } from '../primitives/Toast';
 import { useHost } from '../dashboard/host';
-import { CATEGORY_LABELS } from '../dashboard/labels';
+import { CATEGORY_LABELS, placeLabel } from '../dashboard/labels';
 import { coverageOf, isoWeek, rangeLabel, type SiteTime } from '../dashboard/model';
 import { PageHeader, PlaceMark, SectionHead, WeekActions } from '../dashboard/parts';
 import { useRoute } from '../dashboard/router';
@@ -154,9 +154,7 @@ function Sites({ data, reload }: { data: SitesData; reload: () => void }) {
                   const mix = modeList(s)
                     .map((m) => `${MODE_INFO[m].name} ${share(s.modes[m] ?? 0)}`)
                     .join(', ');
-                  // An app: by its name, or by its category when recorded without one.
-                  const web = s.bundleId === undefined && s.site.includes('.');
-                  const name = web || s.bundleId ? s.site : CATEGORY_LABELS[s.category ?? 'other'];
+                  const { name, kind, web } = placeLabel(s);
                   return (
                     <tr key={s.site}>
                       <th scope="row">
@@ -175,9 +173,7 @@ function Sites({ data, reload }: { data: SitesData; reload: () => void }) {
                           </span>
                         </span>
                       </th>
-                      <td className="col-hide-sm muted">
-                        {web ? CATEGORY_LABELS[s.category ?? 'other'] : 'App'}
-                      </td>
+                      <td className="col-hide-sm muted">{kind}</td>
                       <td className="col-hide-sm">
                         <span className="sites-modes" role="img" aria-label={mix}>
                           {modeList(s).map((m) => (

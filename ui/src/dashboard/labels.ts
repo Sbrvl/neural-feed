@@ -37,3 +37,19 @@ export const CATEGORY_LABELS: Readonly<Record<Category, string>> = {
   adult: 'Adult',
   other: 'Other',
 };
+
+/**
+ * A Sites row's name, the category it shows and whether it is a web site: a site by its domain,
+ * an app by its name, and app time recorded before app names were kept by its category, so it
+ * never reads as one app.
+ */
+export function placeLabel(place: { site: string; category?: Category; bundleId?: string }): {
+  name: string;
+  kind: string;
+  web: boolean;
+} {
+  const category = CATEGORY_LABELS[place.category ?? 'other'];
+  if (place.bundleId !== undefined) return { name: place.site, kind: 'App', web: false };
+  if (place.site.includes('.')) return { name: place.site, kind: category, web: true };
+  return { name: `Apps in ${category} (before app names)`, kind: category, web: false };
+}

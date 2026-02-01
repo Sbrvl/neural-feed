@@ -36,6 +36,7 @@ import {
   SectionHead,
   WeekActions,
 } from '../dashboard/parts';
+import { placeLabel } from '../dashboard/labels';
 import { href, useRoute } from '../dashboard/router';
 import { Loaded, PageSkeleton } from '../dashboard/states';
 import {
@@ -284,7 +285,7 @@ function Readout({ data }: { data: WeekData }) {
               {sites.map((s) => (
                 <li key={s.site}>
                   <PlaceMark site={s.site} category={s.category} bundleId={s.bundleId} size={20} />
-                  <span className="site-mini-domain">{s.site}</span>
+                  <span className="site-mini-domain">{placeLabel(s).name}</span>
                   <span className="site-mini-modes" aria-hidden="true">
                     {MODES.filter((m) => s.modes[m]).map((m) => (
                       <span key={m} style={{ flexGrow: s.modes[m], background: modeColor(m) }} />
