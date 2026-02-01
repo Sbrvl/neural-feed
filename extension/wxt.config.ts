@@ -18,7 +18,11 @@ export default defineConfig({
       'scripting',
       'alarms',
       'notifications',
+      // Site rules and feature blocks; acts only on hosts the user has granted.
+      'declarativeNetRequestWithHostAccess',
     ],
+    // Blocked navigations are redirected here, which needs the page to be web accessible.
+    web_accessible_resources: [{ resources: ['blocked.html'], matches: ['<all_urls>'] }],
     incognito: 'not_allowed',
     // For the desktop companion (D36), requested only when the user installs it.
     optional_permissions: ['nativeMessaging'],
