@@ -43,6 +43,16 @@ export async function loadTrackingSettings(): Promise<TrackingSettings> {
 }
 
 /**
+ * Saves a change to the tracking settings, checked against the schema on the way in: an invalid
+ * value throws and nothing is written. Reads stay unchecked until loadTrackingSettings().
+ */
+export async function saveTrackingSettings(change: Partial<TrackingSettings>): Promise<void> {
+  await trackingSettings.setValue(
+    TrackingSettingsSchema.parse({ ...(await loadTrackingSettings()), ...change }),
+  );
+}
+
+/**
  * Records the system zone in the settings at first run, and adopts a changed one (the user
  * travelled or changed the clock), so ingest and rollup rebuilds read one zone. Returns it.
  */
