@@ -3616,3 +3616,26 @@ fieldset.field {
   font-size: var(--type-label-size);
   font-weight: var(--weight-medium);
 }
+.timer-panel {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.timer-running {
+  font-size: var(--type-body-size);
+}
+.popup-section-note {
+  margin-top: calc(var(--space-2) * -1);
+  color: var(--text-2);
+  font-size: var(--type-label-size);
+}
+.sharecard-stats dd.sharecard-gloss {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: var(--weight-regular);
+  line-height: 16px;
+  letter-spacing: 0;
+}

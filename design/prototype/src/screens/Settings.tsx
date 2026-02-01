@@ -52,7 +52,7 @@ export function SettingsView() {
           <Group id="scope" title="What to track" sub="You can change this at any time.">
             <RadioGroup.Root className="scope-cards" value={scope} onValueChange={(v) => setScope(v as 'feeds' | 'browser')} aria-label="Tracking scope">
               <ScopeCard value="browser" title="Whole browser" body="Every site, so the day view is complete. Chrome asks once for access to all sites." />
-              <ScopeCard value="feeds" title="Feeds only" body="The six feeds you turn on below. Each asks Chrome for access to its own site." />
+              <ScopeCard value="feeds" title="Feeds only" body="The 6 feeds you turn on below. Each asks Chrome for access to its own site." />
             </RadioGroup.Root>
             <p className="field-hint">
               <Icon name="lock" size={14} /> Stored per site: the domain, its category and minutes in each mode. Never addresses, page titles, text or what you type.

@@ -32,7 +32,7 @@ export interface Platform {
 }
 
 /** What every feed integration does, said once where feeds are listed; a platform's termsNote differs only when it is an exception. */
-export const FEED_NOTE = 'Reads the page you have open. Nudges appear as a small card you can dismiss.';
+export const FEED_NOTE = 'Reads the page you have open, in memory. Nudges stay off unless you turn them on in Settings.';
 
 
 export type Mode = 'create' | 'deep-read' | 'learn' | 'scroll' | 'watch' | 'communicate' | 'other';
@@ -41,7 +41,7 @@ export const MODES: { id: Mode; label: string; active: boolean; def: string }[] 
   { id: 'create', label: 'Create', active: true, def: 'Typing or editing in a page. Only the count of keystrokes is kept, never what you typed.' },
   { id: 'deep-read', label: 'Deep read', active: true, def: 'A long text page on screen for 2 minutes or more, scrolled at a reading pace.' },
   { id: 'learn', label: 'Learn', active: true, def: 'Courses, reference and documentation sites, on screen for 30 seconds or more.' },
-  { id: 'scroll', label: 'Scroll', active: false, def: 'Feeds: the six platforms, plus other infinite-scroll pages.' },
+  { id: 'scroll', label: 'Scroll', active: false, def: 'Feeds: the 6 platforms, plus other infinite-scroll pages.' },
   { id: 'watch', label: 'Watch', active: false, def: 'A video playing in the tab you were on.' },
   { id: 'communicate', label: 'Communicate', active: false, def: 'Mail, chat and meetings.' },
   { id: 'other', label: 'Other', active: false, def: 'Everything else, such as shopping or settings pages.' },
@@ -540,7 +540,7 @@ function weekReadout(days: Span[][], switchesByDay: number[], lastActive: number
     lastSwitchesPerHour: 11,
     trend,
     /** Says what the figure can't: the rank among the weeks there are, and the day that carried it. */
-    sentence: `${most ? 'Your most active week of the four so far.' : 'Not your most active week of the four.'} ${WEEKDAYS_LONG[best]} had the most focus: ${daily[best]!.focusBlocks} blocks, ${minutes(daily[best]!.focusMinutes)}.`,
+    sentence: `${most ? 'Your most active week of the 4 so far.' : 'Not your most active week of the 4.'} ${WEEKDAYS_LONG[best]} had the most focus: ${daily[best]!.focusBlocks} blocks, ${minutes(daily[best]!.focusMinutes)}.`,
     firstWeek: { active: EARLIER_WEEKS.active[0]!, focusBlocks: EARLIER_WEEKS.focusBlocks, switchesPerHour: EARLIER_WEEKS.switchesPerHour, chosen: EARLIER_WEEKS.chosen },
   };
 }
@@ -551,7 +551,7 @@ export const DAYWEEK = { ...weekReadout(WEEK_DAYS, BROWSER_SWITCHES, activeOf(LA
 
 export const GOALS: Goal[] = [
   { id: 'active', label: 'Active share', scope: 'at least 40% a week', target: 40, current: Math.round(DAYWEEK.active * 100), unit: '%', direction: 'over', period: 'last week' },
-  { id: 'focus', label: 'Focus blocks', scope: 'two a day', target: 2, current: summarise(TODAY_SPANS).focusBlocks, unit: 'blocks', direction: 'over', period: 'today' },
+  { id: 'focus', label: 'Focus blocks', scope: '2 a day', target: 2, current: summarise(TODAY_SPANS).focusBlocks, unit: 'blocks', direction: 'over', period: 'today' },
   { id: 'bedtime', label: 'After bedtime', scope: 'up to 60 min a week', target: 60, current: WEEK.afterBedtime, unit: 'min', direction: 'under', period: 'last week' },
 ];
 
@@ -738,6 +738,16 @@ export const PLATFORM_CONTROLS: Record<PlatformId, { features: PlatformControl[]
 };
 
 /* Reminders (D42): user-defined, one line, at most one every 10 minutes. */
+/** What the focus timer does, said the same way in the popup, Limits and the menu bar: the sites it blocks and the features that stay hidden. */
+export const TIMER_SCOPE = (() => {
+  const sites = SITE_RULES.filter((r) => r.inFocusSessions).length;
+  const features = (Object.entries(PLATFORM_CONTROLS) as [PlatformId, (typeof PLATFORM_CONTROLS)[PlatformId]][]).flatMap(([p, c]) =>
+    c.features.filter((f) => f.on).map((f) => (f.label === 'For you' ? platformById(p)!.name + ' For you' : f.label)),
+  );
+  const list = features.length > 1 ? features.slice(0, -1).join(', ') + ' and ' + features.at(-1) : features[0] ?? '';
+  return { sites, features, text: `Blocks ${sites} sites${list ? ', ' + list : ''}` };
+})();
+
 export type ReminderKind = 'time' | 'interval' | 'behaviour';
 export interface Reminder { id: string; kind: ReminderKind; when: string; text: string; on: boolean; via: string }
 export const REMINDERS: Reminder[] = [
