@@ -482,11 +482,72 @@ export const TODAY = {
   afterBedtime: afterBedtime(TODAY_SPANS),
 };
 
+/* ---------- This week so far: Week 51, Monday 14 to today ---------- */
+
+/** A small seeded generator (mulberry32), so every run and every screen gets the same week. */
+const seeded = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+  return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+};
 /**
- * First-week state: installed on Thursday 17 December, so today is day 3. Thursday and Friday
- * reuse Tuesday's and Wednesday's shapes; the third day is today.
+ * A new day in the habits of an old one: every stretch and gap is stretched or shrunk (lengths 70–125%,
+ * gaps 50–150%) and the day starts up to 20 min earlier or later. Back-to-back spans stay back to back.
  */
-export const FIRST_WEEK_DAYS: Span[][] = [WEEK_DAYS[1]!, WEEK_DAYS[2]!, TODAY_SPANS];
+function varyDay(day: Span[], seed: number): Span[] {
+  const rnd = seeded(seed);
+  const sorted = [...day].sort((a, b) => a.start - b.start);
+  let at = sorted[0]!.start + Math.round(rnd() * 40 - 20);
+  return sorted.map((s, i) => {
+    const gap = i ? s.start - sorted[i - 1]!.end : 0;
+    const start = (at += Math.round(gap * (0.5 + rnd())));
+    const end = Math.min(1440, (at = start + Math.max(4, Math.round(len(s) * (0.7 + rnd() * 0.55)))));
+    at = end;
+    return { ...s, start, end, posts: s.posts && Math.max(1, Math.round((s.posts * (end - start)) / len(s))) };
+  }).filter((s) => s.end > s.start);
+}
+
+/** Cuts a site's spans so the day stays within a daily limit, scaling posts with the time kept. */
+const withinLimit = (day: Span[], host: string, cap: number): Span[] => {
+  let used = 0;
+  return day.flatMap((s) => {
+    if (s.site !== host) return [s];
+    const end = Math.min(s.end, s.start + Math.max(0, cap - used));
+    if (end <= s.start) return [];
+    used += end - s.start;
+    return [{ ...s, end, posts: s.posts && Math.round((s.posts * (end - s.start)) / len(s)) }];
+  });
+};
+/** Keeps a site's spans out of a scheduled block: the part before it, or else the part after. */
+const outsideHours = (day: Span[], host: string, from: number, to: number): Span[] =>
+  day.flatMap((s) => {
+    if (s.site !== host || s.end <= from || s.start >= to) return [s];
+    const [a, b] = s.start < from ? [s.start, from] : [to, s.end];
+    return b - a >= 4 ? [{ ...s, start: a, end: b, posts: s.posts && Math.max(1, Math.round((s.posts * (b - a)) / len(s))) }] : [];
+  });
+
+/**
+ * Monday to Friday: new days in the habits of last week's (each one weekday on), under the rules that held
+ * this week: TikTok limited to 30 min a day from 14 Dec, Reddit paused since 11 Dec, x.com and LinkedIn
+ * scheduled on weekdays. Saturday is today; Sunday hasn't happened.
+ */
+export const CURRENT_WEEK_DAYS: Span[][] = [
+  ...[1, 2, 3, 4, 0].map((i, n) => {
+    let day = varyDay(WEEK_DAYS[i]!.filter((s) => s.site !== 'reddit.com'), 51 * 7 + n);
+    day = outsideHours(day, 'x.com', t('09:00'), t('12:00'));
+    day = outsideHours(day, 'linkedin.com', t('09:00'), t('17:00'));
+    return withinLimit(day, 'tiktok.com', 30);
+  }),
+  TODAY_SPANS,
+];
+
+/**
+ * First-week state: installed on Thursday 17 December, so today is day 3. The three days are this week's
+ * Thursday, Friday and today: the same dates, so the same log.
+ */
+export const FIRST_WEEK_DAYS: Span[][] = CURRENT_WEEK_DAYS.slice(3);
+
 /** Days of the calendar week (Mon 14 to Sun 20) before the install: nothing was recorded. */
 export const FIRST_WEEK_OFFSET = 3;
 const firstFeeds = FIRST_WEEK_DAYS.flatMap(feedSpans);
@@ -820,7 +881,7 @@ export type DesktopApp = { id: string; name: string; minutes: number; mode: Mode
 export const MAC_APP_SPANS: Span[] = [
   span('07:56', '08:42', 'create', 'Xcode'), span('09:20', '09:34', 'communicate', 'Slack'), span('12:05', '12:30', 'communicate', 'Messages'),
   span('12:51', '13:10', 'other', 'Spotify'), span('14:40', '15:20', 'create', 'Xcode'), span('16:50', '17:05', 'communicate', 'Slack'),
-  span('17:40', '17:45', 'deep-read', 'Notion'),
+  span('17:41', '17:45', 'deep-read', 'Notion'),
 ];
 export const MAC_TODAY_SPANS: Span[] = [...MAC_APP_SPANS, ...TODAY_SPANS].sort((a, b) => a.start - b.start);
 const macSum = summarise(MAC_TODAY_SPANS);
@@ -864,27 +925,6 @@ export const MAC_DAYWEEK = {
 
 /* ---------- This week so far: Week 51, Monday 14 to today ---------- */
 
-/** Cuts a site's spans so the day stays within a daily limit, scaling posts with the time kept. */
-const withinLimit = (day: Span[], host: string, cap: number): Span[] => {
-  let used = 0;
-  return day.flatMap((s) => {
-    if (s.site !== host) return [s];
-    const end = Math.min(s.end, s.start + Math.max(0, cap - used));
-    if (end <= s.start) return [];
-    used += end - s.start;
-    return [{ ...s, end, posts: s.posts && Math.round((s.posts * (end - s.start)) / len(s)) }];
-  });
-};
-
-/**
- * Monday to Friday take the shape of last week's days, one weekday on so none repeats itself, under the
- * rules that held this week: TikTok limited to 30 min a day from 14 Dec, Reddit paused since 11 Dec.
- * Saturday is today; Sunday hasn't happened.
- */
-export const CURRENT_WEEK_DAYS: Span[][] = [
-  ...[1, 2, 3, 4, 0].map((i) => withinLimit(WEEK_DAYS[i]!.filter((s) => s.site !== 'reddit.com'), 'tiktok.com', 30)),
-  TODAY_SPANS,
-];
 const CURRENT_SWITCHES = [9, 11, 12, 9, 10, TODAY.switchesPerHour];
 export const MAC_CURRENT_WEEK_DAYS: Span[][] = [...CURRENT_WEEK_DAYS.slice(0, 5).map((d, i) => withApps(d, i + 1)), MAC_TODAY_SPANS];
 const macCurrentSwitches = MAC_CURRENT_WEEK_DAYS.map((d, i) => withAppSwitches(CURRENT_SWITCHES[i]!, d.filter((s) => APP_NAMES.has(s.site)).length));
