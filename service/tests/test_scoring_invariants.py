@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from neuralfeed.scoring import NETWORKS, Atlas, Scores, score
+from tests.conftest import preds_from_networks
 
 
 def _all_values_finite(result: Scores) -> bool:
@@ -95,3 +96,24 @@ def test_bad_modality_and_step_are_rejected(atlas: Atlas) -> None:
 def test_atlas_requires_every_network() -> None:
     with pytest.raises(ValueError, match="no parcels"):
         Atlas(labels=np.zeros(4, dtype=np.int_), network_parcels={"visual": (1,)})
+
+
+def test_a_huge_constant_network_does_not_flatten_the_others(atlas: Atlas) -> None:
+    t = np.arange(40, dtype=np.float64)
+    signals = {
+        "limbic": np.full(40, 1e10),
+        "default_mode": np.sin(t / 3),
+        "control": np.sin(t / 3),
+        "dorsal_attention": np.sin(t / 3),
+    }
+    result = score(preds_from_networks(atlas, signals, 40), atlas, modality="audio", step_s=1.0)
+    assert result.metrics["dmn_control_correlation"] == pytest.approx(1.0)
+    assert np.std(result.series["default_mode"]) == pytest.approx(1.0, rel=1e-3)
+    assert all(v == 0.0 for v in result.series["limbic"])
+
+
+@pytest.mark.parametrize("step_s", [math.inf, math.nan, 0.0, -1.0])
+def test_step_must_be_finite_and_positive(atlas: Atlas, step_s: float) -> None:
+    preds = np.ones((5, atlas.labels.size))
+    with pytest.raises(ValueError, match="finite and positive"):
+        score(preds, atlas, modality="audio", step_s=step_s)
