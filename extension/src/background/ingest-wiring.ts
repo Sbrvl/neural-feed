@@ -2,7 +2,6 @@ import { UNCLASSIFIED } from '../core/taxonomy';
 import { onMessage } from '../protocol';
 import type { Database } from '../storage/db';
 import type { RollupRefresher } from '../storage/repo';
-import { unlistedCategories } from '../tracking/domains';
 import { scheduleRetention } from './alarms';
 import { createIngest, type TopicClassifier } from './ingest';
 import { watchPlatforms } from './platforms';
@@ -22,7 +21,8 @@ export function startTracking(db: Promise<Database>): void {
   const ingest = createIngest({
     db,
     classifier: unclassified,
-    categories: unlistedCategories,
+    // The categories module (#24) is wired here once it lands; until then web visits aren't stored.
+    categories: null,
     refreshRollups: rollupsPending,
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
