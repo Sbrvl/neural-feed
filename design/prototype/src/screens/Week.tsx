@@ -2,8 +2,7 @@ import { useState, type ReactNode } from 'react';
 import {
   DAYWEEK, WEEK, WEEK_DAYS, MODES, LAST_WEEK_MODES, SUGGESTED_GOAL, FIRST_WEEK, SITES, TOPICS, LAST_WEEK_TOPICS,
   UNCLASSIFIED_SHARE, OTHER_TOPICS, DAYS, modeColor, summarise, FOCUS_EFFECTS, FOCUS_WEEK, DAILY, TREND_LABELS, EFFECT_NOTE,
-  FIRST_WEEK_DAYS, FIRST_WEEK_OFFSET, busiestDay,
-} from '../data';
+  FIRST_WEEK_DAYS, FIRST_WEEK_OFFSET, busiestDay, modePercents } from '../data';
 import { SiteIcon, PlatformMark } from '../logos';
 import { minutes, minutesSpoken, percent, minutesDelta, shareDelta, type Delta } from '../format';
 import { href, navigate } from '../router';
@@ -322,8 +321,9 @@ function Drill({ id }: { id: WeekDrill }) {
 const ptsDelta = shareDelta;
 
 function ModesDrill() {
-  const total = DAYWEEK.attended;
-  const lastTotal = Object.values(LAST_WEEK_MODES).reduce((a, b) => a + b, 0);
+  // Whole percents by largest remainder, so the active modes' deltas add up to the hero's change.
+  const now = modePercents(DAYWEEK.modes);
+  const before = modePercents(LAST_WEEK_MODES);
   return (
     <div className="drill-grid drill-grid-8-4">
       <div className="panel">
@@ -340,8 +340,8 @@ function ModesDrill() {
                 {m.active && <span className="metric-tag">Active</span>}
               </span>
             ),
-            value: DAYWEEK.modes[m.id] / total,
-            previous: LAST_WEEK_MODES[m.id] / lastTotal,
+            value: now[m.id],
+            previous: before[m.id],
           }))}
         />
         <p className="panel-foot legend-inline">
