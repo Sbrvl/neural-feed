@@ -24,6 +24,7 @@ function memoryStore(): UploadStore {
 }
 
 const clip = (clipId: string, recordedAt = 0) => ({
+  target: 'demo',
   clipId,
   recordedAt,
   sessionId: 's1',
@@ -65,8 +66,9 @@ describe('backoffDelay', () => {
     expect(backoffDelay(3, undefined, { ...opts, random: () => 0.25 })).toBe(2_000);
   });
 
-  it('uses Retry-After when the server sends it', () => {
-    expect(backoffDelay(0, 30_000, opts)).toBe(30_000);
+  it('uses Retry-After when the server sends it, within the cap', () => {
+    expect(backoffDelay(0, 3_000, opts)).toBe(3_000);
+    expect(backoffDelay(0, 3_600_000, opts)).toBe(8_000);
   });
 });
 
@@ -155,7 +157,7 @@ describe('UploadQueue', () => {
     const first = setup(() => Promise.reject(unavailable(60_000)), store);
     await first.queue.enqueue(clip('left-over'));
     await first.queue.drain();
-    first.queue.stop();
+    vi.clearAllTimers();
 
     vi.setSystemTime(Date.now() + 60_000);
     const second = setup(ok, store);
