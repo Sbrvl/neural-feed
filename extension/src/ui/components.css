@@ -8,8 +8,9 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-8);
   background: var(--surface);
-  font-size: var(--text-14);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
@@ -37,6 +38,17 @@
 
 .button-primary:hover {
   background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+/* Outlined so a destructive action never looks like the main one. */
+.button-danger {
+  border-color: var(--danger);
+  background: transparent;
+  color: var(--danger);
+}
+
+.button-danger:hover {
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 .button-quiet {
@@ -74,26 +86,91 @@
 .input {
   height: 36px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-6);
   background: var(--bg);
-  font-size: var(--text-14);
+  font-size: var(--text-15);
   font-weight: var(--weight-regular);
 }
 
 .notice {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: var(--space-2);
+  align-items: start;
   padding: var(--space-3);
+  border: 1px solid transparent;
   border-radius: var(--radius-8);
-  background: var(--surface);
   font-size: var(--text-13);
+  line-height: 1.45;
+}
+
+.notice-icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: var(--text-12);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+}
+
+.notice-body {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
 }
 
 .notice-success {
   background: var(--accent-tint);
 }
 
+.notice-success .notice-icon {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 .notice-error {
-  border: 1px solid var(--border);
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.notice-error .notice-icon {
+  background: var(--warn-border);
+  color: var(--warn-bg);
+}
+
+.field-hint,
+.hint {
+  color: var(--text-2);
+  font-size: var(--text-13);
+  font-weight: var(--weight-regular);
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.shortcut-hint {
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+  font-weight: var(--weight-regular);
+  opacity: 0.75;
+}
+
+.wordmark {
+  font-size: var(--text-15);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.02em;
 }
 
 .recording-dot {
@@ -165,5 +242,9 @@
 
 input[type='radio'],
 input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex: none;
   accent-color: var(--accent);
 }
