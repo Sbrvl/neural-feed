@@ -376,7 +376,7 @@ function HoursDrill() {
                 <span
                   role="cell"
                   key={h}
-                  className={`heat-cell${h >= BEDTIME_INDEX ? ' is-late' : ''}`}
+                  className={`heat-cell${m === 0 ? ' is-zero' : ''}${h >= BEDTIME_INDEX ? ' is-late' : ''}`}
                   style={{ '--v': m / max } as React.CSSProperties}
                   title={`${DAYS[d]} ${hourLabel(h)}: ${m} min`}
                 >
@@ -387,8 +387,11 @@ function HoursDrill() {
           ))}
         </div>
         <div className="heat-key" aria-hidden="true">
-          <span>0</span>
+          <span className="heat-zero-swatch" />
+          <span>None</span>
           <span className="heat-ramp" />
+          <span>1</span>
+          <span aria-hidden="true">to</span>
           <span>{max} min in an hour</span>
           <span className="heat-late-key">
             <span className="heat-late-swatch" /> After bedtime
