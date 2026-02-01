@@ -194,7 +194,9 @@ impl Session {
                 );
             }
         };
-        if let Some(v) = envelope.v.filter(|&v| v != PROTOCOL_VERSION) {
+        // hello always answers, so an extension on another version learns what this app speaks.
+        let is_hello = matches!(envelope.request, Request::Hello { .. });
+        if let Some(v) = envelope.v.filter(|&v| v != PROTOCOL_VERSION && !is_hello) {
             return error(
                 ErrorCode::UnsupportedVersion,
                 format!("protocol {v} is not supported; this app speaks {PROTOCOL_VERSION}"),
@@ -417,6 +419,20 @@ mod tests {
         assert_eq!(out[1]["code"], "malformed");
         assert_eq!(out[2]["code"], "unsupported_version");
         assert_eq!(out[3], json!({"v": 1, "type": "events", "events": []}));
+    }
+
+    #[test]
+    fn hello_answers_any_version_with_the_supported_range() {
+        let mut store = Store::open_in_memory().unwrap();
+        let out = run(
+            &mut store,
+            &[json!({"type": "hello", "v": 7}), json!({"type": "hello"})],
+        );
+        for reply in out {
+            assert_eq!(reply["type"], "hello");
+            assert_eq!(reply["minVersion"], 1);
+            assert_eq!(reply["maxVersion"], 1);
+        }
     }
 
     #[test]
