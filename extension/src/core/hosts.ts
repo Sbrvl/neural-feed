@@ -1,4 +1,5 @@
 import { DomainSchema, PLATFORMS, type Platform } from './domain';
+import { PUBLIC_SUFFIX_RULES } from './public-suffixes';
 
 /** Where each platform's feeds live: its optional host permissions and content-script matches. */
 export const PLATFORM_ORIGINS: Readonly<Record<Platform, readonly string[]>> = {
@@ -22,74 +23,55 @@ export function platformForHost(hostname: string): Platform | null {
   );
 }
 
-/**
- * Second-level public suffixes under which the registrable domain has three labels.
- * shortcut: a short list instead of the Public Suffix List, so hosts under other multi-label
- * suffixes are cut to two labels (coarser, never finer); switch to the PSL data when the
- * categories module bundles it.
- */
-const MULTI_LABEL_SUFFIXES = new Set([
-  'co.uk',
-  'org.uk',
-  'ac.uk',
-  'gov.uk',
-  'me.uk',
-  'ltd.uk',
-  'plc.uk',
-  'com.au',
-  'net.au',
-  'org.au',
-  'edu.au',
-  'gov.au',
-  'co.nz',
-  'org.nz',
-  'co.jp',
-  'ne.jp',
-  'or.jp',
-  'ac.jp',
-  'co.kr',
-  'or.kr',
-  'co.in',
-  'net.in',
-  'org.in',
-  'co.za',
-  'org.za',
-  'co.il',
-  'org.il',
-  'com.br',
-  'net.br',
-  'org.br',
-  'com.mx',
-  'com.ar',
-  'com.cn',
-  'net.cn',
-  'org.cn',
-  'com.hk',
-  'com.sg',
-  'com.tw',
-  'com.tr',
-  'com.my',
-  'com.ph',
-  'com.vn',
-  'com.ua',
-  'com.pl',
-  'gouv.fr',
-  'co.id',
-  'or.id',
-  'co.th',
-  'in.th',
-]);
+interface SuffixRules {
+  exact: Set<string>;
+  /** `*.ck` is stored as `ck`: any one label under it is a suffix. */
+  wildcard: Set<string>;
+  /** `!www.ck` is stored as `www.ck`: a registrable domain despite a wildcard. */
+  exception: Set<string>;
+}
+
+let rules: SuffixRules | undefined;
+/** Parsed on first use and kept: about 10,000 rules. */
+function suffixRules(): SuffixRules {
+  if (!rules) {
+    rules = { exact: new Set(), wildcard: new Set(), exception: new Set() };
+    for (const rule of PUBLIC_SUFFIX_RULES.split(' ')) {
+      if (rule.startsWith('!')) rules.exception.add(rule.slice(1));
+      else if (rule.startsWith('*.')) rules.wildcard.add(rule.slice(2));
+      else rules.exact.add(rule);
+    }
+  }
+  return rules;
+}
+
+/** How many trailing labels form the public suffix, by the PSL algorithm (default rule `*`). */
+function suffixLength(labels: readonly string[]): number {
+  const { exact, wildcard, exception } = suffixRules();
+  const from = (i: number) => labels.slice(i).join('.');
+  for (let i = 0; i < labels.length; i++) {
+    if (exception.has(from(i))) return labels.length - i - 1;
+  }
+  // Scanning from the left finds the rule with the most labels first.
+  for (let i = 0; i < labels.length; i++) {
+    if (exact.has(from(i)) || wildcard.has(from(i + 1))) return labels.length - i;
+  }
+  return 1;
+}
 
 /**
- * The registrable domain of a host (`news.bbc.co.uk` → `bbc.co.uk`), or null for IPs, single
- * labels and anything else that isn't a domain name. Content scripts send only this (D34).
+ * The registrable domain of a host by the full Public Suffix List, private section included:
+ * `news.bbc.co.uk` → `bbc.co.uk`, `docs.someone.github.io` → `someone.github.io`. Null for IPs,
+ * single labels, bare public suffixes and anything else that isn't a domain name. Non-ASCII
+ * hosts must already be punycode, as `location.hostname` gives them. Content scripts send only
+ * this (D34).
  */
 export function registrableDomain(hostname: string): string | null {
-  const host = hostname.toLowerCase().replace(/\.$/, '');
+  const host = hostname.trim().toLowerCase().replace(/\.$/, '');
   if (!DomainSchema.safeParse(host).success) return null;
   const labels = host.split('.');
-  const size = MULTI_LABEL_SUFFIXES.has(labels.slice(-2).join('.')) ? 3 : 2;
-  return labels.length >= size ? labels.slice(-size).join('.') : null;
+  const suffix = suffixLength(labels);
+  return labels.length > suffix ? labels.slice(-(suffix + 1)).join('.') : null;
 }
 
 /** True when a domain is already registrable, not a subdomain that could reveal more (D34). */
