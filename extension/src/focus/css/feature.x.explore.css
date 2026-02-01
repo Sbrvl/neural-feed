@@ -1,0 +1,4 @@
+a[data-testid='AppTabBar_Explore_Link'],
+a[href='/explore'] {
+  display: none !important;
+}
