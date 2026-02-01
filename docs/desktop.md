@@ -125,6 +125,11 @@ builds do not register for launch at login.
    moved to `com.neuralfeed.desktop.json.bak` beside it and a fresh one is written; Settings says
    so. When the app is moved and updates the links at launch, such a file is left alone and only
    logged, so it never stops the app opening.
+   Only entries of the form `chrome-extension://<32 letters a to p>/` are kept: any other entry
+   (a typo, a wildcard) is dropped with a warning in the log, since Chrome rejects the whole file
+   for one, and an `allowed_origins` that is not a list counts as empty. Next to the id connected
+   now, **Remove** takes that id out of every browser's file and deletes a file left allowing no
+   extension. To remove an older id, connect it again and click **Remove**.
 4. Reload the extension. Settings, Chrome then says "Chrome connected" and when it last synced.
 
 If you move the app, it points the login item and the browser links at its new place the next

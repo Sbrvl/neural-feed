@@ -365,6 +365,38 @@ pub fn connect_chrome(
         .collect())
 }
 
+/// Takes this extension id out of every browser's link; returns the browsers it was in and how
+/// each went. The saved id is cleared once every browser that had it lost it.
+#[tauri::command(async)]
+pub fn disconnect_chrome(
+    app: AppHandle,
+    recorder: State<'_, Arc<Recorder>>,
+    extension_id: String,
+) -> AppResult<Vec<BrowserLink>> {
+    if recorder.misplaced {
+        return Err(AppError::Misplaced);
+    }
+    let extension_id = extension_id.trim().to_owned();
+    let host = std::env::current_exe().map_err(neuralfeed_desktop_core::Error::from)?;
+    let results = manifest::remove(&host, &extension_id)?;
+    if results.iter().all(|(_, result)| result.is_ok()) {
+        recorder.update_settings(|s| {
+            if s.extension_id.as_deref() == Some(extension_id.as_str()) {
+                s.extension_id = None;
+            }
+        })?;
+        recorder.changed(&app);
+    }
+    Ok(results
+        .into_iter()
+        .map(|(browser, result)| BrowserLink {
+            browser,
+            error: result.err().map(|error| error.to_string()),
+            backup: None,
+        })
+        .collect())
+}
+
 /// Opens how to install the Chrome extension in the default browser.
 #[tauri::command]
 pub fn open_extension_help() -> AppResult<()> {

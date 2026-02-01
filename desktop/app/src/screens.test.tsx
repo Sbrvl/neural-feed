@@ -252,6 +252,20 @@ describe('Settings', () => {
     expect(field.getAttribute('aria-describedby')).toBe('extension-id-help extension-id-error');
   });
 
+  it('removes the saved id from the browsers', async () => {
+    responses.get_settings = settings({ extensionId: 'c'.repeat(32) });
+    responses.disconnect_chrome = [
+      { browser: 'Chrome', error: null, backup: null },
+      { browser: 'Edge', error: 'could not read /x: denied', backup: null },
+    ];
+    const { container } = render(<Settings initial="chrome" />);
+    await userEvent.click(await screen.findByRole('button', { name: `Remove ${'c'.repeat(32)}` }));
+    expect(invoke).toHaveBeenCalledWith('disconnect_chrome', { extensionId: 'c'.repeat(32) });
+    expect((await screen.findByRole('status')).textContent).toBe('Removed from Chrome.');
+    expect(screen.getByRole('alert').textContent).toBe('Edge failed: could not read /x: denied.');
+    await expectAccessible(container);
+  });
+
   it('shows the saved id as text, not as a placeholder', async () => {
     responses.get_settings = settings({ extensionId: 'c'.repeat(32) });
     render(<Settings initial="chrome" />);
