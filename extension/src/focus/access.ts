@@ -1,19 +1,9 @@
-import { PLATFORM_ORIGINS } from '@neuralfeed/core/hosts';
+import { PLATFORM_ORIGINS } from '@neuralfeed/core/constants';
 import { findSwitchPlatform } from './hide';
+import { originsFor } from './origins';
 import { focusListItem, loadFocusState } from './store';
 
-/**
- * Host patterns a rule on `domain` needs: with declarativeNetRequestWithHostAccess, redirects
- * only act on hosts the user has granted.
- */
-export function originsFor(domain: string): string[] {
-  return [
-    `https://${domain}/*`,
-    `https://*.${domain}/*`,
-    `http://${domain}/*`,
-    `http://*.${domain}/*`,
-  ];
-}
+export { originsFor, requestAccess } from './origins';
 
 /**
  * What the rules, focus list and switches need but the user hasn't granted: site domains and
@@ -39,9 +29,4 @@ export async function accessNeeded(): Promise<{ domains: string[]; platforms: st
     ),
   ]);
   return { domains: missingDomains.flat().sort(), platforms: missingPlatforms.flat().sort() };
-}
-
-/** Asks for host access to `domains`; Chrome only shows the prompt from a user gesture. */
-export function requestAccess(domains: readonly string[]): Promise<boolean> {
-  return browser.permissions.request({ origins: domains.flatMap(originsFor) });
 }

@@ -72,6 +72,11 @@ export default tseslint.config(
     },
   },
   {
+    // Reads the core's own sources to check which modules stay free of zod.
+    files: ['src/constants.test.ts'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  {
     // expect(mock.method) reads mocks without calling them.
     files: ['**/*.test.ts'],
     rules: { '@typescript-eslint/unbound-method': 'off' },

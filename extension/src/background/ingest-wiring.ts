@@ -1,6 +1,8 @@
 import { createPackagedTopicClassifier } from '../classifier';
-import { onMessage } from '../protocol';
+import { fromExtensionPage, onMessage } from '../protocol';
+import { DomainSchema } from '@neuralfeed/core/domain';
 import type { Database } from '../storage/db';
+import { forgetDomain } from '../storage/forget';
 import { liveUsage } from '../focus/usage';
 import type { NudgeHooks } from '../nudges/background';
 import { scheduleRetention } from './alarms';
@@ -56,6 +58,12 @@ export function startTracking(
   onMessage('ingest', ({ sender, data }) => ingest(data, sender));
   // The dashboard asks before it reads, so it never shows a day missing its latest batches.
   onMessage('refreshRollups', () => rollups.flush());
+  onMessage('forgetDomain', async ({ sender, data }) => {
+    if (!fromExtensionPage(sender.url)) throw new Error('forgetDomain is only for extension pages');
+    const domain = DomainSchema.parse(data);
+    await rollups.touched(await forgetDomain(await db, domain), true);
+    await rollups.flush();
+  });
   watchRollupAlarm(rollups);
   watchPlatforms();
   syncTimeZone(timeZone()).catch((error: unknown) => {

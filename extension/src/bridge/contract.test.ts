@@ -219,6 +219,18 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
       expect(lifetimes).toHaveLength(6);
     });
     expect(Math.max(...lifetimes)).toBeLessThan(5_000);
+
+    // Delete everything, in a session of its own: what this browser sent and the shared config
+    // go, the store takes a new id, and the app's events stay.
+    const events = sql('SELECT COUNT(*) FROM events');
+    expect(await bridge.wipe()).toBe('wiped');
+    expect(sql('SELECT (SELECT COUNT(*) FROM rollups) + (SELECT COUNT(*) FROM summaries)')).toBe(
+      '0',
+    );
+    // The rest of the session seeds the new store with this browser's config, as revision 1.
+    expect(sql('SELECT revision FROM browser_config')).toBe('1');
+    expect(sql('SELECT COUNT(*) FROM events')).toBe(events);
+    expect(sql("SELECT value FROM meta WHERE key = 'store_id'")).not.toBe(newStore);
     await bridge.stop();
     (await db).close();
   });

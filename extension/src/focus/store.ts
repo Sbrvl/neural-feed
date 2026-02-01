@@ -1,7 +1,6 @@
-import { storage } from '@wxt-dev/storage';
 import { z } from 'zod';
 import { DayKeySchema } from '@neuralfeed/core/domain';
-import { addDays, dayKey, type DayKey } from '@neuralfeed/core/time';
+import { addDays, dayKey } from '@neuralfeed/core/time';
 import type { FocusState } from './dnr';
 import { isSwitchId, type FeatureBlock, type SwitchId } from './hide';
 import {
@@ -14,45 +13,39 @@ import {
   type Override,
   type SiteRule,
 } from './rules';
+import {
+  FOCUS_SESSION_MINUTES,
+  changesItem,
+  focusListItem,
+  nonceItem,
+  overrideCountsItem,
+  overridesItem,
+  rulesItem,
+  sessionItem,
+  switchesItem,
+  type FocusChange,
+  type FocusSessionMinutes,
+} from './items';
+
+export {
+  FOCUS_SESSION_MINUTES,
+  changesItem,
+  focusListItem,
+  nonceItem,
+  overrideCountsItem,
+  overridesItem,
+  rulesItem,
+  sessionItem,
+  switchesItem,
+  type FocusChange,
+  type FocusSessionMinutes,
+};
 
 /** How long "Open for 5 minutes" lasts. */
 export const OVERRIDE_MS = 5 * 60_000;
-export const FOCUS_SESSION_MINUTES = [25, 50, 90] as const;
-export type FocusSessionMinutes = (typeof FOCUS_SESSION_MINUTES)[number];
 /** Override counts are kept this many days, enough for a week view and its comparison. */
 const OVERRIDE_COUNT_DAYS = 60;
 const MAX_CHANGES = 1_000;
-
-/**
- * When a rule or switch was turned on or off, so the readout can compare the two weeks before
- * with the two weeks after. Subjects are `site:<domain>:<kind>` or a switch id.
- */
-export const FocusChangeSchema = z.object({
-  subject: z.string().min(1).max(300),
-  enabled: z.boolean(),
-  at: z.number().int().nonnegative(),
-});
-export type FocusChange = z.infer<typeof FocusChangeSchema>;
-
-export const rulesItem = storage.defineItem<SiteRule[]>('local:focusRules', { fallback: [] });
-export const switchesItem = storage.defineItem<SwitchId[]>('local:focusSwitches', { fallback: [] });
-/** The domains a focus session blocks. */
-export const focusListItem = storage.defineItem<string[]>('local:focusList', { fallback: [] });
-export const sessionItem = storage.defineItem<FocusSession | null>('local:focusSession', {
-  fallback: null,
-});
-export const overridesItem = storage.defineItem<Override[]>('local:focusOverrides', {
-  fallback: [],
-});
-export const overrideCountsItem = storage.defineItem<Record<DayKey, number>>(
-  'local:focusOverrideCounts',
-  { fallback: {} },
-);
-export const changesItem = storage.defineItem<FocusChange[]>('local:focusChanges', {
-  fallback: [],
-});
-/** Marks block pages the extension opened; new each browser session. See blockPagePath(). */
-export const nonceItem = storage.defineItem<string>('session:focusNonce', { fallback: '' });
 
 async function ensureNonce(): Promise<string> {
   const nonce = await nonceItem.getValue();

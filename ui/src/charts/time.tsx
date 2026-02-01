@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { scaleBand, scaleLinear } from 'd3-scale';
+import { scaleBand, scaleLinear } from './scale';
 import { arc, area, curveLinear, line } from 'd3-shape';
 import { DAY_ROLLOVER_HOUR } from '@neuralfeed/core/time';
 import { hourLabel, share } from '../format';
@@ -31,17 +31,12 @@ export function HourStrip({
   const [ref, w] = useWidth<HTMLElement>();
   // No data yet draws the same empty day as 24 quiet hours.
   const mins = values.length > 0 ? values.map(toMinutes) : Array<number>(24).fill(0);
-  const x = scaleBand<number>()
-    .domain(mins.map((_, i) => i))
-    .range([0, w])
-    .paddingInner(0.18);
+  const band = scaleBand(mins.length, w, 0.18);
   const max = Math.max(0, ...mins);
-  const y = scaleLinear()
-    .domain([0, max || 1])
-    .range([0, height - 18]);
+  const y = scaleLinear([0, max || 1], [0, height - 18]);
   const peak = mins.indexOf(max);
-  const bx = (x(bedtimeIndex) ?? w) - (x.step() * x.paddingInner()) / 2;
-  const peakX = (x(peak) ?? 0) + x.bandwidth() / 2;
+  const bx = (band.x(bedtimeIndex) ?? w) - (band.step * 0.18) / 2;
+  const peakX = (band.x(peak) ?? 0) + band.bandwidth / 2;
   return (
     <figure className="hours" ref={ref}>
       {w > 0 && (
@@ -76,9 +71,9 @@ export function HourStrip({
                 key={i}
                 className="hours-bar"
                 style={grow(i)}
-                x={x(i)}
+                x={band.x(i)}
                 y={height - h}
-                width={x.bandwidth()}
+                width={band.bandwidth}
                 height={h}
                 rx={1.5}
               >
@@ -94,7 +89,7 @@ export function HourStrip({
           <line className="axis-line" x1={0} x2={w} y1={height + 0.5} y2={height + 0.5} />
           <g className="axis" transform={`translate(0,${height + 16})`}>
             {[0, 4, 8, 12, 16, 20].map((i) => (
-              <text key={i} x={x(i) ?? 0} textAnchor="start">
+              <text key={i} x={band.x(i) ?? 0} textAnchor="start">
                 {hourLabel(i)}
               </text>
             ))}
@@ -186,15 +181,11 @@ export function Sparkline({
 }) {
   const [ref, w] = useWidth<HTMLElement>();
   const pad = 4;
-  const x = scaleLinear()
-    .domain([0, Math.max(1, values.length - 1)])
-    .range([pad, w - pad]);
+  const x = scaleLinear([0, Math.max(1, values.length - 1)], [pad, w - pad]);
   const lo = Math.min(...values);
   const hi = Math.max(...values);
   const spread = hi - lo || Math.abs(hi) || 1;
-  const y = scaleLinear()
-    .domain([lo - spread * 0.25, hi + spread * 0.15])
-    .range([height - pad, pad]);
+  const y = scaleLinear([lo - spread * 0.25, hi + spread * 0.15], [height - pad, pad]);
   const pts = values.map((v, i): [number, number] => [x(i), y(v)]);
   // Straight segments: weekly values, nothing in between to interpolate.
   const d = line().curve(curveLinear)(pts) ?? '';

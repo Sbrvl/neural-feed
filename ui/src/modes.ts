@@ -1,17 +1,6 @@
-import type { Mode } from '@neuralfeed/core/domain';
+import { ACTIVE_MODES, MODES, type Category, type Mode } from '@neuralfeed/core/constants';
 
-// Copied, not imported: core/domain.ts builds its zod schemas on import, which would put zod
-// (about 50 kB gzipped) on every route. modes.test.ts checks these against the core.
-export const MODES = [
-  'create',
-  'deep_read',
-  'learn',
-  'scroll',
-  'watch',
-  'communicate',
-  'other',
-] as const satisfies readonly Mode[];
-const ACTIVE_MODES: readonly Mode[] = ['create', 'deep_read', 'learn'];
+export { MODES };
 
 /** How the UI names and defines each mode; order is MODES, and colour carries no verdict. */
 export const MODE_INFO: Readonly<Record<Mode, { name: string; definition: string }>> = {
@@ -54,6 +43,7 @@ export interface DaySpan {
   mode: Mode;
   /** Registrable domain or desktop app name. */
   site: string;
+  category?: Category;
 }
 
 /** A span's length in ms; a malformed span (end before start) counts as nothing. */

@@ -423,6 +423,14 @@ describe('Bars', () => {
     expect(goalLabel({ current: 2, target: 3, unit: 'count' })).toBe('2 · goal 3');
   });
 
+  it('DayColumns marks a day without data as a gap and says so', () => {
+    const { container } = render(<DayColumns values={[null, 4]} format={String} />);
+    expect(container.querySelector('.days-col.is-gap')).not.toBeNull();
+    expect(container.querySelector('.days-plot')?.getAttribute('aria-label')).toBe(
+      'Mon no data, Tue 4',
+    );
+  });
+
   it('DayColumns highlights a day and draws zero as nothing', () => {
     const { container } = render(<DayColumns values={[0, 5, 10]} format={String} highlight={2} />);
     const bars = [...container.querySelectorAll<HTMLElement>('.days-bar')];

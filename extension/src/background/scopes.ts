@@ -1,14 +1,12 @@
-import { storage } from '@wxt-dev/storage';
 import { z } from 'zod';
 import {
   DomainSchema,
-  PLATFORMS,
   PlatformSchema,
   SENSITIVE_CATEGORIES,
   type Category,
-  type Platform,
 } from '@neuralfeed/core/domain';
 import { BedtimeMinuteSchema, DEFAULT_BEDTIME_MINUTE } from '@neuralfeed/core/rollup/clock';
+import { DEFAULT_TRACKING_SETTINGS, trackingSettings } from './tracking-item';
 
 /**
  * What the user lets NeuralFeed track (D34, D35). "Feeds only" tracks the granted platforms;
@@ -34,21 +32,7 @@ export const TrackingSettingsSchema = z.object({
 });
 export type TrackingSettings = z.infer<typeof TrackingSettingsSchema>;
 
-export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
-  scope: 'feeds',
-  platforms: Object.fromEntries(PLATFORMS.map((platform) => [platform, true])) as Record<
-    Platform,
-    boolean
-  >,
-  excludedDomains: [],
-  excludedSensitive: [...SENSITIVE_CATEGORIES],
-  pausedUntil: null,
-  bedtimeMinute: DEFAULT_BEDTIME_MINUTE,
-};
-
-export const trackingSettings = storage.defineItem<TrackingSettings>('local:trackingSettings', {
-  fallback: DEFAULT_TRACKING_SETTINGS,
-});
+export { DEFAULT_TRACKING_SETTINGS, trackingSettings };
 
 /** The stored settings, or the defaults when what is stored doesn't parse. */
 export async function loadTrackingSettings(): Promise<TrackingSettings> {
@@ -56,6 +40,16 @@ export async function loadTrackingSettings(): Promise<TrackingSettings> {
   if (parsed.success) return parsed.data;
   console.warn('NeuralFeed ignored unreadable tracking settings', parsed.error.issues);
   return DEFAULT_TRACKING_SETTINGS;
+}
+
+/**
+ * Saves a change to the tracking settings, checked against the schema on the way in: an invalid
+ * value throws and nothing is written. Reads stay unchecked until loadTrackingSettings().
+ */
+export async function saveTrackingSettings(change: Partial<TrackingSettings>): Promise<void> {
+  await trackingSettings.setValue(
+    TrackingSettingsSchema.parse({ ...(await loadTrackingSettings()), ...change }),
+  );
 }
 
 /**
