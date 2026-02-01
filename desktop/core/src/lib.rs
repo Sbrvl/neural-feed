@@ -15,6 +15,7 @@ pub mod platform;
 pub mod session;
 pub mod settings;
 pub mod store;
+pub mod system;
 
 pub use error::{Error, Result};
 
