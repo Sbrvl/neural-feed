@@ -41,18 +41,50 @@ export function sectionsShown(history: boolean, empty: boolean, stored: number):
   return stored > 0 ? [...shown, 'data'] : shown;
 }
 
+/** The watched band is the top 35% of the viewport, in px: IntersectionObserver percentages are ambiguous across browsers. */
+export function spyMargin(viewportHeight: number): string {
+  return `0px 0px -${String(Math.round(viewportHeight * 0.65))}px 0px`;
+}
+
+/** The first section, in page order, that is in the watched band. */
+export function topmostSection(
+  ids: readonly SectionId[],
+  inBand: ReadonlySet<string>,
+): SectionId | undefined {
+  return ids.find((id) => inBand.has(id));
+}
+
+function useViewportHeight(): number {
+  const [height, setHeight] = useState(window.innerHeight);
+  useEffect(() => {
+    const onResize = () => {
+      setHeight(window.innerHeight);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+  return height;
+}
+
 /** The section nearest the top of the viewport. Board: Linear (you always know where you are). */
 function useActiveSection(ids: readonly SectionId[]): SectionId | undefined {
   const [active, setActive] = useState<SectionId>();
+  const viewportHeight = useViewportHeight();
   useEffect(() => {
+    // Callbacks report only the sections that changed, so the band's contents are kept here.
+    const inBand = new Set<string>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const top = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (top) setActive(top.target.id as SectionId);
+        for (const entry of entries) {
+          if (entry.isIntersecting) inBand.add(entry.target.id);
+          else inBand.delete(entry.target.id);
+        }
+        const top = topmostSection(ids, inBand);
+        if (top) setActive(top);
       },
-      { rootMargin: '0px 0px -65% 0px' },
+      { rootMargin: spyMargin(viewportHeight) },
     );
     for (const id of ids) {
       const section = document.getElementById(id);
@@ -61,7 +93,7 @@ function useActiveSection(ids: readonly SectionId[]): SectionId | undefined {
     return () => {
       observer.disconnect();
     };
-  }, [ids]);
+  }, [ids, viewportHeight]);
   return active;
 }
 
