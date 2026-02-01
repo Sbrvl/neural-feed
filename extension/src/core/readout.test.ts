@@ -3,6 +3,7 @@ import { type DailyRollup, type Mode, MODES } from './domain';
 import { METRIC_IDS } from './metrics/types';
 import {
   composeSentence,
+  dayReadout,
   daysWithData,
   todayReadout,
   weekReadout,
@@ -63,7 +64,7 @@ const usual = (offset: number) =>
   day(offset, { create: 2, deep_read: 1, scroll: 1, communicate: 1 });
 
 describe('composeSentence', () => {
-  const periods: Period[] = ['today', 'this week'];
+  const periods: Period[] = ['that day', 'this week'];
   const baselines: ComparedWith[] = ['usual', 'last week'];
   const directions: Direction[] = ['up', 'down'];
 
@@ -96,19 +97,19 @@ describe('composeSentence', () => {
           { id: 'switches_per_hour', direction: 'down' },
         ],
         {
-          period: 'today',
+          period: 'that day',
           comparedWith: 'usual',
           details: { active_share: ': 3 h of writing and deep reading' },
         },
       ),
     ).toBe(
-      'More of today was active than usual: 3 h of writing and deep reading, and fewer switches.',
+      'More of that day was active than usual: 3 h of writing and deep reading, and fewer switches.',
     );
   });
 
   it('needs a mover', () => {
     expect(() =>
-      composeSentence([], { period: 'today', comparedWith: 'usual', details: {} }),
+      composeSentence([], { period: 'that day', comparedWith: 'usual', details: {} }),
     ).toThrow(RangeError);
   });
 });
@@ -122,21 +123,49 @@ describe('daysWithData', () => {
 });
 
 describe('todayReadout', () => {
-  const history = Array.from({ length: 10 }, (_, offset) => usual(offset));
-
   it('says when nothing is recorded', () => {
-    expect(todayReadout({ today: [], previousDays: history })).toMatchObject({
+    expect(todayReadout({ today: [], hasHistory: true })).toMatchObject({
       state: 'empty',
       sentence: 'Nothing recorded yet today.',
     });
   });
 
+  it('gives a live summary and no comparison while the day runs', () => {
+    expect(todayReadout({ today: usual(10), hasHistory: true })).toEqual({
+      state: 'steady',
+      sentence:
+        'Today so far: 5 h on screen, 60% of it active. It is compared with your usual once the day ends.',
+      movers: [],
+      method: null,
+    });
+    expect(todayReadout({ today: usual(10), hasHistory: false }).state).toBe('first_week');
+  });
+
+  it('does not call a working morning unusual against whole days (morning bias)', () => {
+    // By 11:00 only work has happened; whole earlier days also hold the evening's feeds.
+    const morning = day(10, { create: 2, deep_read: 1 });
+    const readout = todayReadout({ today: morning, hasHistory: true });
+    expect(readout.movers).toEqual([]);
+    expect(readout.sentence).not.toMatch(/than usual/);
+  });
+});
+
+describe('dayReadout', () => {
+  const history = Array.from({ length: 10 }, (_, offset) => usual(offset));
+
+  it('says when nothing is recorded', () => {
+    expect(dayReadout({ day: [], previousDays: history })).toMatchObject({
+      state: 'empty',
+      sentence: 'Nothing was recorded that day.',
+    });
+  });
+
   it('shows totals in the first week', () => {
-    const readout = todayReadout({ today: usual(10), previousDays: history.slice(0, 6) });
+    const readout = dayReadout({ day: usual(10), previousDays: history.slice(0, 6) });
     expect(readout).toEqual({
       state: 'first_week',
       sentence:
-        'Today so far: 5 h on screen, 60% of it active. Comparisons start after a week of data.',
+        'That day: 5 h on screen, 60% of it active. Comparisons start after a week of data.',
       movers: [],
       method: null,
     });
@@ -145,13 +174,13 @@ describe('todayReadout', () => {
   it('falls back to feed time when only impressions were recorded', () => {
     const [, feed] = usual(10);
     const onlyFeed = feed === undefined ? [] : [{ ...feed, attendedMs: 0, msByMode: modeRecord() }];
-    expect(todayReadout({ today: onlyFeed, previousDays: [] }).sentence).toBe(
-      'Today so far: 1 h of feed posts on screen. Comparisons start after a week of data.',
+    expect(dayReadout({ day: onlyFeed, previousDays: [] }).sentence).toBe(
+      'That day: 1 h of feed posts on screen. Comparisons start after a week of data.',
     );
   });
 
   it('says much like usual when nothing moved', () => {
-    const readout = todayReadout({ today: usual(10), previousDays: history });
+    const readout = dayReadout({ day: usual(10), previousDays: history });
     expect(readout).toMatchObject({
       state: 'steady',
       method: 'robust_z',
@@ -160,11 +189,11 @@ describe('todayReadout', () => {
   });
 
   it('names what moved most, with detail', () => {
-    const today = day(10, { create: 3, deep_read: 1, scroll: 0.5, communicate: 0.5 });
-    const readout = todayReadout({ today, previousDays: history });
+    const today = day(10, { create: 3, deep_read: 1, scroll: 1 });
+    const readout = dayReadout({ day: today, previousDays: history });
     expect(readout.state).toBe('moved');
     expect(readout.sentence).toBe(
-      'More of today was active than usual: 4 h of writing and deep reading.',
+      'More of that day was active than usual: 4 h of writing and deep reading.',
     );
     expect(readout.movers.map((mover) => [mover.id, mover.direction])).toEqual([
       ['active_share', 'up'],
@@ -173,28 +202,28 @@ describe('todayReadout', () => {
 
   it('names the passive modes when less was active', () => {
     const today = day(10, { create: 1, scroll: 3, watch: 1 });
-    expect(todayReadout({ today, previousDays: history }).sentence).toMatch(
-      /^Less of today was active than usual: 4 h of scrolling and watching/,
+    expect(dayReadout({ day: today, previousDays: history }).sentence).toMatch(
+      /^Less of that day was active than usual: 4 h of scrolling and watching/,
     );
   });
 
   it('adds the main format when chosen for you leads', () => {
     const today = day(10, { create: 2, deep_read: 1, scroll: 1, communicate: 1 }, 0.95);
-    expect(todayReadout({ today, previousDays: history }).sentence).toBe(
+    expect(dayReadout({ day: today, previousDays: history }).sentence).toBe(
       'More of your feed time was chosen for you than usual, mostly short video.',
     );
   });
 
   it('leaves the detail out when no named mode or main format has time', () => {
     const onlyOther = day(10, { other: 4, create: 0.2 });
-    expect(todayReadout({ today: onlyOther, previousDays: history }).sentence).toBe(
-      'Less of today was active than usual.',
+    expect(dayReadout({ day: onlyOther, previousDays: history }).sentence).toBe(
+      'Less of that day was active than usual, and less feed time.',
     );
   });
 
   it('ignores changes too small to matter', () => {
     const today = day(10, { create: 2, deep_read: 1, scroll: 1, communicate: 1 }, 0.53);
-    expect(todayReadout({ today, previousDays: history }).state).toBe('steady');
+    expect(dayReadout({ day: today, previousDays: history }).state).toBe('steady');
   });
 });
 
