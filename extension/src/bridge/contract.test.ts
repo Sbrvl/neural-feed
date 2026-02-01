@@ -138,9 +138,22 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
       timeZone: () => Promise.resolve(TZ),
       forgetLocal: () => Promise.resolve(),
     });
+    // A site visited in Chrome, which reaches the app as a day's site total.
+    await (
+      await db
+    ).put('visits', {
+      id: 'browser-visit',
+      domain: 'news.example',
+      category: 'news',
+      day: DAY,
+      startedAt: NOW - 600_000,
+      endedAt: NOW - 540_000,
+      segments: [{ mode: 'deep_read', startedAt: NOW - 600_000, endedAt: NOW - 540_000 }],
+      source: 'browser',
+    });
     await bridge.start();
     expect(await desktopConnected.getValue()).toBe(true);
-    expect(await (await db).count('visits')).toBe(FIXTURE.length);
+    expect(await (await db).count('visits')).toBe(FIXTURE.length + 1);
     expect(sql('SELECT COUNT(*) FROM events WHERE acked_at IS NULL')).toBe('0');
     // An empty app takes the extension's config as revision 1.
     await vi.waitFor(() => {
@@ -154,13 +167,18 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
     await rollups.flush();
     await bridge.start();
     expect(sql(`SELECT scope || ':' || closed FROM rollups WHERE day = '${DAY}'`)).toBe(
-      'desktop:0',
+      'desktop:0\nweb:0',
     );
-    const stored = JSON.parse(sql(`SELECT data FROM rollups WHERE day = '${DAY}'`)) as {
-      attendedMs: number;
-    };
+    const stored = JSON.parse(
+      sql(`SELECT data FROM rollups WHERE day = '${DAY}' AND scope = 'desktop'`),
+    ) as { attendedMs: number };
     expect(stored.attendedMs).toBe(FIXTURE.reduce((sum, e) => sum + e.endedAt - e.startedAt, 0));
     expect(sql(`SELECT COUNT(*) FROM summaries WHERE day = '${DAY}'`)).toBe('1');
+    expect(
+      sql(
+        `SELECT json_extract(data, '$.sites[0].domain') || ':' || json_extract(data, '$.sites[0].msByMode.deep_read') FROM activity WHERE day = '${DAY}'`,
+      ),
+    ).toBe('news.example:60000');
 
     // An edit in the app over 1 MB comes in chunks and is applied in the next session.
     const appEdit = (rules: unknown[], settings = {}) => {
@@ -225,9 +243,11 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
     // go, the store takes a new id, and the app's events stay.
     const events = sql('SELECT COUNT(*) FROM events');
     expect(await bridge.wipe()).toBe('wiped');
-    expect(sql('SELECT (SELECT COUNT(*) FROM rollups) + (SELECT COUNT(*) FROM summaries)')).toBe(
-      '0',
-    );
+    expect(
+      sql(
+        'SELECT (SELECT COUNT(*) FROM rollups) + (SELECT COUNT(*) FROM summaries) + (SELECT COUNT(*) FROM activity)',
+      ),
+    ).toBe('0');
     // The rest of the session seeds the new store with this browser's config, as revision 1.
     expect(sql('SELECT revision FROM browser_config')).toBe('1');
     expect(sql('SELECT COUNT(*) FROM events')).toBe(events);

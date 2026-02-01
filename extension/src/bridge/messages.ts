@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { isSwitchId, SWITCHES } from '../focus/hide';
 import { MAX_SITE_RULES } from '../focus/rules';
+import type { Category, Mode } from '@neuralfeed/core/constants';
 import type { DailyRollup, Scope } from '@neuralfeed/core/domain';
+import type { FeedSession } from '@neuralfeed/ui';
 import type { MetricValues } from '@neuralfeed/core/metrics/registry';
 import type { DayKey } from '@neuralfeed/core/time';
 import type { Nudge } from '../nudges/notifier';
@@ -47,6 +49,8 @@ export const HostMessageSchema = z.discriminatedUnion('type', [
     maxVersion: Count,
     // The user deleted everything in the app; older apps leave it out.
     wipeRequested: z.boolean().optional(),
+    // The optional requests the app takes, such as `activity`; older apps leave it out.
+    features: z.array(z.string()).max(32).optional(),
   }),
   // Each event is checked on its own (DesktopAppEventSchema), so one bad event drops alone.
   z.object({ type: z.literal('events'), events: z.array(z.unknown()).max(MAX_PULL) }),
@@ -75,6 +79,23 @@ export interface WireRollup {
   data: DailyRollup;
 }
 
+/** Attended time on one registrable domain in a day, by mode. Never an address or a title. */
+export interface WireSite {
+  domain: string;
+  category: Category;
+  msByMode: Partial<Record<Mode, number>>;
+}
+
+/** A feed session as the app keeps it: the shared screens' FeedSession without its day. */
+export type WireSession = Omit<FeedSession, 'day'>;
+
+/** One day's sites and feed sessions, which the app replaces whole. */
+export interface WireActivity {
+  day: DayKey;
+  sites: WireSite[];
+  sessions: WireSession[];
+}
+
 /** What the extension sends. */
 export type Request =
   | { type: 'hello'; extensionVersion: string }
@@ -82,6 +103,8 @@ export type Request =
   | { type: 'ack'; ids: string[] }
   | { type: 'rollups'; rollups: WireRollup[] }
   | { type: 'summary'; day: DayKey; data: MetricValues }
+  /** Only to an app whose hello lists the `activity` feature. */
+  | { type: 'activity'; days: WireActivity[] }
   | { type: 'config'; sinceRevision?: number; storeId?: string }
   | ({ type: 'putConfig'; revision: number } & WireConfig)
   | ({ type: 'notify' } & Nudge)
@@ -95,6 +118,7 @@ export const ANSWERS = {
   ack: ['acked'],
   rollups: ['stored'],
   summary: ['stored'],
+  activity: ['stored'],
   config: ['config', 'unchanged'],
   putConfig: ['config'],
   notify: ['notified'],
@@ -118,6 +142,32 @@ const ENVELOPE_BYTES = 1_024;
  */
 export const CLOSE_GRACE_MS = 2 * 3_600_000;
 
+/** Packs items into as few batches as fit one message each; one too large alone is skipped. */
+function pack<T>(items: readonly T[]): { batches: T[][]; skipped: number } {
+  const batches: T[][] = [];
+  const limit = MAX_MESSAGE_BYTES - ENVELOPE_BYTES;
+  let current: T[] = [];
+  let size = 0;
+  let skipped = 0;
+  for (const item of items) {
+    // One more byte for the comma between items.
+    const bytes = byteLength(item) + 1;
+    if (bytes > limit) {
+      skipped++;
+      continue;
+    }
+    if (size + bytes > limit) {
+      batches.push(current);
+      current = [];
+      size = 0;
+    }
+    current.push(item);
+    size += bytes;
+  }
+  if (current.length > 0) batches.push(current);
+  return { batches, skipped };
+}
+
 /**
  * Packs rollups into as few `rollups` messages as stay under MAX_MESSAGE_BYTES. Days before
  * `openFrom` (the day CLOSE_GRACE_MS ago) go as closed. A rollup too large to send alone is left
@@ -127,32 +177,22 @@ export function rollupMessages(
   rollups: readonly DailyRollup[],
   openFrom: DayKey,
 ): { messages: Extract<Request, { type: 'rollups' }>[]; skipped: number } {
-  const messages: Extract<Request, { type: 'rollups' }>[] = [];
-  const limit = MAX_MESSAGE_BYTES - ENVELOPE_BYTES;
-  let current: WireRollup[] = [];
-  let size = 0;
-  let skipped = 0;
-  for (const rollup of rollups) {
-    const wire: WireRollup = {
+  const { batches, skipped } = pack(
+    rollups.map((rollup): WireRollup => ({
       day: rollup.day,
       scope: rollup.scope,
       closed: rollup.day < openFrom,
       data: rollup,
-    };
-    // One more byte for the comma between rollups.
-    const bytes = byteLength(wire) + 1;
-    if (bytes > limit) {
-      skipped++;
-      continue;
-    }
-    if (size + bytes > limit) {
-      messages.push({ type: 'rollups', rollups: current });
-      current = [];
-      size = 0;
-    }
-    current.push(wire);
-    size += bytes;
-  }
-  if (current.length > 0) messages.push({ type: 'rollups', rollups: current });
-  return { messages, skipped };
+    })),
+  );
+  return { messages: batches.map((batch) => ({ type: 'rollups', rollups: batch })), skipped };
+}
+
+/** Packs days of activity into `activity` messages the same way. */
+export function activityMessages(days: readonly WireActivity[]): {
+  messages: Extract<Request, { type: 'activity' }>[];
+  skipped: number;
+} {
+  const { batches, skipped } = pack(days);
+  return { messages: batches.map((batch) => ({ type: 'activity', days: batch })), skipped };
 }

@@ -2,9 +2,10 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import type { Category, Visit } from '@neuralfeed/core/domain';
 import { dayKey } from '@neuralfeed/core/time';
 import { createRollupScheduler, type RollupScheduler } from '../background/rollups';
-import { trackingSettings } from '../background/scopes';
+import { saveTrackingSettings, trackingSettings } from '../background/scopes';
 import { rulesItem, switchesItem } from '../focus/store';
 import { loadNudgeSettings } from '../nudges/store';
 import { openDatabase, type Database } from '../storage/db';
@@ -432,6 +433,76 @@ describe('rollups', () => {
     const { bridge, opened } = setup();
     await bridge.start();
     expect(opened[0]?.rollup('2025-12-01', 'web')?.closed).toBe(true);
+  });
+});
+
+describe('activity', () => {
+  const MIN = 60_000;
+  const visit = (id: string, domain: string, category: Category, at: number): Visit => ({
+    id,
+    domain,
+    category,
+    day: DAY,
+    startedAt: at,
+    endedAt: at + MIN,
+    segments: [{ mode: 'deep_read', startedAt: at, endedAt: at + MIN }],
+    source: 'browser',
+  });
+
+  beforeEach(async () => {
+    await saveTrackingSettings({ excludedDomains: ['secret.example'] });
+    await Promise.all([
+      db.put('daily', emptyDaily(DAY)),
+      db.put('visits', visit('a', 'news.example', 'news', NOW - 9 * MIN)),
+      db.put('visits', visit('b', 'news.example', 'news', NOW - 5 * MIN)),
+      db.put('visits', visit('c', 'secret.example', 'news', NOW - 4 * MIN)),
+      db.put('visits', visit('d', 'mybank.example', 'banking', NOW - 3 * MIN)),
+      db.put('sessions', {
+        id: 's1',
+        platform: 'youtube',
+        day: DAY,
+        startedAt: NOW - 20 * MIN,
+        endedAt: NOW - 10 * MIN,
+        attendedMs: 8 * MIN,
+        impressions: 0,
+        fastPasses: 0,
+        intention: 'learn',
+      }),
+    ]);
+  });
+
+  it('sends each day’s sites and feed sessions, never excluded or sensitive sites', async () => {
+    const { bridge, opened } = setup();
+    await bridge.start();
+    expect(opened[0]?.activity.get(DAY)).toEqual({
+      day: DAY,
+      sites: [{ domain: 'news.example', category: 'news', msByMode: { deep_read: 2 * MIN } }],
+      sessions: [
+        {
+          id: 's1',
+          platform: 'youtube',
+          startedAt: NOW - 20 * MIN,
+          endedAt: NOW - 10 * MIN,
+          attendedMs: 8 * MIN,
+          posts: 0,
+          chosenShare: null,
+          intention: 'learn',
+        },
+      ],
+    });
+  });
+
+  it('sends none to an older app, and the stored days once the app takes them', async () => {
+    const host = new FakeHost();
+    host.features = [];
+    const { bridge } = setup({ hosts: [host] });
+    await bridge.start();
+    expect(host.requests.some((r) => r.type === 'activity')).toBe(false);
+    expect(await desktopLastSyncAt.getValue()).toBe(NOW);
+
+    host.features = ['activity'];
+    await bridge.start();
+    expect(host.activity.get(DAY)?.sites).toHaveLength(1);
   });
 });
 
