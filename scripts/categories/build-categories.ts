@@ -41,9 +41,21 @@ const CATEGORY_SOURCES: { category: Category; lists: string[]; cap: number }[] =
   { category: 'entertainment', lists: ['radio', 'manga', 'celebrity', 'games'], cap: 900 },
   { category: 'shopping', lists: ['shopping'], cap: 1150 },
 ];
-const SENSITIVE_SOURCES: { category: SensitiveCategory; lists: string[]; cap: number }[] = [
+/**
+ * Top-1000 domains that UT1 files both as adult and under an ordinary category, reviewed by hand.
+ * NOT_ADULT stays out of the adult list (a file host, a video site); REVIEWED_ADULT stays in.
+ */
+const NOT_ADULT: ReadonlySet<string> = new Set(['mediafire.com', 'rutube.ru']);
+const REVIEWED_ADULT: ReadonlySet<string> = new Set(['fetlife.com']);
+
+const SENSITIVE_SOURCES: {
+  category: SensitiveCategory;
+  lists: string[];
+  cap: number;
+  skip?: ReadonlySet<string>;
+}[] = [
   { category: 'banking', lists: ['bank'], cap: 1500 },
-  { category: 'adult', lists: ['adult', 'mixed_adult'], cap: 2500 },
+  { category: 'adult', lists: ['adult', 'mixed_adult'], cap: 2500, skip: NOT_ADULT },
 ];
 /** UT1 stores the adult list in parts to stay under GitHub's file size limit. */
 const LIST_FILES: Record<string, string[]> = { adult: ['domains.0', 'domains.1', 'domains.2'] };
@@ -78,6 +90,19 @@ async function readCruxRanks(): Promise<Map<string, number>> {
   return ranks;
 }
 
+/**
+ * The entry when it is a registrable domain itself (a leading `www.` aside), else null. UT1 lists
+ * many subdomains (an adult page on a big host, one forum on a portal); reducing those to their
+ * registrable domain would file the whole site, microsoft.com or yelp.com, under that category.
+ */
+function exactDomain(entry: string): string | null {
+  const host = entry
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
+  return host && registrableDomain(host) === host ? host : null;
+}
+
 /** `google` for google.co.uk: the label left of the public suffix. */
 const brandOf = (domain: string) => domain.split('.')[0] ?? domain;
 
@@ -88,13 +113,20 @@ async function select(
   ranks: Map<string, number>,
   taken: Set<string>,
   brands: Set<string>,
+  skip: ReadonlySet<string> = new Set(),
 ): Promise<string[]> {
   const found = new Map<string, number>();
   for (const list of lists) {
     for (const entry of await readUt1List(list)) {
-      const domain = registrableDomain(entry);
+      const domain = exactDomain(entry);
       const rank = domain ? ranks.get(domain) : undefined;
-      if (domain && rank !== undefined && !taken.has(domain) && !brands.has(brandOf(domain))) {
+      if (
+        domain &&
+        rank !== undefined &&
+        !taken.has(domain) &&
+        !skip.has(domain) &&
+        !brands.has(brandOf(domain))
+      ) {
         found.set(domain, rank);
       }
     }
@@ -107,6 +139,34 @@ async function select(
   return chosen.sort();
 }
 
+/**
+ * Fails the build when one of Chrome's 1,000 most visited domains is filed as adult while another
+ * UT1 list files it elsewhere, unless it has been reviewed above. Such a conflict is how
+ * mainstream sites (a file host, a video site) end up hidden from the user's day.
+ */
+async function checkTopSitesNotAdult(
+  adult: readonly string[],
+  ranks: Map<string, number>,
+): Promise<void> {
+  const elsewhere = new Set(Object.keys(CURATED_CATEGORIES));
+  for (const { lists } of CATEGORY_SOURCES) {
+    for (const list of lists) {
+      for (const entry of await readUt1List(list)) {
+        const domain = exactDomain(entry);
+        if (domain) elsewhere.add(domain);
+      }
+    }
+  }
+  const conflicts = adult.filter(
+    (domain) => ranks.get(domain) === 1000 && elsewhere.has(domain) && !REVIEWED_ADULT.has(domain),
+  );
+  if (conflicts.length > 0) {
+    throw new Error(
+      `Top-1000 domains filed as adult and as something else: ${conflicts.join(', ')}`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const ranks = await readCruxRanks();
   const curated = Object.keys(CURATED_CATEGORIES);
@@ -116,9 +176,10 @@ async function main(): Promise<void> {
   const brands = new Set(curated.filter((host) => registrableDomain(host) === host).map(brandOf));
   // Sensitive lists go first so a bank or adult site is never filed under an ordinary category.
   const sensitive: Partial<Record<SensitiveCategory, string[]>> = {};
-  for (const { category, lists, cap } of SENSITIVE_SOURCES) {
-    sensitive[category] = await select(lists, cap, ranks, taken, brands);
+  for (const { category, lists, cap, skip } of SENSITIVE_SOURCES) {
+    sensitive[category] = await select(lists, cap, ranks, taken, brands, skip);
   }
+  await checkTopSitesNotAdult(sensitive.adult ?? [], ranks);
   const categories: Partial<Record<Category, string[]>> = {};
   for (const { category, lists, cap } of CATEGORY_SOURCES) {
     categories[category] = await select(lists, cap, ranks, taken, brands);

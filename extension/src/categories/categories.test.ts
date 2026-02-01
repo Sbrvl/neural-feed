@@ -39,6 +39,25 @@ describe('the bundled lists', () => {
   });
 });
 
+describe('the generated lists', () => {
+  // A UT1 subdomain entry (an adult page on a big host) once filed whole sites under its category.
+  it.each([
+    'microsoft.com',
+    'live.com',
+    'google.com',
+    'aol.com',
+    'azure.com',
+    'yelp.com',
+    'mediafire.com',
+  ])('do not file %s as adult or banking', (host) => {
+    expect(['adult', 'banking']).not.toContain(categorizeSite(`www.${host}`)?.category);
+  });
+
+  it.each(['pornhub.com', 'xvideos.com'])('still file %s as adult', (host) => {
+    expect(categorizeSite(host)?.category).toBe('adult');
+  });
+});
+
 describe('categorizeSite', () => {
   it('prefers the most specific curated host', () => {
     expect(categorizeSite('mail.google.com')).toMatchObject({
