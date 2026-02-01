@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   WEEK, DAILY, PLATFORMS, CREATORS, OTHER_CREATOR_COUNT, FORMATS, HOURS, BEDTIME_INDEX, DAY_HOURS, DAYS, SESSIONS,
-  hourLabel, intentionLabel, platformById, type Platform, type PermissionState, type PlatformId, FEED_NOTE
+  hourLabel, intentionLabel, platformById, type Platform, type PermissionState, type PlatformId, FEED_NOTE, FORMATS_NOTE
 } from '../data';
 import { minutes, minutesSpoken, percent, minutesDelta, shareDelta } from '../format';
 import { href, navigate } from '../router';
@@ -35,8 +35,8 @@ export function FeedsView() {
           <DeltaTag delta={shareDelta(WEEK.chosen, WEEK.lastWeekChosen)} />
         </div>
         <div className="hero-side">
-          <p className="hero-sentence">39 minutes less in feeds than last week, but more of it was chosen for you, mostly short video.</p>
-          <ShareBar chosen={WEEK.chosen} sponsored={0.08} unknown={WEEK.unknownSourceShare} />
+          <p className="hero-sentence">{WEEK.sentence}</p>
+          <ShareBar chosen={WEEK.chosen} sponsored={WEEK.sponsored} unknown={WEEK.unknownSourceShare} />
         </div>
       </section>
 
@@ -65,7 +65,7 @@ export function FeedsView() {
           delta={minutesDelta(WEEK.longestSession, WEEK.lastWeekLongestSession)}
           days={DAILY.longestSession}
           format={minutes}
-          highlight={3}
+          highlight={WEEK.longestSessionDay}
           note={WEEK.longestSessionNote}
         />
       </section>
@@ -314,6 +314,9 @@ function CreatorsDrill() {
 }
 
 function FormatsDrill() {
+  // The two biggest moves in share, then everything else.
+  const moves = [...FORMATS].sort((a, b) => Math.abs(b[1] - b[2]) - Math.abs(a[1] - a[2]));
+  const rest = Math.max(0, ...moves.slice(2).map(([, v, prev]) => Math.round(Math.abs(v - prev) * 100)));
   return (
     <div className="drill drill-grid">
       <div className="panel">
@@ -326,20 +329,18 @@ function FormatsDrill() {
       <div className="panel">
         <h2 className="panel-title">What moved</h2>
         <ul className="moves">
-          <li>
-            <span>Short video</span>
-            <DeltaTag delta={shareDelta(0.34, 0.29)} />
-          </li>
-          <li>
-            <span>Long video</span>
-            <DeltaTag delta={shareDelta(0.22, 0.27)} />
-          </li>
+          {moves.slice(0, 2).map(([f, v, prev]) => (
+            <li key={f}>
+              <span>{f}</span>
+              <DeltaTag delta={shareDelta(v, prev)} />
+            </li>
+          ))}
           <li>
             <span>Everything else</span>
-            <span className="delta">within 1 pt</span>
+            <span className="delta">within {rest} {rest === 1 ? 'pt' : 'pts'}</span>
           </li>
         </ul>
-        <p className="prose">Short video rose on TikTok and Instagram Reels; long video fell on YouTube.</p>
+        <p className="prose">{FORMATS_NOTE}</p>
       </div>
     </div>
   );
@@ -428,7 +429,7 @@ function SessionsDrill() {
             </tr>
           </thead>
           <tbody>
-            {[...SESSIONS].sort((a, b) => b.minutes - a.minutes).map((s, i) => {
+            {[...SESSIONS].sort((a, b) => b.minutes - a.minutes).slice(0, 15).map((s, i) => {
               const p = platformById(s.platform)!;
               return (
                 <tr key={i}>
