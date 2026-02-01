@@ -37,7 +37,7 @@ NeuralFeed is a Chrome extension and a macOS menu bar app that measure how your 
 
 - **Measures feeds in depth.** On YouTube, TikTok, Instagram, LinkedIn, X and Reddit it follows the one post in focus and records its format, who chose it (followed, suggested, sponsored or searched) and how long you stayed.
 - **Measures every other site lightly**, if you allow it: the registrable domain, its category, and time per mode (create, deep read, learn, scroll, watch, communicate, other).
-- **Classifies topics on the device.** Post and article text goes through a 5 MB embedding model bundled with the extension into one of 24 topics, then the text is dropped.
+- **Classifies topics on the device.** Post and article text goes through a 5.5 MB embedding model bundled with the extension into one of 24 topics, then the text is dropped.
 - **Focus tools**: block a site, give it a daily limit or a schedule, and run a focus timer that blocks chosen sites.
 - **Feature blocks** hide one part of a platform while the rest keeps working: YouTube Shorts, home feed or comments, Instagram Reels or Explore, TikTok For You, X For you or Explore, Reddit Popular or r/all, the LinkedIn feed. Messages, search and profiles stay usable.
 - **Reminders and nudges**: goals, reminders, an evening wrap-up and a Sunday readout, at most one notification per 10 minutes.
