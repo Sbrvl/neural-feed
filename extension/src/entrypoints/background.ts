@@ -20,6 +20,10 @@ const LENS_SETTINGS = [
   'historyClearedAt',
 ];
 
+function openDashboard(path: string): Promise<unknown> {
+  return browser.tabs.create({ url: browser.runtime.getURL(`/dashboard.html#${path}`) });
+}
+
 export default defineBackground(() => {
   const db = openDatabase();
   const nudges = registerNudges({
@@ -44,7 +48,11 @@ export default defineBackground(() => {
     return deleteEverything({ db, wipeDesktop: () => desktop.wipe() });
   });
 
+  // No popup yet: the toolbar icon opens the dashboard, and a new install lands on its settings,
+  // where tracking is switched on.
+  browser.action.onClicked.addListener(() => void openDashboard('/'));
   browser.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === 'update') void browser.storage.local.remove(LENS_SETTINGS);
+    if (reason === 'install') void openDashboard('/settings');
   });
 });
