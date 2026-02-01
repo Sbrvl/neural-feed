@@ -46,7 +46,7 @@ export function createBatcher(deps: BatcherDeps): Batcher {
         console.warn(`NeuralFeed dropped ${batch.events.length} events it could not send`, error);
     });
   };
-  const flush = () => {
+  const flush = (final = false) => {
     for (const retry of failed.splice(0)) send(retry.batch, retry.attempts);
     while (waiting.length > 0)
       send(
@@ -55,18 +55,24 @@ export function createBatcher(deps: BatcherDeps): Batcher {
           scope: deps.scope,
           sentAt: Math.floor(deps.now()),
           events: waiting.splice(0, BATCH_MAX_EVENTS),
+          ...(final && { final: true as const }),
         },
         1,
       );
   };
+  // The page hides or closes: the user may open the dashboard next, so rollups are rebuilt now.
   const flushSoon = () => {
-    queueMicrotask(flush);
+    queueMicrotask(() => {
+      flush(true);
+    });
   };
   const onVisibility = () => {
     if (deps.view.document.visibilityState === 'hidden') flushSoon();
   };
 
-  const timer = setInterval(flush, BATCH_FLUSH_MS);
+  const timer = setInterval(() => {
+    flush();
+  }, BATCH_FLUSH_MS);
   deps.view.document.addEventListener('visibilitychange', onVisibility);
   deps.view.addEventListener('pagehide', flushSoon);
 
@@ -83,7 +89,7 @@ export function createBatcher(deps: BatcherDeps): Batcher {
     },
     flush,
     dispose() {
-      flush();
+      flush(true);
       clearInterval(timer);
       deps.view.document.removeEventListener('visibilitychange', onVisibility);
       deps.view.removeEventListener('pagehide', flushSoon);

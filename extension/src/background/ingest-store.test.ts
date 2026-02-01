@@ -6,10 +6,11 @@ import { dayStart } from '../core/time';
 import { openDatabase, type Database } from '../storage/db';
 import { buildDailyRollups } from '../core/rollup/build';
 import { liveUsage } from '../focus/usage';
-import { rebuildDailyRollups, SEEN_BATCH_TTL_MS } from '../storage/repo';
+import { SEEN_BATCH_TTL_MS } from '../storage/repo';
 import type { CategoryLookup } from '../tracking/domains';
 import { bundledCategories } from './categories';
 import { createIngest, IngestRejected, MAX_BATCH_CHARS, type IngestDeps } from './ingest';
+import { createRollupScheduler } from './rollups';
 import { DEFAULT_TRACKING_SETTINGS, trackingSettings } from './scopes';
 import { ModelUnavailable } from './topics';
 
@@ -94,7 +95,7 @@ beforeEach(async () => {
       classify: vi.fn(() => Promise.resolve({ topic: 'technology' as const, model: 'm1' })),
     },
     categories: { category: () => null },
-    refreshRollups: vi.fn(() => Promise.resolve()),
+    rollups: { touched: vi.fn(() => Promise.resolve()) },
     attended: { addAttended: vi.fn(() => Promise.resolve()) },
     newId: () => `id${++n}`,
     now: () => NOW,
@@ -160,11 +161,7 @@ describe('ingest pipeline', () => {
         segments: [seg('scroll', t, 4_500)],
       }),
     ]);
-    expect(deps.refreshRollups).toHaveBeenCalledWith(
-      expect.anything(),
-      [{ day: '2026-12-19', scope: 'youtube' }],
-      { timeZone: TZ, bedtimeMinute: DEFAULT_TRACKING_SETTINGS.bedtimeMinute },
-    );
+    expect(deps.rollups.touched).toHaveBeenCalledWith(['2026-12-19'], false);
   });
 
   it('continues a session across batches and starts a new one after a gap', async () => {
@@ -384,8 +381,12 @@ describe('ingest pipeline', () => {
   });
 
   it('rebuilds each touched day from all its raw records, so a resent or later batch never double counts', async () => {
-    await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, bedtimeMinute: 22 * 60 });
-    const ingest = createIngest({ ...deps, refreshRollups: rebuildDailyRollups });
+    const rollups = createRollupScheduler({
+      db: Promise.resolve(db),
+      settings: () => Promise.resolve({ timeZone: TZ, bedtimeMinute: 22 * 60 }),
+      now: () => NOW,
+    });
+    const ingest = createIngest({ ...deps, rollups });
     const t = NOW - 60_000;
     const first = batch('youtube', [page(t), item('a', t), impression('a', t, 4_000)]);
     await ingest(first, sender(YOUTUBE));
@@ -406,7 +407,7 @@ describe('ingest pipeline', () => {
       { impressions, sessions, visits, items: new Map(items.map((i) => [i.key, i])) },
       { timeZone: TZ, bedtimeMinute: 22 * 60 },
     );
-    expect(await db.getAllFromIndex('daily', 'byDay', day)).toEqual(expected);
+    expect(await rollups.read(day)).toEqual(expected);
     expect(expected.find((r) => r.scope === 'youtube')?.itemsSeen).toBe(2);
   });
 

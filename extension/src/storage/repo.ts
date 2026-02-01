@@ -38,45 +38,38 @@ export type IngestTransaction = IDBPTransaction<
   'readwrite'
 >;
 
-/** A daily rollup a batch changed. */
-export interface RollupKey {
-  day: DayKey;
-  scope: BatchScope;
-}
+/** The stores a day's rollup rebuild reads and writes. */
+const ROLLUP_STORES = ['impressions', 'sessions', 'visits', 'items', 'daily'] as const;
 
 /**
- * Recomputes the given days' rollups from the raw stores (D29: the current day is rebuilt from
- * raw data, closed days stay frozen). Runs inside the batch's transaction, so rollups and raw
- * events never disagree; it must await only IndexedDB requests.
+ * Rebuilds every rollup of one feed day from all that day's raw records, never patching (D29):
+ * a day's switches and focus blocks span every scope, so its scopes are rebuilt together. Runs in
+ * its own transaction, so ingest never waits on it.
  */
-export type RollupRefresher = (
-  tx: IngestTransaction,
-  keys: readonly RollupKey[],
+export async function rebuildDay(
+  db: Database,
+  day: DayKey,
   settings: RollupSettings,
-) => Promise<void>;
-
-/**
- * Rebuilds every rollup of each touched day from all that day's raw records, never patching:
- * a day's switches and focus blocks span every scope, so its scopes are rebuilt together.
- */
-export const rebuildDailyRollups: RollupRefresher = async (tx, keys, settings) => {
-  for (const day of new Set(keys.map((key) => key.day))) {
-    const [impressions, sessions, visits, stale] = await Promise.all([
-      tx.objectStore('impressions').index('byDay').getAll(day),
-      tx.objectStore('sessions').index('byDay').getAll(day),
-      tx.objectStore('visits').index('byDay').getAll(day),
-      tx.objectStore('daily').index('byDay').getAllKeys(day),
-    ]);
-    const items = new Map<FeedItem['key'], FeedItem>();
-    for (const key of new Set(impressions.map((impression) => impression.itemKey))) {
-      const item = await tx.objectStore('items').get(key);
-      if (item !== undefined) items.set(key, item);
-    }
-    const rollups = buildDailyRollups(day, { impressions, items, sessions, visits }, settings);
-    await Promise.all(stale.map((key) => tx.objectStore('daily').delete(key)));
-    await Promise.all(rollups.map((rollup) => tx.objectStore('daily').put(rollup)));
-  }
-};
+): Promise<void> {
+  const tx = db.transaction([...ROLLUP_STORES], 'readwrite');
+  const [impressions, sessions, visits, stale] = await Promise.all([
+    tx.objectStore('impressions').index('byDay').getAll(day),
+    tx.objectStore('sessions').index('byDay').getAll(day),
+    tx.objectStore('visits').index('byDay').getAll(day),
+    tx.objectStore('daily').index('byDay').getAllKeys(day),
+  ]);
+  const keys = [...new Set(impressions.map((impression) => impression.itemKey))];
+  // All item reads at once: the transaction queues them without a round trip each.
+  const found = await Promise.all(keys.map((key) => tx.objectStore('items').get(key)));
+  const items = new Map<FeedItem['key'], FeedItem>();
+  for (const item of found) if (item !== undefined) items.set(item.key, item);
+  const rollups = buildDailyRollups(day, { impressions, items, sessions, visits }, settings);
+  await Promise.all([
+    ...stale.map((key) => tx.objectStore('daily').delete(key)),
+    ...rollups.map((rollup) => tx.objectStore('daily').put(rollup)),
+  ]);
+  await tx.done;
+}
 
 /** Page activity with the category and topic the background settled on; its text is gone. */
 export interface PreparedActivity {
@@ -102,10 +95,7 @@ export interface PreparedBatch {
 export interface RepoDeps {
   now: number;
   timeZone: string;
-  /** Local minute of the user's bedtime, for the rollups' after-bedtime time. */
-  bedtimeMinute: number;
   newId(): string;
-  refreshRollups: RollupRefresher;
 }
 
 const span = (segments: readonly ModeSegment[]) =>
@@ -228,20 +218,20 @@ async function addVisit(
 
 /**
  * Writes one batch in one transaction (D28): new items, impressions and fast passes with their
- * sessions, visits, and then the touched rollups through `deps.refreshRollups`. Impressions
+ * sessions and visits, and returns the feed days it touched, whose rollups are now stale. Impressions
  * already stored (a retried batch) are skipped by id.
  */
 export async function writeBatch(
   db: Database,
   batch: PreparedBatch,
   deps: RepoDeps,
-): Promise<{ stored: boolean }> {
+): Promise<{ stored: boolean; days: DayKey[] }> {
   const tx = db.transaction([...INGEST_STORES], 'readwrite');
   // Checked and recorded in the same transaction as the writes, so a batch is written exactly once.
   const seen = tx.objectStore('batches');
   if ((await seen.getKey(batch.id)) !== undefined) {
     await tx.done;
-    return { stored: false };
+    return { stored: false, days: [] };
   }
   await seen.add({ id: batch.id, receivedAt: deps.now });
   const expired = IDBKeyRange.upperBound(deps.now - SEEN_BATCH_TTL_MS, true);
@@ -252,8 +242,8 @@ export async function writeBatch(
   )
     await cursor.delete();
 
-  const keys = new Map<string, RollupKey>();
-  const touch = (day: DayKey) => keys.set(day, { day, scope: batch.scope });
+  const days = new Set<DayKey>();
+  const touch = (day: DayKey) => days.add(day);
   const sessions = batch.scope === 'web' ? null : new SessionCursor(tx, batch.scope, deps);
   const itemStore = tx.objectStore('items');
   const impressionStore = tx.objectStore('impressions');
@@ -324,10 +314,6 @@ export async function writeBatch(
     await tx.objectStore('sessions').put(session);
     touch(session.day);
   }
-  await deps.refreshRollups(tx, [...keys.values()], {
-    timeZone: deps.timeZone,
-    bedtimeMinute: deps.bedtimeMinute,
-  });
   await tx.done;
-  return { stored: true };
+  return { stored: true, days: [...days] };
 }
