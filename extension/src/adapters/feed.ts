@@ -1,12 +1,11 @@
-// Explicit index paths: the v2 lens files (youtube.ts, tiktok.ts, instagram.ts) share the names.
-import { instagramAdapter } from './instagram/index';
-import { linkedinAdapter } from './linkedin/index';
-import { redditAdapter } from './reddit/index';
-import { tiktokAdapter } from './tiktok/index';
+import { instagramAdapter } from './instagram';
+import { linkedinAdapter } from './linkedin';
+import { redditAdapter } from './reddit';
+import { tiktokAdapter } from './tiktok';
 import type { PlatformAdapter } from './types';
 import { platformForHost } from '@neuralfeed/core/hosts';
-import { xAdapter } from './x/index';
-import { youtubeAdapter } from './youtube/index';
+import { xAdapter } from './x';
+import { youtubeAdapter } from './youtube';
 
 /** The NeuralFeed 3 adapters, one per platform. */
 export const FEED_ADAPTERS: readonly PlatformAdapter[] = [
