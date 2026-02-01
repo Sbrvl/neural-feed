@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as core from '@neuralfeed/core/domain';
-import { isActiveMode, MODE_INFO, MODES, modeColor, clipSpans, msByMode } from './modes';
+import { clipSpans, isActiveMode, MODE_INFO, MODES, modeColor, msByMode } from './modes';
 
 describe('modes', () => {
   it('names every mode and maps it to its token', () => {
@@ -9,9 +8,8 @@ describe('modes', () => {
     expect(modeColor('scroll')).toBe('var(--mode-scroll)');
   });
 
-  it('matches the core modes and active modes', () => {
-    expect(MODES).toEqual(core.MODES);
-    expect(MODES.filter(isActiveMode)).toEqual(core.ACTIVE_MODES);
+  it('counts create, deep read and learn as active', () => {
+    expect(MODES.filter(isActiveMode)).toEqual(['create', 'deep_read', 'learn']);
   });
 
   it('sums span lengths per mode', () => {

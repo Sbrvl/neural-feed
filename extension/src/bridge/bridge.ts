@@ -7,16 +7,11 @@ import type { Database } from '../storage/db';
 import { CONFIG_ITEMS, createConfigSync } from './config';
 import { Connection, Disconnected, HostError, type NativePort } from './connection';
 import { ingestAppEvents } from './ingest';
+import { desktopConnected, desktopLastSyncAt, desktopWipePending } from './status';
 import { CLOSE_GRACE_MS, MAX_PULL, PROTOCOL_VERSION, rollupMessages } from './messages';
 
-/** True while the Mac app answers: set when a session gets past `hello`, cleared when one fails. */
-export const desktopConnected = storage.defineItem<boolean>('local:desktopConnected', {
-  fallback: false,
-});
-/** When the last full sync with the Mac app ended, in epoch milliseconds. */
-export const desktopLastSyncAt = storage.defineItem<number | null>('local:desktopLastSyncAt', {
-  fallback: null,
-});
+export { desktopConnected, desktopLastSyncAt };
+
 /**
  * Days whose rollups the app hasn't stored yet, with a generation each change bumps. Generation
  * 0 marks an open day once sent: it goes again, closed, CLOSE_GRACE_MS after it ends.
@@ -75,6 +70,12 @@ export interface DesktopBridge {
   notify(nudge: Nudge): Promise<void>;
   /** Closes the connection and stops retrying, as when the permission is revoked. */
   stop(): Promise<void>;
+  /**
+   * Deletes in the app what this browser sent and the shared config, in a session of its own if
+   * none is open; queued for the next session when the app can't be reached. 'none' when the app
+   * never had anything from here.
+   */
+  wipe(): Promise<'wiped' | 'queued' | 'none'>;
 }
 
 /** Logs a connection problem once, not on every retry: the same message stays quiet. */
@@ -287,11 +288,19 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
     });
   }
 
+  /** Sends the wipe, then starts the shared state again from nothing on both sides. */
+  async function sendWipe(connection: Connection): Promise<void> {
+    await configSync.wipe(connection);
+    await Promise.all([unsentDays.setValue({}), desktopWipePending.setValue(false)]);
+  }
+
   function sync(): Promise<void> {
     const connection = link;
     if (connection === null) return Promise.resolve();
     syncing ??= (async () => {
       try {
+        // A queued wipe goes before anything else, so no old config or rollup crosses either way.
+        if (await desktopWipePending.getValue()) await sendWipe(connection);
         await pullEvents(connection);
         await configSync.check(connection);
         await pushRollups(connection);
@@ -345,6 +354,24 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
         if (link === null) throw new Error('The Mac app is not reachable');
         const { shown } = await link.request({ type: 'notify', ...nudge });
         if (!shown) throw new Error('The Mac app is not running');
+      } finally {
+        release();
+      }
+    },
+    async wipe() {
+      if (link === null && (await desktopLastSyncAt.getValue()) === null) return 'none';
+      await desktopWipePending.setValue(true);
+      const release = hold();
+      try {
+        // A new session sends the queued wipe before anything else.
+        await start();
+        await (syncing ?? Promise.resolve());
+        // A session already open may have passed that point.
+        if (link !== null && (await desktopWipePending.getValue())) await sendWipe(link);
+        return (await desktopWipePending.getValue()) ? 'queued' : 'wiped';
+      } catch (error) {
+        report(error);
+        return 'queued';
       } finally {
         release();
       }

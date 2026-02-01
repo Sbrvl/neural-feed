@@ -121,6 +121,12 @@ describe('rollup scheduler', () => {
       expect(builds).toHaveBeenCalledTimes(2);
     });
     expect(await fakeBrowser.alarms.get(ROLLUP_ALARM)).toBeUndefined();
+    // Open dashboards hear of the rebuild through session storage.
+    await vi.waitFor(async () => {
+      expect(await fakeBrowser.storage.session.get('rollupsBuiltAt')).toEqual({
+        rollupsBuiltAt: NOW,
+      });
+    });
   });
 
   it('reports the days it rebuilt', async () => {

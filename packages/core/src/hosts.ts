@@ -1,15 +1,9 @@
-import { DomainSchema, PLATFORMS, type Platform } from './domain';
+import { isDomain, PLATFORM_ORIGINS, PLATFORMS } from './constants';
+import type { Platform } from './domain';
 import { PUBLIC_SUFFIX_RULES } from './public-suffixes';
 
-/** Where each platform's feeds live: its optional host permissions and content-script matches. */
-export const PLATFORM_ORIGINS: Readonly<Record<Platform, readonly string[]>> = {
-  youtube: ['https://www.youtube.com/*', 'https://m.youtube.com/*'],
-  tiktok: ['https://www.tiktok.com/*'],
-  instagram: ['https://www.instagram.com/*'],
-  linkedin: ['https://www.linkedin.com/*'],
-  x: ['https://x.com/*'],
-  reddit: ['https://www.reddit.com/*', 'https://old.reddit.com/*'],
-};
+// In constants, so pages that only need the origins don't load the suffix list.
+export { PLATFORM_ORIGINS };
 
 const hostOfPattern = (pattern: string) => pattern.replace(/^https:\/\//, '').replace(/\/\*$/, '');
 
@@ -68,7 +62,7 @@ function suffixLength(labels: readonly string[]): number {
  */
 export function registrableDomain(hostname: string): string | null {
   const host = hostname.trim().toLowerCase().replace(/\.$/, '');
-  if (!DomainSchema.safeParse(host).success) return null;
+  if (!isDomain(host)) return null;
   const labels = host.split('.');
   const suffix = suffixLength(labels);
   return labels.length > suffix ? labels.slice(-(suffix + 1)).join('.') : null;

@@ -14,6 +14,8 @@ export default defineConfig({
       'scripting',
       'alarms',
       'notifications',
+      // Site icons from Chrome's own favicon cache; never fetched from the network.
+      'favicon',
       // Site rules and feature blocks; acts only on hosts the user has granted.
       'declarativeNetRequestWithHostAccess',
     ],

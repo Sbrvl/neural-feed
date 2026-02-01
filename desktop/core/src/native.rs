@@ -18,6 +18,9 @@
 //! - `putConfig {revision, settings, siteRules, featureBlocks}` -> `config {...}`: a config edited
 //!   in the extension, stored only when `revision` is higher than the app's (last writer wins by
 //!   revision; on a tie the app's copy stays). The answer is the config that won.
+//! - `wipe` -> `wiped`: the user deleted everything in the extension. Drops what that browser
+//!   sent (rollups and summaries) and the shared browser config, so revisions start again from
+//!   1 and no older config can be pushed back. The app's own recorded events stay.
 //! - `notify {id, title, body, route}` -> `notified {shown}`: a nudge for the app to post as a
 //!   native notification. While the app is running it is queued and the app posts the queue each
 //!   second (`shown: true`). Otherwise nothing is stored (`shown: false`) and the extension shows
@@ -94,6 +97,7 @@ pub enum Request {
         #[serde(flatten)]
         config: BrowserConfig,
     },
+    Wipe,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -133,6 +137,7 @@ pub enum Response {
     Notified {
         shown: bool,
     },
+    Wiped,
     Error {
         code: ErrorCode,
         message: String,
@@ -373,6 +378,13 @@ impl Session {
                     store_id: store.store_id().to_owned(),
                     config,
                 }
+            }
+            Request::Wipe => {
+                store.wipe_browser()?;
+                tracing::info!("the extension deleted everything; its data here is gone");
+                // Nothing is pushed until the extension asks for the config again.
+                self.sent_revision = None;
+                Response::Wiped
             }
         })
     }
@@ -852,6 +864,47 @@ mod tests {
         // No push of the extension's own edit: the next answer is the pull's.
         assert_eq!(out[5]["type"], "events");
         assert_eq!(out.len(), 6);
+    }
+
+    #[test]
+    fn a_wipe_drops_what_the_browser_sent_and_the_config_but_keeps_app_events() {
+        let mut store = Store::open_in_memory().unwrap();
+        let config = BrowserConfig {
+            settings: json!({"bedtimeMinute": 1380}).as_object().unwrap().clone(),
+            site_rules: vec![],
+            feature_blocks: BTreeMap::new(),
+        };
+        store.set_browser_config(&config).unwrap();
+        store.set_browser_config(&config).unwrap();
+        store
+            .push(&DesktopAppEvent::new(Category::Work, Mode::Create, 1_000, 61_000).unwrap())
+            .unwrap();
+        let out = run(
+            &mut store,
+            &[
+                json!({"type": "config"}),
+                json!({"type": "summary", "day": "2026-12-19", "data": {"activeShare": 0.4}}),
+                json!({"type": "wipe"}),
+                json!({"type": "config"}),
+                json!({"type": "putConfig", "revision": 1, "settings": {}, "siteRules": [], "featureBlocks": {}}),
+                json!({"type": "pull"}),
+            ],
+        );
+        assert_eq!(out[0]["revision"], 2);
+        assert_eq!(out[2], json!({"v": 1, "type": "wiped"}));
+        // Revisions start again in a new store: the old config is gone, and a fresh edit at 1 wins.
+        assert_eq!(out[3]["type"], "unchanged");
+        assert_eq!(out[3]["revision"], 0);
+        assert_ne!(out[3]["storeId"], out[0]["storeId"]);
+        assert_eq!(out[3]["storeId"], store.store_id());
+        assert_eq!(out[4]["revision"], 1);
+        assert!(
+            store
+                .rollups_between("0000-00-00", "9999-99-99")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(out[5]["events"].as_array().unwrap().len(), 1);
     }
 
     #[test]

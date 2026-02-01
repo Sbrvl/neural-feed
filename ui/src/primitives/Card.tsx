@@ -48,7 +48,7 @@ export function Tile({
   /** `null` is the first week; leave it out for no comparison line at all. */
   delta?: Delta | null;
   /** Seven daily values, Monday first, drawn as columns under the figure. */
-  days?: readonly number[];
+  days?: readonly (number | null)[];
   format?: (value: number) => string;
   highlight?: number;
   note?: ReactNode;

@@ -9,7 +9,8 @@ import {
   weekStart,
   type Ranked,
 } from './compare';
-import { ACTIVE_MODES, FORMATS, type DailyRollup, type Mode } from './domain';
+import { ACTIVE_MODES, FORMATS, type Mode } from './constants';
+import type { DailyRollup } from './domain';
 import { FORMAT_LABELS, formatDuration, formatShare, listPhrase, MODE_LABELS } from './labels';
 import { computeMetrics, METRICS, type MetricValues } from './metrics/registry';
 import type { MetricId, MetricUnit } from './metrics/types';

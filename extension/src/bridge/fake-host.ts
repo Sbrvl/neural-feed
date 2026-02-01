@@ -188,6 +188,13 @@ export class FakeHost implements NativePort {
       case 'notify':
         this.notifications.push(request);
         return { type: 'notified', shown: this.appRunning };
+      case 'wipe':
+        this.rollups.clear();
+        this.summaries.clear();
+        this.config = null;
+        this.sentRevision = null;
+        this.storeId = crypto.randomUUID();
+        return { type: 'wiped' };
       default:
         return { type: 'error', code: 'malformed', message: 'unknown request' };
     }
