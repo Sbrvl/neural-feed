@@ -73,6 +73,33 @@
         }
       }
     },
+    "/v1/auth-check": {
+      "get": {
+        "summary": "Auth Check",
+        "description": "204 when the request's key is accepted, or when the server needs none.\n\nNot rate-limited, so clients can check a key during setup without spending the\nanalyze quota. The key comparison is constant-time.",
+        "operationId": "auth_check_v1_auth_check_get",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/analyze": {
       "post": {
         "summary": "Analyze",
