@@ -68,7 +68,7 @@ A focus block is **25 minutes or more of one active mode** (creating, deep readi
 
 ### Switches
 
-A switch is a change of site or mode between two neighbouring stretches of attended time. A change after a pause of 5 minutes or more is a fresh start, not a switch. Tab changes within one site in the same mode are not visible and are not counted.
+A switch is a change of site or mode that holds. Neighbouring attended time on one site in one mode forms a stretch, and a stretch counts as a switch when it lasts at least **30 seconds** (`SWITCH_MIN_DWELL_MS`) and differs from the last stretch that did. A glance at a message and straight back is therefore no switch at all, and a burst of flicker cannot inflate the count. A change after a pause of 5 minutes or more is a fresh start, not a switch. Tab changes within one site in the same mode are not visible and are not counted.
 
 ## 3. The numbers
 
