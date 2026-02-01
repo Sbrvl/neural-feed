@@ -31,6 +31,54 @@ export default tseslint.config(
     },
   },
   {
+    // core is pure (D27): no DOM, browser, storage or UI code, so it runs anywhere and tests fast.
+    files: ['src/core/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'wxt',
+                'wxt/*',
+                '#imports',
+                '@wxt-dev/*',
+                '@webext-core/*',
+                'idb',
+                'react',
+                'react/*',
+                'react-dom',
+                'react-dom/*',
+                'chart.js',
+                '**/adapters/**',
+                '**/tracking/**',
+                '**/storage/**',
+                '**/background/**',
+                '**/classifier/**',
+                '**/entrypoints/**',
+                '**/ui/**',
+              ],
+              message: 'src/core is pure: no DOM, browser, storage or UI imports (D27).',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        'browser',
+        'chrome',
+        'window',
+        'document',
+        'navigator',
+        'location',
+        'indexedDB',
+        'localStorage',
+        'performance',
+      ],
+    },
+  },
+  {
     // Playwright fixtures receive a `use` callback, which is not React's use().
     files: ['e2e/**'],
     languageOptions: { globals: globals.node },

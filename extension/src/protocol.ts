@@ -1,6 +1,7 @@
 import { defineExtensionMessaging } from '@webext-core/messaging';
 import type { Platform } from './adapters';
-import type { ResultSource } from './db';
+import type { Batch } from './core/domain';
+import type { ResultSource } from './storage/db';
 import type { UploadOutcome } from './queue';
 import type { SessionState, StopReason } from './session';
 import type { Connection } from './settings';
@@ -55,6 +56,8 @@ interface ProtocolMap {
   clipRecorded(data: { sessionId: string; clipId: string }): void;
   /** [offscreen → background] a queued clip was analysed or failed for good */
   analysisResult(data: ClipSettled): void;
+  /** [page → background] tracked feed events; the background validates them (BatchSchema) */
+  ingest(data: Batch): { accepted: number };
 }
 
 export const { sendMessage, onMessage } = defineExtensionMessaging<ProtocolMap>();

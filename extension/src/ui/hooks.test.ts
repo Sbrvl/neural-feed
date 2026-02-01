@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openDatabase } from '../db';
+import { openDatabase } from '../storage/db';
 import { getRepository } from './hooks';
 
-vi.mock('../db', () => ({ openDatabase: vi.fn() }));
+vi.mock('../storage/db', () => ({ openDatabase: vi.fn() }));
 
 afterEach(() => {
   vi.restoreAllMocks();
