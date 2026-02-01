@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_BEDTIME_MINUTE } from '../constants';
 import { DAY_ROLLOVER_HOUR, minuteOfDay } from '../time';
 
 const MINUTE_MS = 60_000;
@@ -6,8 +7,7 @@ const QUARTER_HOUR_MS = 15 * MINUTE_MS;
 const MINUTES_PER_DAY = 1_440;
 /** The feed day's rollover as a local minute of the day (04:00). */
 export const ROLLOVER_MINUTE = DAY_ROLLOVER_HOUR * 60;
-/** Bedtime when the user has not set one: 23:00. */
-export const DEFAULT_BEDTIME_MINUTE = 23 * 60;
+export { DEFAULT_BEDTIME_MINUTE };
 
 /** A piece of an interval that stays inside one local hour and on one side of every cut. */
 export interface LocalSlice {
