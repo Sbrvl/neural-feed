@@ -86,12 +86,16 @@ describe('limits on open tabs', () => {
         createdAt: 0,
       },
     ]);
-    // Until tracking (#25) lands, ingest's reports are stood in for through the same interface.
-    await liveUsage.addAttendedMs('youtube.com', day, 19 * 60_000);
+    // Ingest reports through this interface; here the reports are written directly.
+    await liveUsage.addAttended('b1', [
+      { domain: 'youtube.com', day, startedAt: now - 30 * 60_000, endedAt: now - 11 * 60_000 },
+    ]);
     const settled = registerFocusTools({ usage: liveUsage });
     await settled();
     expect(update).not.toHaveBeenCalled();
-    await liveUsage.addAttendedMs('youtube.com', day, 60_000);
+    await liveUsage.addAttended('b2', [
+      { domain: 'youtube.com', day, startedAt: now - 2 * 60_000, endedAt: now - 60_000 },
+    ]);
     await fakeBrowser.alarms.onAlarm.trigger({
       name: 'focus-sync',
       scheduledTime: now,
