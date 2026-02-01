@@ -14,9 +14,9 @@ import {
   type Session,
   type TopicId,
   type Visit,
-} from '../core/domain';
-import { buildDailyRollups, type RollupSettings } from '../core/rollup/build';
-import { addDays, dayKey, dayStart, type DayKey } from '../core/time';
+} from '@neuralfeed/core/domain';
+import { buildDailyRollups, type RollupSettings } from '@neuralfeed/core/rollup/build';
+import { addDays, dayKey, dayStart, type DayKey } from '@neuralfeed/core/time';
 import type { Database } from './db';
 
 /** Every store one ingest transaction writes. */

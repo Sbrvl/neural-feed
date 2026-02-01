@@ -1,4 +1,4 @@
-import { hashHandle, type Format, type Platform, type Source } from '../core/domain';
+import { hashHandle, type Format, type Platform, type Source } from '@neuralfeed/core/domain';
 import { feedAdapterFor } from './feed';
 import { pageUrl } from './dom';
 

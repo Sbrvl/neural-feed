@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { feedAdapterFor } from '../adapters/feed';
-import { PLATFORMS } from '../core/domain';
-import { PLATFORM_ORIGINS } from '../core/hosts';
+import { PLATFORMS } from '@neuralfeed/core/domain';
+import { PLATFORM_ORIGINS } from '@neuralfeed/core/hosts';
 import { unlistedCategories } from './domains';
 
 describe('category fallback', () => {

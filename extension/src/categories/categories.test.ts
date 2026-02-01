@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, DomainSchema, SENSITIVE_CATEGORIES } from '../core/domain';
-import { registrableDomain } from '../core/hosts';
+import { CATEGORIES, DomainSchema, SENSITIVE_CATEGORIES } from '@neuralfeed/core/domain';
+import { registrableDomain } from '@neuralfeed/core/hosts';
 import { CURATED_BY_CATEGORY, CURATED_CATEGORIES } from './curated';
 import domainsJson from './lists/domains.json';
 import sensitiveJson from './lists/sensitive.json';

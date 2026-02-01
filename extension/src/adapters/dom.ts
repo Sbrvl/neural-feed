@@ -4,7 +4,7 @@ import {
   type ItemKey,
   type Platform,
   type Source,
-} from '../core/domain';
+} from '@neuralfeed/core/domain';
 
 /** YouTube's limit for a Short. Videos up to this long count as short video on every platform. */
 export const SHORT_VIDEO_MAX_MS = 3 * 60_000;

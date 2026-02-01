@@ -1,4 +1,4 @@
-import type { Category } from '../core/domain';
+import type { Category } from '@neuralfeed/core/domain';
 
 /**
  * Site categories by registrable domain. The categories module implements it with the bundled
