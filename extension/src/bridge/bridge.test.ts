@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { dayKey } from '@neuralfeed/core/time';
 import { createRollupScheduler, type RollupScheduler } from '../background/rollups';
+import { trackingSettings } from '../background/scopes';
 import { rulesItem, switchesItem } from '../focus/store';
 import { openDatabase, type Database } from '../storage/db';
 import {
@@ -449,6 +450,30 @@ describe('config', () => {
     await vi.waitFor(async () => {
       expect(await rulesItem.getValue()).toEqual([RULE]);
     });
+  });
+
+  it('applies again after a worker stopped mid-apply, and never sends the half-applied copy', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const host = new FakeHost();
+    host.setConfig({ settings: { bedtimeMinute: 60 }, siteRules: [RULE], featureBlocks: {} });
+    vi.spyOn(trackingSettings, 'setValue').mockRejectedValueOnce(new Error('worker stopped'));
+    const first = setup({ hosts: [host] });
+    await first.bridge.start();
+    await vi.waitFor(async () => {
+      expect(await rulesItem.getValue()).toEqual([RULE]);
+    });
+    await first.bridge.sync();
+    expect(await configSyncItem.getValue()).toMatchObject({ revision: 0 });
+    await first.bridge.stop();
+
+    host.closed = false;
+    const second = setup({ hosts: [host] });
+    await second.bridge.start();
+    await vi.waitFor(async () => {
+      expect(await configSyncItem.getValue()).toMatchObject({ revision: 1 });
+    });
+    expect((await trackingSettings.getValue()).bedtimeMinute).toBe(60);
+    expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
   });
 
   describe('conflicts: last writer wins by revision', () => {
