@@ -44,7 +44,10 @@ export const modeColor = (mode: Mode): string => `var(--mode-${mode.replace('_',
 
 export type { Mode };
 
-/** A stretch of a feed day in one mode. Times are minutes after the 04:00 rollover. */
+/**
+ * A stretch of a feed day in one mode. `start` and `end` are absolute times in epoch ms, so a
+ * daylight-saving day keeps true durations; charts place them between the day's start and end.
+ */
 export interface DaySpan {
   start: number;
   end: number;
@@ -53,9 +56,21 @@ export interface DaySpan {
   site: string;
 }
 
+/** A span's length in ms; a malformed span (end before start) counts as nothing. */
+export const spanMs = (s: DaySpan): number => Math.max(0, s.end - s.start);
+
 /** Time in each mode, in ms, from spans: what the day strip's scrubbed stretch recomputes. */
 export function msByMode(spans: readonly DaySpan[]): Record<Mode, number> {
   const out = Object.fromEntries(MODES.map((m) => [m, 0])) as Record<Mode, number>;
-  for (const s of spans) out[s.mode] += (s.end - s.start) * 60_000;
+  for (const s of spans) out[s.mode] += spanMs(s);
   return out;
+}
+
+/** The parts of spans inside [from, to], each clipped to it. */
+export function clipSpans(spans: readonly DaySpan[], from: number, to: number): DaySpan[] {
+  return spans.flatMap((s) => {
+    const start = Math.max(from, s.start);
+    const end = Math.min(to, s.end);
+    return end > start ? [{ ...s, start, end }] : [];
+  });
 }

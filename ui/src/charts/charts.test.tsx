@@ -4,13 +4,15 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Mode } from '@neuralfeed/core/domain';
 import { DEFAULT_BEDTIME_MINUTE } from '@neuralfeed/core/rollup/clock';
-import type { DaySpan } from '../modes';
+import { msByMode, type DaySpan } from '../modes';
 import { expectAccessible } from '../test/axe';
 import {
-  afterRollover,
   BarList,
   DayColumns,
   DayStrip,
+  DEFAULT_BEDTIME_MINUTE as UI_BEDTIME,
+  feedDay,
+  localInstant,
   fromRollover,
   GoalMeter,
   goalLabel,
@@ -27,11 +29,26 @@ import {
 import type { Range } from '.';
 
 const min = 60_000;
+const hour = 60 * min;
+const mon = feedDay('2026-12-14', 'UTC');
+/** An instant on Monday at a local time; hours before 04:00 are the next morning. */
+const at = (h: number, m = 0, day = mon) => day.start + ((h - 4 + 24) % 24) * hour + m * min;
+const span = (from: number, to: number, mode: Mode, site: string): DaySpan => ({
+  start: from,
+  end: to,
+  mode,
+  site,
+});
 const spans: DaySpan[] = [
-  { start: 300, end: 360, mode: 'create', site: 'github.com' },
-  { start: 370, end: 400, mode: 'scroll', site: 'x.com' },
-  { start: 420, end: 450, mode: 'deep_read', site: 'aeon.co' },
+  span(at(9), at(10), 'create', 'github.com'),
+  span(at(10, 10), at(10, 40), 'scroll', 'x.com'),
+  span(at(11), at(11, 30), 'deep_read', 'aeon.co'),
 ];
+const nextDay = (s: DaySpan, days: number): DaySpan => ({
+  ...s,
+  start: s.start + days * 24 * hour,
+  end: s.end + days * 24 * hour,
+});
 
 const byMode = (values: Partial<Record<Mode, number>>): Record<Mode, number> => ({
   create: 0,
@@ -46,7 +63,9 @@ const byMode = (values: Partial<Record<Mode, number>>): Record<Mode, number> => 
 
 describe('DayStrip', () => {
   it('is a roving-tabindex list with a tooltip per span', async () => {
-    const { container } = render(<DayStrip spans={spans} now={600} label="Today by mode" />);
+    const { container } = render(
+      <DayStrip day={mon} spans={spans} now={at(14)} label="Today by mode" />,
+    );
     const items = screen.getAllByRole('listitem');
     expect(items.map((i) => i.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
     expect(items[0]?.getAttribute('aria-label')).toBe('Create · github.com · 09:00–10:00 · 1 h');
@@ -66,6 +85,7 @@ describe('DayStrip', () => {
       const [range, setRange] = useState<Range | null>(null);
       return (
         <DayStrip
+          day={mon}
           spans={spans}
           label="Today"
           range={range}
@@ -79,7 +99,7 @@ describe('DayStrip', () => {
     const { container } = render(<Scrub />);
     screen.getAllByRole('listitem')[0]?.focus();
     await userEvent.keyboard('{Shift>}{ArrowRight}{ArrowRight}{/Shift}');
-    expect(seen.at(-1)).toEqual({ from: 300, to: 450 });
+    expect(seen.at(-1)).toEqual({ from: at(9), to: at(11, 30) });
     expect(container.querySelector('.daystrip-range-box')).not.toBeNull();
     await userEvent.keyboard('{Escape}');
     expect(seen.at(-1)).toBeNull();
@@ -88,16 +108,16 @@ describe('DayStrip', () => {
   it('scrubs by dragging, in 5 minute steps, never past now', () => {
     const onRange = vi.fn();
     const { container } = render(
-      <DayStrip spans={spans} label="Today" now={900} onRange={onRange} />,
+      <DayStrip day={mon} spans={spans} label="Today" now={at(19)} onRange={onRange} />,
     );
     const svg = container.querySelector('svg');
     if (!svg) throw new Error('no svg');
-    // 640 px for 08:00 to 04:00 (240 to 1440): 1 px is 1.875 min.
+    // 640 px for 08:00 to 04:00 (20 h): 1 px is 1.875 min.
     fireEvent.pointerDown(svg, { clientX: 64, pointerId: 1 });
     fireEvent.pointerMove(svg, { clientX: 66 });
     expect(onRange).not.toHaveBeenCalled();
     fireEvent.pointerMove(svg, { clientX: 600 });
-    expect(onRange).toHaveBeenLastCalledWith({ from: 360, to: 900 });
+    expect(onRange).toHaveBeenLastCalledWith({ from: at(10), to: at(19) });
     fireEvent.pointerUp(svg);
     fireEvent.pointerMove(svg, { clientX: 200 });
     expect(onRange).toHaveBeenCalledTimes(1);
@@ -105,16 +125,86 @@ describe('DayStrip', () => {
 
   it('draws a typical day behind, bedtime and no now on a closed day', () => {
     const { container } = render(
-      <DayStrip spans={spans} ghost={spans} label="Monday" bedtime={afterRollover(23 * 60)} />,
+      <DayStrip day={mon} spans={spans} ghost={spans} label="Monday" bedtimeMinute={23 * 60} />,
     );
     expect(container.querySelectorAll('.daystrip-ghost')).toHaveLength(3);
     expect(container.querySelector('.daystrip-bedtime')).not.toBeNull();
     expect(container.querySelector('.daystrip-now')).toBeNull();
   });
+
+  it('skips spans that end before they start, and counts them as nothing', () => {
+    const broken = span(at(12), at(11), 'scroll', 'x.com');
+    render(<DayStrip day={mon} spans={[...spans, broken]} label="Today" />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(msByMode([broken]).scroll).toBe(0);
+  });
+});
+
+describe('daylight saving days', () => {
+  // Paris: clocks go forward at 02:00 on 29 March 2026 and back at 03:00 on 25 October 2026.
+  const spring = feedDay('2026-03-28', 'Europe/Paris');
+  const autumn = feedDay('2026-10-24', 'Europe/Paris');
+  /** From 01:00 to 04:00 on the wall clock, across the change. */
+  const late = (day: typeof spring): DaySpan => ({
+    start: day.end - (day === spring ? 2 : 4) * hour,
+    end: day.end,
+    mode: 'scroll',
+    site: 'x.com',
+  });
+  const widthOf = (day: typeof spring) => {
+    const { container } = render(<DayStrip day={day} spans={[late(day)]} label="Day" />);
+    const item = screen.getByRole('listitem');
+    const width = Number(item.getAttribute('width'));
+    const label = item.getAttribute('aria-label');
+    container.remove();
+    return { width, label };
+  };
+
+  it('is 23 hours in spring and 25 in autumn', () => {
+    expect((spring.end - spring.start) / hour).toBe(23);
+    expect((autumn.end - autumn.start) / hour).toBe(25);
+    // 02:30 never happens on the spring night; 02:30 happens twice in autumn, the first is used.
+    expect(localInstant(spring, 150)).toBeUndefined();
+    expect(localInstant(autumn, 150)).toBe(Date.UTC(2026, 9, 25, 0, 30));
+  });
+
+  it('draws the spring day with its true durations', () => {
+    // 08:00 to 04:00 is 19 h this night; 01:00 to 04:00 is 2 h of it.
+    const { width, label } = widthOf(spring);
+    expect(label).toBe('Scroll · x.com · 01:00–04:00 · 2 h');
+    expect(width).toBeCloseTo((2 / 19) * 640 - 1, 5);
+  });
+
+  it('draws the autumn day with its true durations', () => {
+    // 08:00 to 04:00 is 21 h this night; 01:00 to 04:00 is 4 h of it.
+    const { width, label } = widthOf(autumn);
+    expect(label).toBe('Scroll · x.com · 01:00–04:00 · 4 h');
+    expect(width).toBeCloseTo((4 / 21) * 640 - 1, 5);
+  });
+
+  it('keeps one time scale across a week, so the short day ends early', () => {
+    const days = [spring, feedDay('2026-03-29', 'Europe/Paris')].map((day) => ({
+      day,
+      spans: [],
+    }));
+    const { container } = render(<WeekStrips days={days} interactive={false} />);
+    const tracks = [...container.querySelectorAll('.daystrip-track')].map((t) =>
+      Number(t.getAttribute('width')),
+    );
+    expect(tracks[0]).toBeLessThan(tracks[1] ?? 0);
+    expect((tracks[0] ?? 0) / (tracks[1] ?? 1)).toBeCloseTo(19 / 20, 5);
+  });
 });
 
 describe('WeekStrips', () => {
-  const week = [[], spans, [{ start: 310, end: 340, mode: 'learn', site: 'mdn' }]] as DaySpan[][];
+  const week = [
+    { day: mon, spans: [] },
+    { day: feedDay('2026-12-15', 'UTC'), spans: spans.map((s) => nextDay(s, 1)) },
+    {
+      day: feedDay('2026-12-16', 'UTC'),
+      spans: [nextDay(span(at(9, 10), at(9, 40), 'learn', 'mdn'), 2)],
+    },
+  ];
 
   it('moves between days with Up and Down, at the same time of day', async () => {
     const { container } = render(
@@ -122,7 +212,11 @@ describe('WeekStrips', () => {
         days={week}
         notInstalled={1}
         highlight={1}
-        callout={{ day: 1, span: spans[0] as DaySpan, text: 'Longest focus block, 1 h' }}
+        callout={{
+          day: 1,
+          span: nextDay(spans[0] as DaySpan, 1),
+          text: 'Longest focus block, 1 h',
+        }}
       />,
     );
     expect(screen.getByText('Not installed yet')).toBeDefined();
@@ -268,9 +362,7 @@ describe('Time charts', () => {
     const local = Array.from({ length: 24 }, (_, h) => h);
     expect(fromRollover(local).slice(0, 3)).toEqual([4, 5, 6]);
     expect(fromRollover(local).at(-1)).toBe(3);
-    expect(afterRollover(23 * 60)).toBe(1140);
-    expect(afterRollover(60)).toBe(1260);
-    expect(afterRollover(DEFAULT_BEDTIME_MINUTE)).toBe(1140);
+    expect(UI_BEDTIME).toBe(DEFAULT_BEDTIME_MINUTE);
   });
 
   it('HourStrip labels the peak and the after-bedtime band', async () => {
@@ -323,7 +415,7 @@ describe('Time charts', () => {
   });
 
   it('ModeRing draws one arc per span and the now dot', () => {
-    const { container } = render(<ModeRing spans={spans} now={600} size={22} />);
+    const { container } = render(<ModeRing day={mon} spans={spans} now={at(14)} size={22} />);
     expect(container.querySelectorAll('path')).toHaveLength(3);
     expect(container.querySelector('.modering-now')).not.toBeNull();
   });

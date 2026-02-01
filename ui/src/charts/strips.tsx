@@ -1,33 +1,30 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { scaleLinear } from 'd3-scale';
-import { DAY_ROLLOVER_HOUR } from '@neuralfeed/core/time';
-import { clock, duration, hourLabel } from '../format';
-import { MODE_INFO, modeColor, type DaySpan } from '../modes';
+import { duration } from '../format';
+import { MODE_INFO, modeColor, spanMs, type DaySpan } from '../modes';
+import { clockAt, hourTicks, localInstant, type FeedDay } from './daytime';
 import { grow, useWidth, WEEKDAYS } from './useWidth';
 
 /*
- * Day strips: hand-built SVG on d3-scale (D37). One day runs from 04:00 to 04:00 and every
- * position is minutes after the rollover. Rules: docs/design/system.md, "Data visualisation".
+ * Day strips: hand-built SVG on d3-scale (D37). A day runs from 04:00 to the next 04:00 in
+ * absolute time, so daylight-saving days draw their true 23 or 25 hours. Rules:
+ * docs/design/system.md, "Data visualisation".
  */
 
-const DAY_MINUTES = 1440;
-/** The visible window starts at 08:00 by default. */
-const DEFAULT_FROM = 240;
-
-/** Local minute of the day (bedtime setting) to minutes after the 04:00 rollover. */
-export const afterRollover = (localMinute: number): number =>
-  (localMinute - DAY_ROLLOVER_HOUR * 60 + DAY_MINUTES) % DAY_MINUTES;
-
+const FIVE_MINUTES = 300_000;
 /** 23:00, core's DEFAULT_BEDTIME_MINUTE (rollup/clock imports zod, so it is not imported here). */
-const DEFAULT_BEDTIME = afterRollover(23 * 60);
+export const DEFAULT_BEDTIME_MINUTE = 23 * 60;
+/** The visible window starts at 08:00 local. */
+const windowStart = (day: FeedDay) => localInstant(day, 8 * 60) ?? day.start;
 
+/** A selected stretch, in epoch ms. */
 export interface Range {
   from: number;
   to: number;
 }
 
-export const spanText = (s: DaySpan, day?: string): string =>
-  `${day ? day + ' · ' : ''}${MODE_INFO[s.mode].name} · ${s.site} · ${clock(s.start)}–${clock(s.end)} · ${duration((s.end - s.start) * 60_000)}`;
+export const spanText = (s: DaySpan, timeZone: string, day?: string): string =>
+  `${day ? day + ' · ' : ''}${MODE_INFO[s.mode].name} · ${s.site} · ${clockAt(s.start, timeZone)}–${clockAt(s.end, timeZone)} · ${duration(spanMs(s))}`;
 
 /** Arrow keys move between spans; Home and End jump to the ends. The next index, or null. */
 export function stepIndex(key: string, i: number, n: number): number | null {
@@ -53,29 +50,32 @@ function Tip({ x, width, children }: { x: number; width: number; children: React
  * strip scrubs: drag across it, or Shift and the arrow keys; Escape clears.
  */
 export function DayStrip({
+  day,
   spans,
   now,
   height = 40,
   axis = true,
-  bedtime = DEFAULT_BEDTIME,
+  bedtimeMinute = DEFAULT_BEDTIME_MINUTE,
   label,
-  from = DEFAULT_FROM,
-  to = DAY_MINUTES,
+  from = windowStart(day),
+  to = day.end,
   ghost,
   range,
   onRange,
 }: {
+  day: FeedDay;
   spans: readonly DaySpan[];
-  /** Minutes after 04:00; later time is drawn as not yet happened. */
+  /** Later time is drawn as not yet happened. */
   now?: number;
   height?: number;
   axis?: boolean;
-  /** Minutes after 04:00 (see afterRollover). */
-  bedtime?: number;
+  /** Local minute bedtime starts (23:00 is 1380). */
+  bedtimeMinute?: number;
   label: string;
+  /** Visible window, epoch ms; 08:00 to the end of the day by default. */
   from?: number;
   to?: number;
-  /** A typical day, drawn at 25% behind this one. */
+  /** A typical day, mapped onto this day's times, drawn at 25% behind it. */
   ghost?: readonly DaySpan[];
   range?: Range | null;
   onRange?: (range: Range | null) => void;
@@ -85,17 +85,21 @@ export function DayStrip({
   const [anchor, setAnchor] = useState<number | null>(null);
   const drag = useRef<number | null>(null);
   const x = scaleLinear().domain([from, to]).range([0, w]);
-  const step = w < 420 ? 480 : 240;
-  const ticks = [from];
-  for (let m = Math.ceil((from + 1) / step) * step; m < to; m += step) ticks.push(m);
-  // A cropped strip ends at now + 1 h; the now label marks that end instead.
-  if (to % 60 === 0) ticks.push(to);
-  const shown = spans.filter((s) => s.end > from);
-  const minuteAt = (clientX: number) => {
+  const tz = day.timeZone;
+  const bedtime = localInstant(day, bedtimeMinute);
+  const ticks = [
+    ...new Set([
+      from,
+      ...hourTicks(day, from, to, w < 420 ? 8 : 4),
+      ...(to === day.end ? [to] : []),
+    ]),
+  ];
+  const shown = spans.filter((s) => s.end > from && s.end > s.start);
+  const instantAt = (clientX: number) => {
     const box = ref.current?.getBoundingClientRect();
     if (!box) return from;
-    const m = x.invert(clientX - box.left);
-    return Math.round(Math.max(from, Math.min(now ?? to, m)) / 5) * 5;
+    const t = Math.max(from, Math.min(now ?? to, x.invert(clientX - box.left)));
+    return day.start + Math.round((t - day.start) / FIVE_MINUTES) * FIVE_MINUTES;
   };
   const onKey = (e: KeyboardEvent<SVGRectElement>, i: number) => {
     if (e.key === 'Escape' && range) {
@@ -129,13 +133,13 @@ export function DayStrip({
           onPointerDown={(e) => {
             if (!onRange) return;
             if (e.target instanceof Element) e.target.setPointerCapture(e.pointerId);
-            drag.current = minuteAt(e.clientX);
+            drag.current = instantAt(e.clientX);
           }}
           onPointerMove={(e) => {
             if (drag.current === null || !onRange) return;
-            const m = minuteAt(e.clientX);
-            if (Math.abs(m - drag.current) >= 10)
-              onRange({ from: Math.min(drag.current, m), to: Math.max(drag.current, m) });
+            const t = instantAt(e.clientX);
+            if (Math.abs(t - drag.current) >= 2 * FIVE_MINUTES)
+              onRange({ from: Math.min(drag.current, t), to: Math.max(drag.current, t) });
           }}
           onPointerUp={() => {
             drag.current = null;
@@ -167,7 +171,7 @@ export function DayStrip({
                 <rect
                   key={i}
                   role="listitem"
-                  aria-label={spanText(s)}
+                  aria-label={spanText(s, tz)}
                   tabIndex={i === (active ?? shown.length - 1) ? 0 : -1}
                   className="daystrip-span"
                   style={{ ...grow(i), fill: modeColor(s.mode) }}
@@ -214,7 +218,7 @@ export function DayStrip({
               />
             </g>
           )}
-          {bedtime > from && bedtime < to && (
+          {bedtime !== undefined && bedtime > from && bedtime < to && (
             <g
               className="daystrip-bedtime"
               transform={`translate(${Math.round(x(bedtime)) + 0.5},0)`}
@@ -227,7 +231,7 @@ export function DayStrip({
               <line y1={-4} y2={height + 4} />
               {axis && height >= 40 && (
                 <text y={height + 16} textAnchor="middle" className="daystrip-now-label">
-                  {clock(now)}
+                  {clockAt(now, tz)}
                 </text>
               )}
             </g>
@@ -235,14 +239,14 @@ export function DayStrip({
           {axis && (
             <g className="axis" transform={`translate(0,${height + 16})`}>
               {ticks
-                .filter((m) => now === undefined || height < 40 || Math.abs(x(m) - x(now)) > 36)
-                .map((m) => (
+                .filter((t) => now === undefined || height < 40 || Math.abs(x(t) - x(now)) > 36)
+                .map((t) => (
                   <text
-                    key={m}
-                    x={x(m)}
-                    textAnchor={m === from ? 'start' : m === to ? 'end' : 'middle'}
+                    key={t}
+                    x={x(t)}
+                    textAnchor={t === from ? 'start' : t === to ? 'end' : 'middle'}
                   >
-                    {hourLabel(m / 60)}
+                    {clockAt(t, tz)}
                   </text>
                 ))}
             </g>
@@ -251,7 +255,7 @@ export function DayStrip({
       )}
       {tip && (
         <Tip x={x((Math.max(from, tip.start) + tip.end) / 2)} width={w}>
-          {spanText(tip)}
+          {spanText(tip, tz)}
         </Tip>
       )}
     </figure>
@@ -259,29 +263,37 @@ export function DayStrip({
 }
 
 export interface Callout {
+  /** Index into `days`. */
   day: number;
   span: DaySpan;
   text: string;
 }
 
-/** Seven days stacked on one shared axis, Monday first. Up and Down move between days. */
+export interface WeekDay {
+  day: FeedDay;
+  spans: readonly DaySpan[];
+}
+
+/**
+ * Seven days stacked, Monday first, on one time scale from 08:00: every row has the same pixels
+ * per hour, so a daylight-saving day ends an hour early or late instead of being stretched. Up
+ * and Down move between days.
+ */
 export function WeekStrips({
   days,
   highlight,
-  from = DEFAULT_FROM,
-  bedtime = DEFAULT_BEDTIME,
+  bedtimeMinute = DEFAULT_BEDTIME_MINUTE,
   rowH = 22,
   gap = 10,
   callout,
   interactive = true,
   notInstalled = 0,
 }: {
-  days: readonly (readonly DaySpan[])[];
+  days: readonly WeekDay[];
   highlight?: number;
   /** Leading days before NeuralFeed was installed: hatched and labelled, never read as empty. */
   notInstalled?: number;
-  from?: number;
-  bedtime?: number;
+  bedtimeMinute?: number;
   rowH?: number;
   gap?: number;
   /** One span outlined and labelled, such as the longest focus block. */
@@ -293,14 +305,28 @@ export function WeekStrips({
   const svg = useRef<SVGSVGElement>(null);
   const hatchId = 'hatch' + useId().replace(/:/g, '');
   const labelW = 40;
-  const x = scaleLinear().domain([from, DAY_MINUTES]).range([labelW, w]);
-  const step = w < 520 ? 480 : 240;
-  const ticks: number[] = [];
-  // From the first hour shown, so 08:00 keeps its tick on a phone too.
-  for (let m = from; m <= DAY_MINUTES; m += step) ticks.push(m);
+  const starts = days.map((d) => windowStart(d.day));
+  const longest = Math.max(1, ...days.map((d, i) => d.day.end - (starts[i] ?? d.day.start)));
+  const x = scaleLinear().domain([0, longest]).range([labelW, w]);
+  /** x of an instant on row `d`: time since that row's 08:00. */
+  const xAt = (d: number, t: number) => x(t - (starts[d] ?? 0));
+  // Ticks and the bedtime line come from a 24-hour row when there is one.
+  const refIndex = Math.max(
+    0,
+    days.findIndex((d) => d.day.end - d.day.start === 86_400_000),
+  );
+  const ref0 = days[refIndex];
+  const ticks = ref0
+    ? hourTicks(ref0.day, starts[refIndex] ?? ref0.day.start, ref0.day.end, w < 520 ? 8 : 4)
+    : [];
+  if (ref0 && starts[refIndex] !== undefined && !ticks.includes(starts[refIndex]))
+    ticks.unshift(starts[refIndex]);
+  const bedtime = ref0 ? localInstant(ref0.day, bedtimeMinute) : undefined;
   const top = callout ? 30 : 0;
   const h = top + days.length * (rowH + gap) + 16;
-  const visible = days.map((spans) => spans.filter((s) => s.end > from));
+  const visible = days.map((d, i) =>
+    d.spans.filter((s) => s.end > (starts[i] ?? 0) && s.end > s.start),
+  );
   const focusAt = (d: number, i: number) => {
     setActive([d, i]);
     svg.current?.querySelector<SVGElement>(`[data-span="${d}-${i}"]`)?.focus();
@@ -314,8 +340,8 @@ export function WeekStrips({
       const target = visible[nd];
       if (!target?.length) return;
       // Same time of day on the next row: the span nearest the middle of this one.
-      const mid = (here.start + here.end) / 2;
-      const dist = (s: DaySpan) => Math.abs((s.start + s.end) / 2 - mid);
+      const mid = xAt(d, (here.start + here.end) / 2);
+      const dist = (s: DaySpan) => Math.abs(xAt(nd, (s.start + s.end) / 2) - mid);
       let best = 0;
       target.forEach((s, j) => {
         if (dist(s) < dist(target[best] ?? s)) best = j;
@@ -329,7 +355,9 @@ export function WeekStrips({
     focusAt(d, next);
   };
   const tip = active ? visible[active[0]]?.[active[1]] : undefined;
+  const tipDay = active ? days[active[0]] : undefined;
   const firstFocusable = visible.findIndex((r) => r.length > 0);
+  const end = ref0?.day.end;
   return (
     <figure className="weekstrips" ref={ref}>
       {w > 0 && (
@@ -355,120 +383,139 @@ export function WeekStrips({
             </defs>
           )}
           <g transform={`translate(0,${top})`}>
-            {ticks.map((m) => (
+            {ticks.map((t) => (
               <line
-                key={m}
+                key={t}
                 className="weekstrips-tick"
-                x1={x(m)}
-                x2={x(m)}
+                x1={xAt(refIndex, t)}
+                x2={xAt(refIndex, t)}
                 y1={0}
                 y2={h - 16 - top}
               />
             ))}
-            <line
-              className="weekstrips-bedtime"
-              x1={x(bedtime)}
-              x2={x(bedtime)}
-              y1={-2}
-              y2={h - 16 - top}
-            />
-            {visible.map((spans, d) => (
-              <g
-                key={d}
-                transform={`translate(0,${d * (rowH + gap)})`}
-                className={d === highlight ? 'is-highlight' : undefined}
-                {...(interactive &&
-                  spans.length > 0 && { role: 'list', 'aria-label': WEEKDAYS[d] })}
-              >
-                <text className="weekstrips-day" x={0} y={rowH / 2} dy="0.35em" aria-hidden="true">
-                  {WEEKDAYS[d]}
-                </text>
-                <rect
-                  x={labelW}
-                  y={0}
-                  width={w - labelW}
-                  height={rowH}
-                  rx={4}
-                  className="daystrip-track"
-                  style={d < notInstalled ? { fill: `url(#${hatchId})` } : undefined}
-                />
-                {d < notInstalled && (
-                  <text className="weekstrips-note" x={labelW + 8} y={rowH / 2} dy="0.35em">
-                    Not installed yet
+            {bedtime !== undefined && (
+              <line
+                className="weekstrips-bedtime"
+                x1={xAt(refIndex, bedtime)}
+                x2={xAt(refIndex, bedtime)}
+                y1={-2}
+                y2={h - 16 - top}
+              />
+            )}
+            {visible.map((spans, d) => {
+              const row = days[d];
+              const rowEnd = row ? xAt(d, row.day.end) : w;
+              return (
+                <g
+                  key={d}
+                  transform={`translate(0,${d * (rowH + gap)})`}
+                  className={d === highlight ? 'is-highlight' : undefined}
+                  {...(interactive &&
+                    spans.length > 0 && { role: 'list', 'aria-label': WEEKDAYS[d] })}
+                >
+                  <text
+                    className="weekstrips-day"
+                    x={0}
+                    y={rowH / 2}
+                    dy="0.35em"
+                    aria-hidden="true"
+                  >
+                    {WEEKDAYS[d]}
                   </text>
-                )}
-                {spans.map((s, i) => {
-                  const x0 = x(Math.max(from, s.start));
-                  const isActive = active?.[0] === d && active[1] === i;
-                  const focusable = active ? isActive : d === firstFocusable && i === 0;
-                  return (
-                    <rect
-                      key={i}
-                      data-span={`${d}-${i}`}
-                      className="daystrip-span"
-                      style={{ ...grow(d * 2 + i * 0.25), fill: modeColor(s.mode) }}
-                      x={x0}
-                      y={0}
-                      width={Math.max(1.5, x(s.end) - x0 - 1)}
-                      height={rowH}
-                      {...(interactive && {
-                        role: 'listitem',
-                        'aria-label': spanText(s, WEEKDAYS[d]),
-                        tabIndex: focusable ? 0 : -1,
-                        onFocus: () => {
-                          setActive([d, i]);
-                        },
-                        onBlur: () => {
-                          setActive(null);
-                        },
-                        onPointerEnter: () => {
-                          setActive([d, i]);
-                        },
-                        onPointerLeave: () => {
-                          setActive(null);
-                        },
-                        onKeyDown: (e: KeyboardEvent<SVGRectElement>) => {
-                          onKey(e, d, i);
-                        },
-                      })}
-                    />
-                  );
-                })}
-              </g>
-            ))}
+                  <rect
+                    x={labelW}
+                    y={0}
+                    width={Math.max(0, rowEnd - labelW)}
+                    height={rowH}
+                    rx={4}
+                    className="daystrip-track"
+                    style={d < notInstalled ? { fill: `url(#${hatchId})` } : undefined}
+                  />
+                  {d < notInstalled && (
+                    <text className="weekstrips-note" x={labelW + 8} y={rowH / 2} dy="0.35em">
+                      Not installed yet
+                    </text>
+                  )}
+                  {spans.map((s, i) => {
+                    const x0 = xAt(d, Math.max(starts[d] ?? 0, s.start));
+                    const isActive = active?.[0] === d && active[1] === i;
+                    const focusable = active ? isActive : d === firstFocusable && i === 0;
+                    return (
+                      <rect
+                        key={i}
+                        data-span={`${d}-${i}`}
+                        className="daystrip-span"
+                        style={{ ...grow(d * 2 + i * 0.25), fill: modeColor(s.mode) }}
+                        x={x0}
+                        y={0}
+                        width={Math.max(1.5, xAt(d, s.end) - x0 - 1)}
+                        height={rowH}
+                        {...(interactive && {
+                          role: 'listitem',
+                          'aria-label': spanText(s, row?.day.timeZone ?? 'UTC', WEEKDAYS[d]),
+                          tabIndex: focusable ? 0 : -1,
+                          onFocus: () => {
+                            setActive([d, i]);
+                          },
+                          onBlur: () => {
+                            setActive(null);
+                          },
+                          onPointerEnter: () => {
+                            setActive([d, i]);
+                          },
+                          onPointerLeave: () => {
+                            setActive(null);
+                          },
+                          onKeyDown: (e: KeyboardEvent<SVGRectElement>) => {
+                            onKey(e, d, i);
+                          },
+                        })}
+                      />
+                    );
+                  })}
+                </g>
+              );
+            })}
             {callout && (
               <g className="weekstrips-callout" aria-hidden="true">
                 <rect
-                  x={x(callout.span.start) - 3}
+                  x={xAt(callout.day, callout.span.start) - 3}
                   y={callout.day * (rowH + gap) - 3}
-                  width={x(callout.span.end) - x(callout.span.start) + 5}
+                  width={
+                    xAt(callout.day, callout.span.end) - xAt(callout.day, callout.span.start) + 5
+                  }
                   height={rowH + 6}
                   rx={6}
                 />
                 <line
-                  x1={x(callout.span.start) + 1}
-                  x2={x(callout.span.start) + 1}
+                  x1={xAt(callout.day, callout.span.start) + 1}
+                  x2={xAt(callout.day, callout.span.start) + 1}
                   y1={callout.day * (rowH + gap) - 3}
                   y2={-14}
                 />
-                <text x={x(callout.span.start) + 1} y={-20}>
+                <text x={xAt(callout.day, callout.span.start) + 1} y={-20}>
                   {callout.text}
                 </text>
               </g>
             )}
           </g>
-          <g className="axis" transform={`translate(0,${h - 2})`}>
-            {ticks.map((m) => (
-              <text key={m} x={x(m)} textAnchor={m === DAY_MINUTES ? 'end' : 'middle'}>
-                {hourLabel(m / 60)}
-              </text>
-            ))}
-          </g>
+          {ref0 && (
+            <g className="axis" transform={`translate(0,${h - 2})`}>
+              {ticks.map((t) => (
+                <text key={t} x={xAt(refIndex, t)} textAnchor={t === end ? 'end' : 'middle'}>
+                  {clockAt(t, ref0.day.timeZone)}
+                </text>
+              ))}
+            </g>
+          )}
         </svg>
       )}
-      {tip && active && (
-        <Tip x={x((Math.max(from, tip.start) + tip.end) / 2)} width={w}>
-          {spanText(tip, WEEKDAYS[active[0]])}
+      {tip && active && tipDay && (
+        <Tip
+          x={xAt(active[0], (Math.max(starts[active[0]] ?? 0, tip.start) + tip.end) / 2)}
+          width={w}
+        >
+          {spanText(tip, tipDay.day.timeZone, WEEKDAYS[active[0]])}
         </Tip>
       )}
     </figure>

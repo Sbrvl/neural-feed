@@ -10,11 +10,12 @@ export {
   isActiveMode,
   modeColor,
   msByMode,
+  clipSpans,
+  spanMs,
   type DaySpan,
   type Mode,
 } from './modes';
 export {
-  clock,
   duration,
   durationDelta,
   durationSpoken,
