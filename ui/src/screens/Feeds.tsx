@@ -25,6 +25,7 @@ import {
   metrics,
   rangeLabel,
   shortDate,
+  sourceShares,
   totals,
   weekDays,
 } from '../dashboard/model';
@@ -109,7 +110,7 @@ function FeedsView({ data }: { data: FeedsData }) {
   const now = metrics(data.feeds);
   const before = metrics(data.before);
   const t = totals(data.feeds);
-  const all = sourceSharesOf(t);
+  const all = sourceShares(t.msBySource);
   const dailyFeed = daily(data, (r) => totals(r).attendedMs);
   const dailyLongest = daily(data, (r) => Math.max(0, ...totals(r).sessionMs));
   const longestDay = dailyLongest.indexOf(Math.max(0, ...dailyLongest));
@@ -227,15 +228,6 @@ function FeedsView({ data }: { data: FeedsData }) {
     </div>
   );
 }
-
-const sourceSharesOf = (t: ReturnType<typeof totals>) => {
-  const sum = Object.values(t.msBySource).reduce((a, b) => a + b, 0) || 1;
-  return {
-    chosen: (t.msBySource.suggested + t.msBySource.sponsored) / sum,
-    sponsored: t.msBySource.sponsored / sum,
-    unknown: t.msBySource.unknown / sum,
-  };
-};
 
 /** The format with the most time, as one line. */
 function headline(p: PlatformWeek): string {

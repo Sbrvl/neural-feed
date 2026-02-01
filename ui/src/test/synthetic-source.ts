@@ -1,4 +1,6 @@
+import { SOURCES, type Source } from '@neuralfeed/core/constants';
 import type { DailyRollup, Impression } from '@neuralfeed/core/domain';
+import { chosenForYou } from '@neuralfeed/core/metrics/registry';
 import { generateSyntheticData, syntheticRollups } from '@neuralfeed/core/fixtures/synthetic';
 import { dayKey, type DayKey } from '@neuralfeed/core/time';
 import type { CreatorTime, DataSource, FeedSession, UiSettings } from '../data';
@@ -35,10 +37,9 @@ export const SETTINGS: UiSettings = {
 const inRange = (day: string, r: { from: string; to: string }) => day >= r.from && day <= r.to;
 
 function chosen(impressions: readonly Impression[]): number | null {
-  const total = impressions.reduce((a, i) => a + i.attendedMs, 0);
-  if (total === 0) return null;
-  const mine = impressions.filter((i) => i.source === 'suggested' || i.source === 'sponsored');
-  return mine.reduce((a, i) => a + i.attendedMs, 0) / total;
+  const ms = Object.fromEntries(SOURCES.map((s) => [s, 0])) as Record<Source, number>;
+  for (const i of impressions) ms[i.source] += i.attendedMs;
+  return chosenForYou(ms);
 }
 
 /**
