@@ -1,6 +1,6 @@
 import { createApiClient } from '../api/client';
 import type { AnalysisResult } from '../api/schema';
-import type { PendingUpload } from '../db';
+import type { PendingUpload, ResultSource } from '../db';
 import { demoResult } from '../demo/fixtures';
 import type { Connection } from '../settings';
 
@@ -10,6 +10,10 @@ export const DEMO_LATENCY_MS = 600;
 /** Identifies where clips go, so a clip is never sent somewhere other than where it was recorded for. */
 export function targetOf(connection: Connection): string {
   return connection.mode === 'demo' ? 'demo' : connection.serverUrl;
+}
+
+export function sourceOf(target: string): ResultSource {
+  return target === 'demo' ? 'demo' : 'server';
 }
 
 export function analyzerFor(

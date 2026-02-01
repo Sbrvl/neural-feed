@@ -187,8 +187,9 @@ export function createSessionController(deps: ControllerDeps) {
   async function analysisResult(settled: ClipSettled): Promise<void> {
     const { outcome } = settled;
     if (outcome.ok) {
-      const { sessionId, clipId, platform, recordedAt } = settled;
-      await deps.results.add({ sessionId, clipId, platform, recordedAt, result: outcome.result });
+      const { source, sessionId, clipId, platform, recordedAt } = settled;
+      const result = outcome.result;
+      await deps.results.add({ source, sessionId, clipId, platform, recordedAt, result });
       await resultsChangedAt.setValue(deps.now());
       const state = await sessionState.getValue();
       if (state.error) await sessionState.setValue({ ...state, error: null });
