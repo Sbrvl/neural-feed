@@ -1,0 +1,6 @@
+/* Hide recommendations on Reddit: Popular links and recommended posts and communities. */
+a[href='/r/popular/'],
+shreddit-post[recommendation-source],
+community-recommendation {
+  display: none !important;
+}
