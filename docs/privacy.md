@@ -8,6 +8,7 @@ NeuralFeed is a free, open-source browser extension. It has no accounts, no anal
 |---|---|---|---|
 | Video and audio of one tab | Only while you run a session you started, in the tab you started it in | Only to the inference server URL you configured | The server deletes each clip after scoring it |
 | A random clip id | With each clip | Same server | Used to deduplicate retries; kept in server memory for at most one hour |
+| Recorded clips waiting to upload | While the server is busy or unreachable | Your browser's IndexedDB, at most five clips | Until uploaded, or deleted once ten minutes have passed since it was queued (checked whenever a session runs), or by Delete everything |
 | Analysis results (numbers) | After each clip | Your browser's IndexedDB | Until you delete them |
 | Settings (mode, server URL, API key) | When you save them | `chrome.storage.local` on your device | Until you change or remove them |
 
