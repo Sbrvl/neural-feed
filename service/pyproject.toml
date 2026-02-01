@@ -8,7 +8,6 @@ requires-python = ">=3.11,<3.12"
 dependencies = [
     "fastapi>=0.115",
     "limits>=4.0",
-    "nilearn>=0.11",
     "numpy>=2.0",
     "pydantic>=2.10",
     "pydantic-settings>=2.8",
@@ -25,9 +24,13 @@ tribe = [
 ]
 
 [dependency-groups]
+# Only needed to rebuild the packaged atlas file from the CBIG annotations.
+atlas = ["nibabel>=5.3"]
 dev = [
     "httpx>=0.28",
     "mypy>=1.15",
+    # tribe_compat builds DataFrames; the tribe extra brings pandas through tribev2.
+    "pandas>=2.2",
     "pytest>=8.3",
     "ruff>=0.11",
 ]
@@ -56,8 +59,9 @@ plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["nilearn.*", "pandas.*", "tribev2.*"]
+module = ["nibabel.*", "pandas.*", "tribev2.*"]
 ignore_missing_imports = true
+follow_imports = "skip"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
