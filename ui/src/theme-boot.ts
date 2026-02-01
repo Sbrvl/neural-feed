@@ -16,10 +16,11 @@ export function applyTheme(preference: ThemePreference, root: HTMLElement): void
   else root.dataset.theme = preference;
 }
 
-export function bootTheme(storage: Storage, root: HTMLElement): void {
+// Not named "storage": the extension's build auto-imports WXT's storage under that name.
+export function bootTheme(store: Storage, root: HTMLElement): void {
   let cached: string | null = null;
   try {
-    cached = storage.getItem(THEME_CACHE_KEY);
+    cached = store.getItem(THEME_CACHE_KEY);
   } catch (error) {
     // Storage can be blocked; the page then follows the system scheme until settings load.
     console.warn('NeuralFeed could not read the cached theme', error);
