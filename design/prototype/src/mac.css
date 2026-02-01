@@ -149,6 +149,10 @@
   font-size: 12px;
   font-weight: 500;
 }
+.macwin-status .menubar-glyph {
+  flex: none;
+  color: var(--accent);
+}
 .macwin-status small {
   display: block;
   color: var(--text-3);
