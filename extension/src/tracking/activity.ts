@@ -85,16 +85,28 @@ export function createActivityMonitor(doc: Document, elapsed: () => number): Act
   const onInput = () => {
     lastInputAt = elapsed();
   };
-  const onKeyDown = (event: KeyboardEvent) => {
-    lastInputAt = elapsed();
-    if (event.repeat || !isWritingTarget(event.composedPath()[0] ?? event.target)) return;
+  const count = (event: Event) => {
+    const path = event.composedPath();
+    // closest() stops at shadow roots; the composed path also holds the hosts above them.
+    if (path.some((node) => node instanceof Element && node.matches(PASSWORD_MANAGER_UI))) return;
+    if (!isWritingTarget(path[0] ?? event.target)) return;
     recent.push(lastInputAt);
     untaken++;
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    lastInputAt = elapsed();
+    // An IME sends a keydown per candidate key; its composition counts once, when it ends.
+    if (!event.repeat && !event.isComposing) count(event);
+  };
+  const onCompositionEnd = (event: CompositionEvent) => {
+    lastInputAt = elapsed();
+    count(event);
   };
 
   const options = { capture: true, passive: true };
   for (const type of INPUT_EVENTS) doc.addEventListener(type, onInput, options);
   doc.addEventListener('keydown', onKeyDown, options);
+  doc.addEventListener('compositionend', onCompositionEnd, options);
 
   return {
     get lastInputAt() {
@@ -112,6 +124,7 @@ export function createActivityMonitor(doc: Document, elapsed: () => number): Act
     dispose() {
       for (const type of INPUT_EVENTS) doc.removeEventListener(type, onInput, options);
       doc.removeEventListener('keydown', onKeyDown, options);
+      doc.removeEventListener('compositionend', onCompositionEnd, options);
     },
   };
 }
