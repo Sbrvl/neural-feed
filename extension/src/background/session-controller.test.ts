@@ -118,6 +118,18 @@ describe('session controller', () => {
     expect(deps.closeRecorder).not.toHaveBeenCalled();
   });
 
+  it('answers the recorder while a clip change waits on it', async () => {
+    // Like the real recorder: a split waits until the recorder has its capture config.
+    const { deps, controller } = setup({
+      splitClip: vi.fn(async () => {
+        await controller.captureConfig();
+      }),
+    });
+    await controller.start();
+    await expect(controller.clipChanged(7)).resolves.toBeUndefined();
+    expect(deps.splitClip).toHaveBeenCalled();
+  });
+
   it('runs overlapping starts one after the other', async () => {
     const { deps, controller } = setup();
     await Promise.all([controller.start(), controller.start()]);
