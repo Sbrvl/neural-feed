@@ -51,6 +51,33 @@ async def test_workspace_is_removed_even_on_error() -> None:
     assert not used[0].exists()
 
 
+def _encoders() -> str:
+    return subprocess.run(
+        ["ffmpeg", "-hide_banner", "-encoders"],  # noqa: S607
+        capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("video", "audio"),
+    [("libvpx", "libopus"), ("libvpx-vp9", "vorbis"), ("libsvtav1", "libopus")],
+)
+async def test_every_browser_webm_codec_decodes(tmp_path: Path, video: str, audio: str) -> None:
+    missing = [codec for codec in (video, audio) if f" {codec} " not in _encoders()]
+    if missing:
+        pytest.skip(f"this ffmpeg cannot encode {missing}")
+    clip = tmp_path / "clip.webm"
+    subprocess.run(  # noqa: S603
+        ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=5",  # noqa: S607
+         "-f", "lavfi", "-i", "sine", "-t", "1", "-c:v", video, "-c:a", audio,
+         "-strict", "experimental", "-ac", "2", str(clip)],
+        check=True,
+    )  # fmt: skip
+    async with workspace() as workdir:
+        prepared = await prepare(clip.read_bytes(), workdir, max_duration_s=10)
+    assert prepared.modality == "audiovisual"
+
+
 async def test_codecs_outside_the_webm_set_are_refused(tmp_path: Path) -> None:
     clip = tmp_path / "mpeg4.mkv"
     subprocess.run(  # noqa: S603
