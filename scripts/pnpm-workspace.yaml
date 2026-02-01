@@ -1,0 +1,5 @@
+allowBuilds:
+  esbuild: true
+  # Ships its CPU binaries in the package; the install script only fetches GPU builds.
+  onnxruntime-node: false
+  protobufjs: false
