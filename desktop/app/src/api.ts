@@ -19,11 +19,13 @@ export interface Today {
   byMode: Partial<Record<Mode, number>>;
   current: Mode | null;
   pausedUntil: number | null;
+  focusUntil: number | null;
 }
 
 export interface SettingsView {
   extensionId: string | null;
   excludedApps: string[];
+  distractionApps: string[];
   launchAtLogin: boolean;
 }
 
@@ -45,7 +47,10 @@ export const api = {
   setExcludedApps: (apps: string[]) => invoke<null>('set_excluded_apps', { apps }),
   listApps: () => invoke<AppInfo[]>('list_apps'),
   connectChrome: (extensionId: string) => invoke<string>('connect_chrome', { extensionId }),
-  openDashboard: () => invoke<null>('open_dashboard'),
+  openWindow: (route: string) => invoke<null>('open_window', { route }),
+  startFocus: (minutes: number) => invoke<number>('start_focus', { minutes }),
+  stopFocus: () => invoke<null>('stop_focus'),
+  setDistractionApps: (apps: string[]) => invoke<null>('set_distraction_apps', { apps }),
   quit: () => invoke<null>('quit'),
 };
 

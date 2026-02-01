@@ -1,55 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
-import { api, errorMessage, type Today as TodayData } from './api';
-import { dateLabel, dayStart } from './format';
+import { useState } from 'react';
+import { api } from './api';
+import { dateLabel } from './format';
 import { Icon, Mark } from './icons';
 import { Settings } from './Settings';
 import { Today } from './Today';
+import { useToday } from './useToday';
 
-const REFRESH_MS = 5_000;
-
+/** The tray panel. */
 export function App() {
   const [view, setView] = useState<'today' | 'settings'>('today');
-  const [today, setToday] = useState<TodayData | null>(null);
-  const [connected, setConnected] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      const [data, settings] = await Promise.all([
-        api.today(dayStart(new Date())),
-        api.getSettings(),
-      ]);
-      setToday(data);
-      setConnected(settings.extensionId !== null);
-      setError(null);
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, []);
-
-  useEffect(() => {
-    const tick = () => {
-      if (document.visibilityState === 'visible') void refresh();
-    };
-    const first = window.setTimeout(tick, 0);
-    const timer = window.setInterval(tick, REFRESH_MS);
-    const onFocus = () => void refresh();
-    window.addEventListener('focus', onFocus);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
-    };
-  }, [refresh]);
-
-  const run = (action: () => Promise<unknown>) => {
-    action().then(refresh, (caught: unknown) => {
-      setError(errorMessage(caught));
-    });
-  };
+  const { today, error, setError, run } = useToday();
 
   return (
-    <main className="panel" aria-label="NeuralFeed desktop">
+    <main className="panel" aria-label="NeuralFeed">
       <header className="panel-head">
         {view === 'settings' ? (
           <button
@@ -58,7 +21,6 @@ export function App() {
             aria-label="Back to today"
             onClick={() => {
               setView('today');
-              void refresh();
             }}
           >
             <Icon name="chevronLeft" />
@@ -92,20 +54,20 @@ export function App() {
       )}
 
       {view === 'settings' ? (
-        <Settings onError={setError} />
+        <div className="panel-body">
+          <Settings onError={setError} />
+        </div>
       ) : (
         <Today
           today={today}
-          connected={connected}
           onPause={() => {
             run(() => api.pause(60));
           }}
           onResume={() => {
             run(api.resume);
           }}
-          onOpenDashboard={() => {
-            if (connected) run(api.openDashboard);
-            else setView('settings');
+          onOpenApp={() => {
+            run(() => api.openWindow('today'));
           }}
         />
       )}
