@@ -3645,7 +3645,56 @@ fieldset.field {
   display: none;
 }
 @media (max-width: 760px) {
-  /* Chosen for you and the intention stay, stacked under the feed. */
+  /* Narrow: each session is a stacked row, not a squeezed table.
+     Feed and length on top, then when, then chosen for you and the intention. */
+  .sessions,
+  .sessions tbody {
+    display: block;
+  }
+  .sessions thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sessions tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'feed length' 'when when';
+    column-gap: var(--space-3);
+    row-gap: 2px;
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .sessions tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .sessions tbody td,
+  .sessions tbody td:first-child,
+  .sessions tbody td:last-child {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .sessions tbody td:nth-child(1) {
+    grid-area: when;
+    order: 3;
+    color: var(--text-2);
+    font-size: var(--type-label-size);
+  }
+  .sessions tbody td:nth-child(2) {
+    grid-area: feed;
+  }
+  .sessions tbody td:nth-child(4) {
+    grid-area: length;
+    align-self: start;
+    font-weight: var(--weight-medium);
+  }
+  .sessions-time-inline {
+    display: inline;
+    margin-left: var(--space-1-5);
+  }
   .sessions-meta-inline {
     display: block;
     margin-top: 2px;
