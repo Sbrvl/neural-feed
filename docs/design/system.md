@@ -97,7 +97,7 @@ Warm neutrals, one indigo accent. Every token is a `light-dark()` pair, so `colo
 
 **One accent.** Indigo marks what you can do: the primary button, the selected tab, a switch that is on, focus. It never encodes data, and it never means "good".
 
-**Neutral up/down.** A delta is mono text in `--text-2`: a small filled triangle, the amount, then "vs last week" in `--text-3`. The triangle points up or down in the same colour. Shares are compared in points ("6 pts"), durations in minutes. A change under 1 point or 1 minute reads "within 1 pt" with no triangle. Screen readers get "6 points more than last week".
+**Neutral up/down.** A delta is mono text in `--text-2`: a small filled triangle, the amount, then what it compares with ("vs the week before", "vs Mon to Sat last week") in `--text-3`. **Tile footer, web and Mac:** the delta sits under the figure with its comparison on its own line; the foot of the tile is the day columns or a one-line note, never a comparison written as a note. Tile titles on a screen are all links to their drill-down or none are. The triangle points up or down in the same colour. Shares are compared in points ("6 pts"), durations in minutes. A change under 1 point or 1 minute reads "within 1 pt" with no triangle. Screen readers get "6 points more than last week".
 
 ## 6. Categorical palettes
 
@@ -187,6 +187,7 @@ Charts are hand-built SVG on `d3-scale` and `d3-shape` (D37), measured with `Res
 
 - 16px icons on a 16px grid with a 1.5px stroke, round caps and joins, and `currentColor`. Drawn in `icons.tsx`, not pulled from a set, so weight matches Inter at 13 to 15px.
 - An icon is never the only label, except the Sites exclude icon at 390, which keeps an `aria-label`.
+- Tables become stacked rows (Sessions, Then and now); bars that stand for amounts stay scaled to them (Sites); section links wrap rather than scroll sideways. `scripts/screenshots.mjs` fails the run on any horizontal or text overflow at 390.
 - The mark is a rounded square with three bars of decreasing length, for a feed read as lines.
 
 ## 10a. Logos
