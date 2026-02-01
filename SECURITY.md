@@ -17,9 +17,9 @@ We will not pursue legal action against good-faith research that respects user p
 
 ## If you run the service yourself
 
-- Set `API_KEY` to a long random value (`openssl rand -hex 32`). The service refuses to start without one unless it runs the mock backend.
+- Set `API_KEY` to a long random value (`openssl rand -hex 32`). Without it the endpoint accepts anyone.
 - Set `ALLOWED_ORIGINS` to your extension's `chrome-extension://<id>` origin. CORS is not authentication; the key is.
-- Serve it over HTTPS and keep rate limits on.
+- Serve it over HTTPS.
 
 ## Data handling
 
