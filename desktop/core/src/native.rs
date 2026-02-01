@@ -5,9 +5,10 @@
 //! JSON. Every message may carry `"v"`; every response carries `"v": PROTOCOL_VERSION`.
 //!
 //! Extension to app (each gets exactly one response, in order):
-//! - `hello {v, extensionVersion?}` -> `hello {appVersion, minVersion, maxVersion,
+//! - `hello {v, extensionVersion?, browserId?}` -> `hello {appVersion, minVersion, maxVersion,
 //!   wipeRequested, features}`. `wipeRequested` is true after the user deleted everything in the
-//!   app: the extension deletes its own records, then sends `wipe`, which clears it. `features`
+//!   app: the extension deletes its own records, then sends `wipe`, which clears it for that
+//!   browser (`browserId`, a random id the extension keeps; one per browser profile). `features`
 //!   names the optional parts this app takes: `activity` requests, and `reports` (the config's
 //!   `weeklyReadout` and `wrapUpAt` settings). An older app leaves it out, and the extension then
 //!   never sends them.
@@ -78,6 +79,9 @@ struct Envelope {
 pub enum Request {
     Hello {
         extension_version: Option<String>,
+        /// A random id the extension keeps per browser profile, so a wipe the app asked for
+        /// reaches every browser. An older extension sends none and goes as one browser.
+        browser_id: Option<String>,
     },
     Pull {
         max: Option<usize>,
@@ -256,6 +260,8 @@ pub fn app_running() -> bool {
 #[derive(Debug)]
 pub struct Session {
     sent_revision: Option<i64>,
+    /// The browser that said hello on this connection.
+    browser: String,
     /// Asked once per notification; a parameter so tests need no running app.
     app_running: fn() -> bool,
 }
@@ -264,6 +270,7 @@ impl Default for Session {
     fn default() -> Self {
         Self {
             sent_revision: None,
+            browser: String::new(),
             app_running,
         }
     }
@@ -322,14 +329,30 @@ impl Session {
 
     fn answer(&mut self, store: &mut Store, request: Request, now: i64) -> Result<Response> {
         Ok(match request {
-            Request::Hello { extension_version } => {
+            Request::Hello { browser_id, .. }
+                if browser_id.as_ref().is_some_and(|id| {
+                    id.is_empty()
+                        || id.len() > 64
+                        || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                }) =>
+            {
+                error(
+                    ErrorCode::Invalid,
+                    "a browser id has 1 to 64 letters, digits or dashes",
+                )
+            }
+            Request::Hello {
+                extension_version,
+                browser_id,
+            } => {
                 tracing::info!(?extension_version, "extension connected");
                 store.extension_seen(now)?;
+                self.browser = browser_id.unwrap_or_default();
                 Response::Hello {
                     app_version: env!("CARGO_PKG_VERSION"),
                     min_version: PROTOCOL_VERSION,
                     max_version: PROTOCOL_VERSION,
-                    wipe_requested: store.wipe_requested()?,
+                    wipe_requested: store.wipe_requested(&self.browser)?,
                     features: FEATURES,
                 }
             }
@@ -406,7 +429,7 @@ impl Session {
                 }
             }
             Request::Wipe => {
-                store.wipe_browser()?;
+                store.wipe_browser(&self.browser)?;
                 tracing::info!("the extension deleted everything; its data here is gone");
                 // Nothing is pushed until the extension asks for the config again.
                 self.sent_revision = None;
@@ -574,6 +597,25 @@ mod tests {
         assert_eq!(out[0]["wipeRequested"], true);
         assert_eq!(out[1]["type"], "wiped");
         assert_eq!(run(&mut store, &[hello])[0]["wipeRequested"], false);
+    }
+
+    #[test]
+    fn each_browser_is_asked_to_wipe_until_it_does() {
+        let mut store = Store::open_in_memory().unwrap();
+        let hello = |id: &str| json!({"v": 1, "type": "hello", "browserId": id});
+        run(&mut store, &[hello("chrome"), hello("brave")]);
+        store.wipe_all().unwrap();
+        let out = run(
+            &mut store,
+            &[hello("chrome"), json!({"v": 1, "type": "wipe"})],
+        );
+        assert_eq!(out[1]["type"], "wiped");
+        assert_eq!(
+            run(&mut store, &[hello("chrome")])[0]["wipeRequested"],
+            false
+        );
+        assert_eq!(run(&mut store, &[hello("brave")])[0]["wipeRequested"], true);
+        assert_eq!(run(&mut store, &[hello("not/an id")])[0]["code"], "invalid");
     }
 
     #[test]

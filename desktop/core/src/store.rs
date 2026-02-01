@@ -266,8 +266,8 @@ impl Store {
     }
 
     /// Deletes everything: the app's spans, what the browser sent, the shared config and queued
-    /// notifications, and takes a new store id. The extension is told to delete its copy the next
-    /// time it connects (`hello` answers `wipeRequested`), until it sends `wipe`.
+    /// notifications, and takes a new store id. Each browser that has connected is told to delete
+    /// its copy the next time it does (`hello` answers `wipeRequested`), until it sends `wipe`.
     pub fn wipe_all(&mut self) -> Result<()> {
         let store_id = random_id();
         let tx = self.conn.transaction()?;
@@ -275,7 +275,8 @@ impl Store {
             "DELETE FROM events; DELETE FROM rollups; DELETE FROM summaries;
              DELETE FROM activity; DELETE FROM browser_config; DELETE FROM notifications;
              DELETE FROM meta WHERE key = 'extension_seen_at';
-             INSERT OR REPLACE INTO meta (key, value) VALUES ('wipe_requested', '1');",
+             INSERT INTO meta (key, value) VALUES ('wipe_generation', '1')
+                 ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1;",
         )?;
         tx.execute(
             "UPDATE meta SET value = ?1 WHERE key = 'store_id'",
@@ -286,9 +287,25 @@ impl Store {
         Ok(())
     }
 
-    /// Whether the user deleted everything in the app and the extension hasn't deleted its copy.
-    pub fn wipe_requested(&self) -> Result<bool> {
-        Ok(self.meta("wipe_requested")?.is_some())
+    /// Whether the user deleted everything in the app since `browser` (the id its extension
+    /// keeps) last deleted its copy. A browser seen for the first time has nothing from before.
+    pub fn wipe_requested(&self, browser: &str) -> Result<bool> {
+        let generation = self.wipe_generation()?;
+        let key = format!("wiped:{browser}");
+        let Some(wiped) = self.meta(&key)? else {
+            self.conn.execute(
+                "INSERT INTO meta (key, value) VALUES (?1, ?2)",
+                params![key, generation.to_string()],
+            )?;
+            return Ok(false);
+        };
+        Ok(parse::<i64>(&wiped, "wipe generation")? < generation)
+    }
+
+    /// How many times the user deleted everything in the app.
+    fn wipe_generation(&self) -> Result<i64> {
+        self.meta("wipe_generation")?
+            .map_or(Ok(0), |value| parse(&value, "wipe generation"))
     }
 
     /// Records that the extension said hello, for "Connected" in Settings and first run.
@@ -615,14 +632,18 @@ impl Store {
     /// user deleted everything in the extension, and takes a new store id so no copy of the old
     /// config counts again. The app's own events are its records and stay, and go to the
     /// extension again, since its rollups that held them are gone. A wipe the app asked for is
-    /// done once the extension sends this.
-    pub fn wipe_browser(&mut self) -> Result<()> {
+    /// done for `browser` once its extension sends this.
+    pub fn wipe_browser(&mut self, browser: &str) -> Result<()> {
         let store_id = random_id();
+        let generation = self.wipe_generation()?;
         let tx = self.conn.transaction()?;
         tx.execute_batch(
             "DELETE FROM rollups; DELETE FROM summaries; DELETE FROM activity;
-             DELETE FROM browser_config; DELETE FROM meta WHERE key = 'wipe_requested';
-             UPDATE events SET acked_at = NULL;",
+             DELETE FROM browser_config; UPDATE events SET acked_at = NULL;",
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+            params![format!("wiped:{browser}"), generation.to_string()],
         )?;
         tx.execute(
             "UPDATE meta SET value = ?1 WHERE key = 'store_id'",
@@ -964,17 +985,27 @@ mod tests {
         q.extension_seen(5).unwrap();
         assert_eq!(q.extension_seen_at().unwrap(), Some(5));
         let before = q.store_id().to_owned();
-        assert!(!q.wipe_requested().unwrap());
+        assert!(!q.wipe_requested("chrome").unwrap());
+        assert!(!q.wipe_requested("brave").unwrap());
 
         q.wipe_all().unwrap();
         assert!(q.events_between(i64::MIN, i64::MAX).unwrap().is_empty());
         assert!(q.rollups("2026-12-19").unwrap().is_empty());
         assert_eq!(q.extension_seen_at().unwrap(), None);
         assert_ne!(q.store_id(), before);
-        assert!(q.wipe_requested().unwrap());
+        assert!(q.wipe_requested("chrome").unwrap());
 
-        q.wipe_browser().unwrap();
-        assert!(!q.wipe_requested().unwrap());
+        // Each browser deletes its own copy; one first seen after the wipe has none.
+        q.wipe_browser("chrome").unwrap();
+        assert!(!q.wipe_requested("chrome").unwrap());
+        assert!(q.wipe_requested("brave").unwrap());
+        assert!(!q.wipe_requested("arc").unwrap());
+        q.wipe_browser("brave").unwrap();
+        assert!(!q.wipe_requested("brave").unwrap());
+
+        q.wipe_all().unwrap();
+        assert!(q.wipe_requested("chrome").unwrap());
+        assert!(q.wipe_requested("arc").unwrap());
     }
 
     #[test]
@@ -1005,7 +1036,7 @@ mod tests {
         q.push(&event(0, 1_000, Mode::Create)).unwrap();
         q.ack(&[event(0, 1_000, Mode::Create).id], 5).unwrap();
         assert!(q.pending(10).unwrap().is_empty());
-        q.wipe_browser().unwrap();
+        q.wipe_browser("chrome").unwrap();
         assert_eq!(q.pending(10).unwrap(), vec![event(0, 1_000, Mode::Create)]);
     }
 
@@ -1077,7 +1108,7 @@ mod tests {
             .collect();
         assert_eq!(days, ["2026-11-25", "2026-12-19"]);
         assert_eq!(q.export().unwrap()["activity"][1]["day"], "2026-12-19");
-        q.wipe_browser().unwrap();
+        q.wipe_browser("chrome").unwrap();
         assert!(
             q.activity_between("0000-00-00", "9999-99-99")
                 .unwrap()

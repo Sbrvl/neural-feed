@@ -98,7 +98,7 @@ export interface WireActivity {
 
 /** What the extension sends. */
 export type Request =
-  | { type: 'hello'; extensionVersion: string }
+  | { type: 'hello'; extensionVersion: string; browserId: string }
   | { type: 'pull'; max: number }
   | { type: 'ack'; ids: string[] }
   | { type: 'rollups'; rollups: WireRollup[] }

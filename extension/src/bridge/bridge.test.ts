@@ -105,7 +105,12 @@ describe('connecting', () => {
     const { bridge, opened } = setup();
     await Promise.all([bridge.start(), bridge.start()]);
     expect(opened).toHaveLength(1);
-    expect(opened[0]?.requests[0]).toEqual({ v: 1, type: 'hello', extensionVersion: '3.0.0' });
+    expect(opened[0]?.requests[0]).toEqual({
+      v: 1,
+      type: 'hello',
+      extensionVersion: '3.0.0',
+      browserId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
     expect(await desktopConnected.getValue()).toBe(true);
     expect(await desktopLastSyncAt.getValue()).toBe(NOW);
     expect(opened[0]?.closed).toBe(true);

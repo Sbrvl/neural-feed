@@ -42,6 +42,17 @@ const activityBackfilled = storage.defineItem<boolean>('local:desktopActivityBac
   fallback: false,
 });
 
+/** A random id for this browser profile, so a delete in the app reaches each browser. */
+const browserIdItem = storage.defineItem<string>('local:desktopBrowserId', { fallback: '' });
+
+async function browserId(): Promise<string> {
+  const stored = await browserIdItem.getValue();
+  if (stored !== '') return stored;
+  const id = crypto.randomUUID();
+  await browserIdItem.setValue(id);
+  return id;
+}
+
 export const BRIDGE_ALARM = 'neuralfeed-desktop';
 /** A sync session (connect, sync, disconnect) runs this often while nothing else starts one. */
 export const SESSION_INTERVAL_MS = 2 * 60_000;
@@ -180,6 +191,7 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
     const hello = await connection.request({
       type: 'hello',
       extensionVersion: deps.extensionVersion,
+      browserId: await browserId(),
     });
     configSync.connected(hello.features ?? []);
     if (hello.minVersion > PROTOCOL_VERSION || hello.maxVersion < PROTOCOL_VERSION) {

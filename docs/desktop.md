@@ -131,7 +131,7 @@ Version 1, documented in full in `desktop/core/src/native.rs`:
 
 | Extension sends | App answers |
 |---|---|
-| `hello {v, extensionVersion}` | `hello {appVersion, minVersion, maxVersion, wipeRequested, features}`: `features` lists the optional parts the app takes: `activity` requests, and `reports` (the `weeklyReadout` and `wrapUpAt` settings in a config); an older app leaves it out and is never sent them |
+| `hello {v, extensionVersion, browserId}` | `hello {appVersion, minVersion, maxVersion, wipeRequested, features}`: `browserId` is a random id the extension keeps per browser profile, and `wipeRequested` is true until that browser has deleted its copy after a delete in the app (a browser first seen after it has nothing to delete); `features` lists the optional parts the app takes: `activity` requests, and `reports` (the `weeklyReadout` and `wrapUpAt` settings in a config); an older app leaves it out and is never sent them |
 | `pull {max?}` | `events {events}`: unacknowledged `DesktopAppEvent`s, oldest first, at most 500 |
 | `ack {ids}` | `acked {count}` |
 | `rollups {rollups: [{day, scope, closed, data}]}` | `stored {stored, frozen}` (the current day is replaced; closed days are frozen) |
