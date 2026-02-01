@@ -1,5 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import * as ToggleGroup from '@radix-ui/react-toggle-group';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import * as RadixTabs from '@radix-ui/react-tabs';
 
 export interface Option<T extends string> {
@@ -38,7 +37,10 @@ function useIndicator(list: RefObject<HTMLElement | null>, value: string) {
   ) : null;
 }
 
-/** A choice of 2 to 4 values (Radix toggle group: arrow keys move). */
+/**
+ * A choice of 2 to 4 values: native radios in a radiogroup, so the browser gives arrow keys and
+ * form semantics without a library.
+ */
 export function Segmented<T extends string>({
   options,
   value,
@@ -54,25 +56,30 @@ export function Segmented<T extends string>({
 }) {
   const list = useRef<HTMLDivElement>(null);
   const indicator = useIndicator(list, value);
+  const name = useId();
   return (
-    <ToggleGroup.Root
-      ref={list}
-      type="single"
-      className={`segmented segmented-${size}`}
-      aria-label={label}
-      value={value}
-      onValueChange={(next) => {
-        const picked = options.find((o) => o.value === next);
-        if (picked) onChange(picked.value);
-      }}
-    >
+    <div ref={list} role="radiogroup" aria-label={label} className={`segmented segmented-${size}`}>
       {indicator}
       {options.map((o) => (
-        <ToggleGroup.Item key={o.value} value={o.value} className="segmented-option">
+        <label
+          key={o.value}
+          className="segmented-option"
+          data-state={o.value === value ? 'on' : 'off'}
+        >
+          <input
+            type="radio"
+            className="segmented-input"
+            name={name}
+            value={o.value}
+            checked={o.value === value}
+            onChange={() => {
+              onChange(o.value);
+            }}
+          />
           <span className="segmented-text">{o.label}</span>
-        </ToggleGroup.Item>
+        </label>
       ))}
-    </ToggleGroup.Root>
+    </div>
   );
 }
 
