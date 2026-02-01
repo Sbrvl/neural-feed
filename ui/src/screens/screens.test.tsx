@@ -99,6 +99,14 @@ describe('Week', () => {
     expect(window.location.hash).toBe('#/week?w=2026-12-07');
   });
 
+  it('shows a dash, not 0, for a number a week has no data for', async () => {
+    show(WeekScreen, '#/week/weeks?w=2026-11-16');
+    await heading();
+    const row = screen.getByRole('rowheader', { name: 'Focus blocks' }).closest('tr');
+    expect(row?.textContent).toContain('–');
+    expect(row?.textContent).not.toMatch(/(^|\D)0(\D|$)/);
+  });
+
   it('shows the first week arc before a week is complete', async () => {
     show(WeekScreen, '#/week', syntheticSource({ settings: { firstDay: '2026-12-16' } }));
     expect(await screen.findByText(/^Installed on/)).toBeTruthy();
