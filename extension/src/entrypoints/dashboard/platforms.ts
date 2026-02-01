@@ -1,7 +1,8 @@
 import { PLATFORM_ORIGINS } from '@neuralfeed/core/constants';
 import type { Platform } from '@neuralfeed/core/domain';
-import { loadTrackingSettings, saveTrackingSettings } from '../../background/scopes';
+import { readTrackingSettings } from '../../background/tracking-item';
 import { sendMessage } from '../../protocol';
+import { saveTrackingSettings } from './writes';
 
 /**
  * Turns a platform on: asks Chrome for its sites first (only from a click), then switches it on.
@@ -10,14 +11,14 @@ import { sendMessage } from '../../protocol';
 export async function turnPlatformOn(platform: Platform): Promise<boolean> {
   const granted = await browser.permissions.request({ origins: [...PLATFORM_ORIGINS[platform]] });
   if (!granted) return false;
-  const settings = await loadTrackingSettings();
+  const settings = await readTrackingSettings();
   await saveTrackingSettings({ platforms: { ...settings.platforms, [platform]: true } });
   return true;
 }
 
 /** Stops reading a platform; Chrome access stays, so turning it back on asks nothing. */
 export async function turnPlatformOff(platform: Platform): Promise<void> {
-  const settings = await loadTrackingSettings();
+  const settings = await readTrackingSettings();
   await saveTrackingSettings({ platforms: { ...settings.platforms, [platform]: false } });
 }
 
@@ -27,14 +28,14 @@ export async function turnPlatformOff(platform: Platform): Promise<void> {
  */
 export async function excludeSite(domain: string): Promise<void> {
   await sendMessage('forgetDomain', domain);
-  const settings = await loadTrackingSettings();
+  const settings = await readTrackingSettings();
   if (!settings.excludedDomains.includes(domain))
     await saveTrackingSettings({ excludedDomains: [...settings.excludedDomains, domain] });
 }
 
 /** Tracks an excluded site again, from now on. */
 export async function includeSite(domain: string): Promise<void> {
-  const settings = await loadTrackingSettings();
+  const settings = await readTrackingSettings();
   await saveTrackingSettings({
     excludedDomains: settings.excludedDomains.filter((d) => d !== domain),
   });

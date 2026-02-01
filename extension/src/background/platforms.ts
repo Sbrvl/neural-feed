@@ -2,9 +2,9 @@ import { PLATFORMS, type BatchScope, type Platform } from '@neuralfeed/core/doma
 import { PLATFORM_ORIGINS, platformForHost } from '@neuralfeed/core/hosts';
 import { sendMessage } from '../protocol';
 import { loadTrackingSettings, trackingSettings, type TrackingSettings } from './scopes';
+import { WHOLE_BROWSER_ORIGIN } from './tracking-item';
 
-/** The optional host permission behind the Whole browser scope (D35); tracking covers https pages only. */
-export const WHOLE_BROWSER_ORIGIN = 'https://*/*';
+export { WHOLE_BROWSER_ORIGIN };
 
 /** The one runtime content script; one registration avoids injecting twice on a page. */
 export const TRACKER_SCRIPT_ID = 'neuralfeed-tracker';

@@ -83,10 +83,4 @@ export const NudgeSettingsSchema = z.object({
 export type NotificationPrivacy = NudgeSettings['notificationPrivacy'];
 export type NudgeSettings = z.infer<typeof NudgeSettingsSchema>;
 
-export const DEFAULT_NUDGE_SETTINGS: NudgeSettings = {
-  wrapUpAt: null,
-  weeklyReadout: true,
-  goalNudges: false,
-  quietHours: null,
-  notificationPrivacy: 'details',
-};
+export { DEFAULT_NUDGE_SETTINGS } from './items';
