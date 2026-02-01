@@ -551,6 +551,9 @@ const CATEGORY: Record<string, SiteCategory> = {
   'tiktok.com': 'Social', 'instagram.com': 'Social', 'linkedin.com': 'Social', 'x.com': 'Social', 'reddit.com': 'Social',
 };
 
+/** A domain's category; unknown sites are judged from the page's shape, so the prototype calls them entertainment. */
+export const categoryOf = (domain: string): SiteCategory => CATEGORY[domain] ?? (domain === 'news.ycombinator.com' ? 'News' : 'Entertainment');
+
 /** Every site in the week's log, longest first. */
 const ALL_SITES: Site[] = (() => {
   const by = new Map<string, Span[]>();
@@ -560,7 +563,7 @@ const ALL_SITES: Site[] = (() => {
       const total = sum(spans.map(len));
       const mm = modeMinutes(spans);
       const modes = Object.fromEntries(MODES.filter((m) => mm[m.id] > 0).map((m) => [m.id, round2(mm[m.id] / total)]));
-      return { domain, category: CATEGORY[domain] ?? 'Entertainment', minutes: total, modes, visits: spans.length };
+      return { domain, category: categoryOf(domain), minutes: total, modes, visits: spans.length };
     })
     .sort((a, b) => b.minutes - a.minutes);
 })();
