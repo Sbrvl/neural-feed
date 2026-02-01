@@ -5,6 +5,7 @@
 //! Chrome native messaging. It never reads window titles or screen contents (D36).
 
 pub mod catalogue;
+pub mod config;
 pub mod error;
 pub mod focus;
 pub mod location;

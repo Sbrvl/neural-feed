@@ -228,7 +228,7 @@ impl Session {
             .unwrap_or_else(|problem| {
                 tracing::error!(%problem, "native request failed");
                 let code = match problem {
-                    Error::InvalidRollup(_) => ErrorCode::Invalid,
+                    Error::InvalidRollup(_) | Error::InvalidConfig(_) => ErrorCode::Invalid,
                     _ => ErrorCode::Internal,
                 };
                 error(code, problem.to_string())
@@ -283,6 +283,7 @@ impl Session {
                 error(ErrorCode::Invalid, "a config revision starts at 1")
             }
             Request::PutConfig { revision, config } => {
+                config.validate()?;
                 let (revision, config) = store.put_browser_config(revision, &config)?;
                 self.sent_revision = Some(revision);
                 Response::Config { revision, config }
@@ -715,7 +716,9 @@ mod tests {
             &[
                 json!({"type": "config"}),
                 json!({"type": "putConfig", "revision": 1, "settings": {"bedtimeMinute": 1380},
-                       "siteRules": [{"domain": "a.com"}], "featureBlocks": {"hide.youtube": true}}),
+                       "siteRules": [{"id": "r1", "domain": "a.com", "kind": "block", "enabled": true, "createdAt": 1}],
+                       "featureBlocks": {"hide.youtube": true}}),
+                json!({"type": "putConfig", "revision": 5, "settings": {}, "siteRules": [{"domain": "a.com"}], "featureBlocks": {}}),
                 json!({"type": "putConfig", "revision": 1, "settings": {}, "siteRules": [], "featureBlocks": {}}),
                 json!({"type": "putConfig", "revision": 0, "settings": {}, "siteRules": [], "featureBlocks": {}}),
                 json!({"type": "pull"}),
@@ -724,14 +727,16 @@ mod tests {
         assert_eq!(out[0], json!({"v": 1, "type": "unchanged", "revision": 0}));
         assert_eq!(out[1]["type"], "config");
         assert_eq!(out[1]["revision"], 1);
-        assert_eq!(out[1]["siteRules"], json!([{"domain": "a.com"}]));
+        assert_eq!(out[1]["siteRules"][0]["domain"], "a.com");
+        // A config the extension would refuse is refused here too, and nothing changes.
+        assert_eq!(out[2]["code"], "invalid");
         // The tie lost: the answer is the stored copy, not the one sent.
-        assert_eq!(out[2]["revision"], 1);
-        assert_eq!(out[2]["featureBlocks"], json!({"hide.youtube": true}));
-        assert_eq!(out[3]["code"], "invalid");
+        assert_eq!(out[3]["revision"], 1);
+        assert_eq!(out[3]["featureBlocks"], json!({"hide.youtube": true}));
+        assert_eq!(out[4]["code"], "invalid");
         // No push of the extension's own edit: the next answer is the pull's.
-        assert_eq!(out[4]["type"], "events");
-        assert_eq!(out.len(), 5);
+        assert_eq!(out[5]["type"], "events");
+        assert_eq!(out.len(), 6);
     }
 
     #[test]
