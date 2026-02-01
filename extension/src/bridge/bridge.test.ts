@@ -64,7 +64,6 @@ interface Setup {
   /** Per connection, the lastError Chrome reports when its port closes. */
   lastError?: string;
   now?: () => number;
-  forgetLocal?: () => Promise<void>;
 }
 
 /** A bridge whose connections go to fresh fake hosts, or the given ones in turn. */
@@ -73,7 +72,6 @@ function setup({
   permission = true,
   lastError,
   now = () => NOW,
-  forgetLocal = () => Promise.resolve(),
 }: Setup = {}) {
   const opened: FakeHost[] = [];
   const bridge = createDesktopBridge({
@@ -91,7 +89,6 @@ function setup({
     extensionVersion: '3.0.0',
     now,
     timeZone: () => Promise.resolve(TZ),
-    forgetLocal,
   });
   bridges.push(bridge);
   return { bridge, opened };
@@ -842,13 +839,17 @@ describe('wipe', () => {
     expect(await desktopWipePending.getValue()).toBe(false);
   });
 
-  it("deletes this browser's copy when the user deleted everything in the app", async () => {
+  it("deletes this browser's records, not its settings, when the user deleted everything in the app", async () => {
     const host = new FakeHost();
     host.wipeRequested = true;
-    const forgetLocal = vi.fn(() => Promise.resolve());
-    const { bridge } = setup({ hosts: [host], forgetLocal });
+    await saveTrackingSettings({ excludedDomains: ['secret.example'] });
+    await rulesItem.setValue([RULE]);
+    await db.put('daily', emptyDaily(DAY));
+    const { bridge } = setup({ hosts: [host] });
     await bridge.start();
-    expect(forgetLocal).toHaveBeenCalledOnce();
+    expect(await db.count('daily')).toBe(0);
+    expect((await trackingSettings.getValue()).excludedDomains).toEqual(['secret.example']);
+    expect(await rulesItem.getValue()).toEqual([RULE]);
     expect(host.requests.slice(0, 3).map((request) => request.type)).toEqual([
       'hello',
       'wipe',
@@ -856,15 +857,18 @@ describe('wipe', () => {
     ]);
     expect(host.wipeRequested).toBe(false);
 
+    await db.put('daily', emptyDaily(DAY));
     await bridge.start();
-    expect(forgetLocal).toHaveBeenCalledOnce();
+    expect(await db.count('daily')).toBe(1);
   });
 
   it('asks again next session when deleting here failed', async () => {
     const host = new FakeHost();
     host.wipeRequested = true;
-    const forgetLocal = vi.fn(() => Promise.reject(new Error('quota')));
-    const { bridge } = setup({ hosts: [host], forgetLocal });
+    vi.spyOn(db, 'transaction').mockImplementationOnce(() => {
+      throw new Error('quota');
+    });
+    const { bridge } = setup({ hosts: [host] });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await bridge.start();
     expect(host.requests.map((request) => request.type)).not.toContain('wipe');
