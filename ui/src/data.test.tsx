@@ -46,6 +46,27 @@ describe('useData', () => {
     });
   });
 
+  it("never shows one key's data under another key", async () => {
+    const source = fakeSource();
+    const pending: ((v: string) => void)[] = [];
+    const { result, rerender } = renderHook(
+      ({ week }) => useData(week, () => new Promise<string>((r) => pending.push(r))),
+      { wrapper: wrap(source), initialProps: { week: '2026-12-07' } },
+    );
+    await act(async () => {
+      pending[0]?.('last week');
+      await Promise.resolve();
+    });
+    expect(result.current).toMatchObject({ status: 'ready', data: 'last week' });
+    rerender({ week: '2026-12-14' });
+    expect(result.current.status).toBe('loading');
+    await act(async () => {
+      pending[1]?.('this week');
+      await Promise.resolve();
+    });
+    expect(result.current).toMatchObject({ status: 'ready', data: 'this week' });
+  });
+
   it('keeps only the latest answer when loads overlap', async () => {
     const source = fakeSource();
     const resolvers: ((v: string) => void)[] = [];

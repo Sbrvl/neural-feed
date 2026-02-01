@@ -76,14 +76,19 @@ export type DataState<T> =
 
 /**
  * Loads with the source, again when `key` changes and whenever the source reports a change.
- * A reload keeps showing the last data until the new data arrives, so screens never flash.
+ * A reload of the same key keeps showing the last data until the new data arrives, so screens
+ * never flash; a new key shows loading until its own data arrives.
  */
 export function useData<T>(
   key: string,
   load: (source: DataSource) => Promise<T>,
 ): DataState<T> & { retry: () => void } {
   const source = useDataSource();
-  const [state, setState] = useState<DataState<T>>({ status: 'loading' });
+  // Tagged with the key it was loaded for, so one key's data never shows under another key.
+  const [state, setState] = useState<{ key: string; value: DataState<T> }>({
+    key,
+    value: { status: 'loading' },
+  });
   const [attempt, setAttempt] = useState(0);
   const loader = useRef(load);
   useEffect(() => {
@@ -97,13 +102,13 @@ export function useData<T>(
       loader
         .current(source)
         .then((data) => {
-          if (live && ticket === latest) setState({ status: 'ready', data });
+          if (live && ticket === latest) setState({ key, value: { status: 'ready', data } });
         })
         .catch((cause: unknown) => {
           if (!live || ticket !== latest) return;
           const error = cause instanceof Error ? cause : new Error(String(cause));
           console.error('NeuralFeed could not load', key, error);
-          setState({ status: 'error', error });
+          setState({ key, value: { status: 'error', error } });
         });
     };
     run();
@@ -114,8 +119,8 @@ export function useData<T>(
     };
   }, [source, key, attempt]);
   const retry = useCallback(() => {
-    setState({ status: 'loading' });
+    setState({ key, value: { status: 'loading' } });
     setAttempt((n) => n + 1);
-  }, []);
-  return { ...state, retry };
+  }, [key]);
+  return { ...(state.key === key ? state.value : { status: 'loading' }), retry };
 }
