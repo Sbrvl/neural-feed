@@ -1,5 +1,4 @@
 import { loadTrackingSettings } from '../background/scopes';
-import { deleteEverything } from '../background/wipe';
 import type { RollupScheduler } from '../background/rollups';
 import type { Database } from '../storage/db';
 import { BRIDGE_ALARM, createDesktopBridge, type DesktopBridge } from './bridge';
@@ -28,10 +27,6 @@ export function registerDesktopBridge(deps: {
     now: () => Date.now(),
     timeZone: async () =>
       (await loadTrackingSettings()).timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-    forgetLocal: async () => {
-      // The app asked, so there is no copy there to wipe from here.
-      await deleteEverything({ db: deps.db, wipeDesktop: () => Promise.resolve('none') });
-    },
   });
   browser.permissions.onAdded.addListener(({ permissions }) => {
     if (permissions?.includes(PERMISSION)) void bridge.start();
