@@ -243,10 +243,17 @@ impl Store {
 
     /// Every stored rollup for a day.
     pub fn rollups(&self, day: &str) -> Result<Vec<Rollup>> {
+        self.rollups_between(day, day)
+    }
+
+    /// Every stored rollup from `from` to `to` (day keys, both included), for the window to merge
+    /// with the core: the extension's scopes already trim desktop time the browser covered.
+    pub fn rollups_between(&self, from: &str, to: &str) -> Result<Vec<Rollup>> {
         let mut statement = self.conn.prepare_cached(
-            "SELECT day, scope, closed, data FROM rollups WHERE day = ?1 ORDER BY scope",
+            "SELECT day, scope, closed, data FROM rollups WHERE day BETWEEN ?1 AND ?2
+             ORDER BY day, scope",
         )?;
-        let rows = statement.query_map([day], |row| {
+        let rows = statement.query_map([from, to], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
@@ -293,6 +300,30 @@ impl Store {
             [serde_json::to_string(config)?],
             |row| row.get(0),
         )?)
+    }
+
+    /// Stores a config the extension edited, last writer wins by revision: it replaces the
+    /// stored one only when `revision` is higher, so on a tie the copy stored first stays.
+    /// Returns the config that won and its revision.
+    pub fn put_browser_config(
+        &mut self,
+        revision: i64,
+        config: &BrowserConfig,
+    ) -> Result<(i64, BrowserConfig)> {
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO browser_config (id, revision, config) VALUES (1, ?1, ?2)
+             ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, config = excluded.config
+             WHERE excluded.revision > browser_config.revision",
+            params![revision, serde_json::to_string(config)?],
+        )?;
+        let (revision, text) = tx.query_row(
+            "SELECT revision, config FROM browser_config WHERE id = 1",
+            [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+        )?;
+        tx.commit()?;
+        Ok((revision, serde_json::from_str(&text)?))
     }
 
     /// The browser config and its revision, if the app has set one.
@@ -483,6 +514,45 @@ mod tests {
             ));
         }
         assert!(q.rollups("2026-12-18").unwrap().is_empty());
+    }
+
+    #[test]
+    fn rollups_between_includes_both_ends() {
+        let mut q = Store::open_in_memory().unwrap();
+        let days = ["2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"];
+        let batch: Vec<Rollup> = days.iter().map(|d| rollup(d, "web", true, 1)).collect();
+        q.put_rollups(&batch, 0).unwrap();
+        let got = q.rollups_between("2026-12-18", "2026-12-19").unwrap();
+        assert_eq!(got, batch[1..3].to_vec());
+    }
+
+    #[test]
+    fn an_extension_config_wins_only_with_a_higher_revision() {
+        let mut q = Store::open_in_memory().unwrap();
+        let config = |domain: &str| BrowserConfig {
+            settings: serde_json::Map::new(),
+            site_rules: vec![serde_json::json!({ "domain": domain })],
+            feature_blocks: BTreeMap::new(),
+        };
+        // Nothing stored yet: the extension's copy seeds it at its revision.
+        assert_eq!(
+            q.put_browser_config(1, &config("a.com")).unwrap(),
+            (1, config("a.com"))
+        );
+        // The app edits (revision 2), then the extension sends an edit made on revision 1.
+        assert_eq!(q.set_browser_config(&config("app.com")).unwrap(), 2);
+        assert_eq!(
+            q.put_browser_config(2, &config("ext.com")).unwrap(),
+            (2, config("app.com")),
+            "a tie keeps the copy stored first"
+        );
+        assert_eq!(
+            q.put_browser_config(3, &config("ext.com")).unwrap(),
+            (3, config("ext.com"))
+        );
+        assert_eq!(q.browser_config().unwrap(), Some((3, config("ext.com"))));
+        // The app's next edit builds on the newest revision.
+        assert_eq!(q.set_browser_config(&config("b.com")).unwrap(), 4);
     }
 
     #[test]
