@@ -116,7 +116,7 @@ function ShareCard({ format, showTopics }: { format: Format; showTopics: boolean
         <div>
           <dt>Switches per hour</dt>
           <dd className="num">{DAYWEEK.switchesPerHour}</dd>
-          <dd className="sharecard-gloss">Changes of activity of 30 s or more</dd>
+          <dd className="sharecard-gloss">Changes of activity of 30 s or more</dd>
         </div>
         <div>
           <dt>Chosen for you</dt>

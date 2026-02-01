@@ -10,12 +10,12 @@ import { useScopeData } from '../scope';
 /** One-sentence definitions, shown one tap away from every number (D31). */
 export const DEFINITIONS = {
   active: 'Share of time on screen spent creating, deep reading or learning.',
-  focus: 'Stretches of 25 minutes or more creating, deep reading or learning, with gaps under 60 seconds.',
-  switches: 'Changes between modes that last at least 30 seconds, per hour on screen.',
+  focus: 'Stretches of 25 minutes or more creating, deep reading or learning, with gaps under 60 seconds.',
+  switches: 'Changes between modes that last at least 30 seconds, per hour on screen.',
   chosen: 'Share of feed time spent on posts you didn’t follow or search for (suggested or sponsored).',
   bedtime: 'Feed time after the bedtime you set (23:00).',
   feedTime: 'Minutes a feed was on screen while you were active.',
-  quickSkips: 'Share of feed posts you moved past within 3 seconds.',
+  quickSkips: 'Share of feed posts you moved past within 3 seconds.',
   longest: 'Your longest continuous time in one feed.',
   onScreen: 'Time a page was visible and you were active, from mouse, keys or a playing video.',
 };

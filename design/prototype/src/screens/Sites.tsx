@@ -117,14 +117,14 @@ export function SitesView() {
             </tbody>
           </table>
           <p className="panel-foot panel-foot-pad">
-            {SITES.length} of {SITE_TOTALS.count} sites shown. The rest add up to {minutes(SITE_TOTALS.restMinutes)}, so the table and the rest make the week’s {minutes(SITE_TOTALS.restMinutes + total)}.
+            {SITES.length} of {SITE_TOTALS.count} sites shown. The rest add up to {minutes(SITE_TOTALS.restMinutes)}, so the table and the rest make the week’s {minutes(SITE_TOTALS.restMinutes + total)}.
           </p>
         </section>
 
         <aside className="sites-side">
           <section className="panel" aria-labelledby="cat-title">
             <h2 id="cat-title" className="panel-title">
-              Top {SITES.length} sites by category <Definition term="Categories">Each site gets one category from a list bundled with the extension. Unknown sites are judged from the page’s shape, such as article length.</Definition>
+              Top {SITES.length} sites by category <Definition term="Categories">Each site gets one category from a list bundled with the extension. Unknown sites are judged from the page’s shape, such as article length.</Definition>
             </h2>
             <ul className="cats">
               {categories.map(([c, m]) => (

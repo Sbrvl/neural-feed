@@ -52,7 +52,7 @@ export function SettingsView() {
           <Group id="scope" title="What to track" sub="You can change this at any time.">
             <RadioGroup.Root className="scope-cards" value={scope} onValueChange={(v) => setScope(v as 'feeds' | 'browser')} aria-label="Tracking scope">
               <ScopeCard value="browser" title="Whole browser" body="Every site, so the day view is complete. Chrome asks once for access to all sites." />
-              <ScopeCard value="feeds" title="Feeds only" body="The 6 feeds you turn on below. Each asks Chrome for access to its own site." />
+              <ScopeCard value="feeds" title="Feeds only" body="The 6 feeds you turn on below. Each asks Chrome for access to its own site." />
             </RadioGroup.Root>
             <p className="field-hint">
               <Icon name="lock" size={14} /> Stored per site: the domain, its category and minutes in each mode. Never addresses, page titles, text or what you type.
@@ -118,11 +118,11 @@ export function SettingsView() {
             <p className="field-hint">No streaks, no badges, nothing that counts against you for a day away.</p>
           </Group>
 
-          <Group id="reminders" title="Reminders" sub="Your own words, at a time, every so often, or when something happens. At most one every 10 minutes.">
+          <Group id="reminders" title="Reminders" sub="Your own words, at a time, every so often, or when something happens. At most one every 10 minutes.">
             <Reminders />
           </Group>
 
-          <Group id="nudges" title="Nudges" sub="Off unless you turn them on. At most one every 15 minutes.">
+          <Group id="nudges" title="Nudges" sub="Off unless you turn them on. At most one every 15 minutes.">
             <Switch
               label="Ask during a long scroll"
               description={
@@ -185,9 +185,9 @@ export function SettingsView() {
                 Keep detailed records for
               </label>
               <select id="retention" className="input select" value={retention} onChange={(e) => setRetention(e.target.value)}>
-                <option value="7">7 days</option>
-                <option value="14">14 days</option>
-                <option value="30">30 days</option>
+                <option value="7">7 days</option>
+                <option value="14">14 days</option>
+                <option value="30">30 days</option>
               </select>
             </div>
             <p className="field-hint">After that only daily totals stay, so weeks can still be compared.</p>
@@ -377,9 +377,9 @@ function AddReminder({ open, onClose, onAdd }: { open: boolean; onClose: () => v
     kind === 'time'
       ? `${time} ${days}`
       : kind === 'interval'
-        ? `Every ${every} min of screen time`
+        ? `Every ${every} min of screen time`
         : trigger === 'mode'
-          ? `After ${after} min ${MODES.find((m) => m.id === mode)?.label.toLowerCase()}`
+          ? `After ${after} min ${MODES.find((m) => m.id === mode)?.label.toLowerCase()}`
           : `On opening ${site}`;
   const matches = SITES.filter((s) => s.domain.includes(site.toLowerCase()) && s.domain !== site).slice(0, 5);
   return (
@@ -387,7 +387,7 @@ function AddReminder({ open, onClose, onAdd }: { open: boolean; onClose: () => v
       open={open}
       onClose={onClose}
       title="Add a reminder"
-      description="One line, in your words. It arrives at most once every 10 minutes."
+      description="One line, in your words. It arrives at most once every 10 minutes."
       actions={
         <>
           <Button variant="quiet" onClick={onClose}>
@@ -436,7 +436,7 @@ function AddReminder({ open, onClose, onAdd }: { open: boolean; onClose: () => v
             <select className="input select" value={every} onChange={(e) => setEvery(e.target.value)}>
               {['20', '30', '45', '60', '90'].map((m) => (
                 <option key={m} value={m}>
-                  {m} min of screen time
+                  {m} min of screen time
                 </option>
               ))}
             </select>
@@ -477,7 +477,7 @@ function AddReminder({ open, onClose, onAdd }: { open: boolean; onClose: () => v
                   <select className="input select" value={after} onChange={(e) => setAfter(e.target.value)}>
                     {['10', '20', '30', '45'].map((m) => (
                       <option key={m} value={m}>
-                        {m} min
+                        {m} min
                       </option>
                     ))}
                   </select>
