@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { DESKTOP_APPS, TODAY, MAC_TODAY_SPANS, TODAY_NOW, FOCUS_SESSION_LENGTHS, MAC_TODAY, MAC_WEEK_DAYS, NOTIFICATIONS, modeLabel, modeColor, summarise, type AppRule } from '../data';
+import { DESKTOP_APPS, TODAY, MAC_TODAY_SPANS, TODAY_NOW, FOCUS_SESSION_LENGTHS, MAC_TODAY, SCOPE_LABEL, notificationsFor, modeLabel, modeColor, summarise, type AppRule } from '../data';
 import { minutes, percent } from '../format';
 import { href, navigate } from '../router';
 import { Icon, type IconName } from '../icons';
@@ -8,7 +8,7 @@ import { DayStrip, ModeRing } from '../charts';
 import { AppIcon } from './AppIcon';
 import { AppTile } from '../logos';
 import { ScopeProvider } from '../scope';
-import { MacNotification } from '../screens/Notifications';
+import { MacNotification, REMINDER_ACTIONS } from '../screens/Notifications';
 import { PlatformToggles } from '../screens/Feeds';
 
 /* ---------- Pieces ---------- */
@@ -178,6 +178,10 @@ export function MenuBarBoard() {
   );
 }
 
+/** "7 h 51" for the panel's one line: the unit is clear from the hours. */
+const short = (m: number) => minutes(m).replace(/ min$/, '');
+const hiddenApps = DESKTOP_APPS.filter((a) => a.rule === 'hide').map((a) => a.name);
+
 export function MenuBarPanel({ focus = false, paused = false }: { focus?: boolean; paused?: boolean }) {
   const s = summarise(MAC_TODAY_SPANS);
   const [len, setLen] = useState('50');
@@ -187,7 +191,9 @@ export function MenuBarPanel({ focus = false, paused = false }: { focus?: boolea
       <div className="menupanel-hero">
         <ModeRing spans={MAC_TODAY_SPANS} size={56} stroke={7} now={TODAY_NOW} />
         <div>
-          <p className="metric-label">Active today</p>
+          <p className="metric-label">
+            Active today <span className="metric-tag metric-tag-scope">{SCOPE_LABEL.mac}</span>
+          </p>
           <Figure value={percent(s.active)} size="title" />
           <p className="menupanel-sub">
             {minutes(MAC_TODAY.total)} on screen · {s.focusBlocks} focus blocks
@@ -195,26 +201,20 @@ export function MenuBarPanel({ focus = false, paused = false }: { focus?: boolea
         </div>
       </div>
       <DayStrip spans={MAC_TODAY_SPANS} now={TODAY_NOW} height={22} label="Today by mode" from={240} />
-      <dl className="menupanel-split">
-        <div>
-          <dt>Chrome</dt>
-          <dd className="num">{minutes(MAC_TODAY.browser)}</dd>
-        </div>
-        <div>
-          <dt>Apps</dt>
-          <dd className="num">{minutes(MAC_TODAY.apps)}</dd>
-        </div>
-        <div>
-          <dt>Feeds</dt>
-          <dd className="num">{minutes(TODAY.feedMinutes)}</dd>
-        </div>
-      </dl>
+      {/* Feeds are part of Chrome's time, so they sit inside it rather than beside it. */}
+      <p className="menupanel-split num">
+        <span>
+          Chrome {short(MAC_TODAY.browser)} <span className="menupanel-feeds">(feeds {short(TODAY.feedMinutes)})</span>
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>Apps {short(MAC_TODAY.apps)}</span>
+      </p>
       <div className="menupanel-focus">
         {running ? (
           <>
             <p className="menupanel-running">
               <strong className="num">18 min left</strong>
-              <span>Slack, Messages and 4 more hidden</span>
+              <span>{hiddenApps.slice(0, 2).join(', ')} and {hiddenApps.length - 2} more hidden</span>
             </p>
             <Button size="sm" variant="quiet" onClick={() => setRunning(false)}>
               End now
@@ -254,16 +254,16 @@ export function MenuBarPanel({ focus = false, paused = false }: { focus?: boolea
 /* ---------- Notifications ---------- */
 
 export function MacNotificationsBoard() {
-  // The app counts Chrome and apps, so its readouts quote the Mac totals, not the browser's.
-  const macWeek = summarise(MAC_WEEK_DAYS.flat());
+  // The app counts Chrome and apps, so its readouts quote the whole-Mac totals and say so.
+  const notes = notificationsFor('mac');
   return (
     <MacDesktop>
       <div className="mac-notes">
         {/* Newest first, all before 18:40; the 21:00 wrap-up is shown as a preview in first run. */}
-        <MacNotification title="Reminder" body="60 min on screen: time for a break?" time="18:12" source="app" actions={['Done', 'Snooze']} />
-        <MacNotification source="app" title={NOTIFICATIONS.goal.title} body={NOTIFICATIONS.goal.body} time="16:02" />
-        <MacNotification source="app" title={NOTIFICATIONS.focusEnd.title} body={NOTIFICATIONS.focusEnd.body} time="15:10" />
-        <MacNotification source="app" title={NOTIFICATIONS.weekly.title} body={`Week 50: ${percent(macWeek.active)} active, ${macWeek.focusBlocks} focus blocks. Your readout is ready.`} time="Sunday" />
+        <MacNotification title="Reminder" body="60 min on screen: time for a break?" time="18:12" source="app" actions={REMINDER_ACTIONS} />
+        <MacNotification source="app" title={notes.goal.title} body={notes.goal.body} time="16:02" />
+        <MacNotification source="app" title={notes.focusEnd.title} body={notes.focusEnd.body} time="15:10" />
+        <MacNotification source="app" title={notes.weekly.title} body={notes.weekly.body} time="Sunday" />
       </div>
       <div className="mac-notes-caption">
         <p className="eyebrow">Native notifications · Mac app</p>
@@ -438,7 +438,6 @@ function WelcomeDesktop() {
 }
 
 function WelcomeNotifications() {
-  const macToday = summarise(MAC_TODAY_SPANS);
   const [evening, setEvening] = useState(true);
   const [sunday, setSunday] = useState(true);
   return (
@@ -449,7 +448,7 @@ function WelcomeNotifications() {
         <Switch checked={evening} onChange={setEvening} label="Evening wrap-up at 21:00" description="Today in one line." />
         <Switch checked={sunday} onChange={setSunday} label="Sunday readout" description="Your week, with one goal you could try." />
       </div>
-      {evening && <MacNotification source="app" title="Today" body={`Today: ${percent(macToday.active)} active, ${macToday.focusBlocks} focus blocks, longest 1 h 43 min on github.com.`} time="Preview" />}
+      {evening && <MacNotification source="app" title="Today" body={notificationsFor('mac').evening.body} time="Preview" />}
       <p className="welcome-note">macOS asks once to allow notifications from NeuralFeed.</p>
     </>
   );
