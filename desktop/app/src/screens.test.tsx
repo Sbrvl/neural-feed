@@ -178,6 +178,10 @@ describe('Settings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/32 letters from a to p/);
     expect(invoke).not.toHaveBeenCalledWith('connect_chrome', expect.anything());
+    const field = screen.getByRole('textbox', { name: 'Extension ID' });
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(field.getAttribute('aria-describedby')).toBe('extension-id-help extension-id-error');
+    expect(screen.getByRole('alert').id).toBe('extension-id-error');
   });
 
   it('says which browsers failed when others connected', async () => {
@@ -242,6 +246,19 @@ describe('Settings', () => {
       'Move NeuralFeed to Applications first',
     );
     expect(screen.queryByRole('status')).toBeNull();
+    const field = screen.getByRole('textbox', { name: 'Extension ID' });
+    // The id was fine; the failure is the app's, so the field is not marked invalid.
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+    expect(field.getAttribute('aria-describedby')).toBe('extension-id-help extension-id-error');
+  });
+
+  it('shows the saved id as text, not as a placeholder', async () => {
+    responses.get_settings = settings({ extensionId: 'c'.repeat(32) });
+    render(<Settings initial="chrome" />);
+    const field = await screen.findByRole('textbox', { name: 'Extension ID' });
+    expect(field.getAttribute('placeholder')).toBe('32 letters, a to p');
+    expect((field as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('c'.repeat(32)).tagName).toBe('CODE');
   });
 
   it('asks before deleting everything', async () => {
