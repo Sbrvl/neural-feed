@@ -4,7 +4,7 @@
 #[cfg(target_os = "macos")]
 mod imp {
     use objc2::rc::autoreleasepool;
-    use objc2_app_kit::NSWorkspace;
+    use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 
     /// The frontmost app's bundle id. Reads no window titles and needs no permission.
     pub fn frontmost_bundle_id() -> Option<String> {
@@ -12,6 +12,12 @@ mod imp {
             let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
             app.bundleIdentifier().map(|id| id.to_string())
         })
+    }
+
+    /// True while this app (the tray panel) is in front, so opening the panel doesn't end the
+    /// span of the app the user came from.
+    pub fn frontmost_is_this_app() -> bool {
+        autoreleasepool(|_| NSRunningApplication::currentApplication().isActive())
     }
 
     #[link(name = "CoreGraphics", kind = "framework")]
@@ -40,9 +46,13 @@ mod imp {
         None
     }
 
+    pub fn frontmost_is_this_app() -> bool {
+        false
+    }
+
     pub fn idle_seconds() -> f64 {
         0.0
     }
 }
 
-pub use imp::{frontmost_bundle_id, idle_seconds};
+pub use imp::{frontmost_bundle_id, frontmost_is_this_app, idle_seconds};
