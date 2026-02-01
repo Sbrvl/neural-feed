@@ -20,7 +20,9 @@ const minutesOn = (days: d.Span[][], site: string) => sum(days.flat().filter((s)
 // Focus blocks on a site never add up to more than the site's time.
 for (const [scope, days] of [['Chrome', d.WEEK_DAYS], ['Mac', d.MAC_WEEK_DAYS]] as const) {
   const focus = new Map<string, number>();
-  for (const day of days) for (const f of d.summarise(day).focus) focus.set(f.site, (focus.get(f.site) ?? 0) + len(f));
+  for (const day of days)
+    for (const f of d.summarise(day).focus)
+      for (const s of day.filter((x) => x.mode === f.mode && x.start >= f.start && x.end <= f.end)) focus.set(s.site, (focus.get(s.site) ?? 0) + len(s));
   for (const [site, m] of focus) check(m <= minutesOn(days, site), `${scope}: focus blocks on ${site} (${m} min) exceed its time (${minutesOn(days, site)} min)`);
 }
 for (const s of d.SITES) check(s.minutes === minutesOn(d.WEEK_DAYS, s.domain), `Sites: ${s.domain} shows ${s.minutes} min, the log has ${minutesOn(d.WEEK_DAYS, s.domain)}`);
@@ -160,6 +162,12 @@ for (const [scope, days, w, today] of [['browser', d.WEEK_DAYS, d.DAYWEEK, d.TOD
 for (const [scope, w] of [['browser', d.THIS_WEEK], ['mac', d.MAC_THIS_WEEK]] as const)
   check(w.focusBlocks === sum(w.days.map((x) => blocksOf(x).length)), `${scope}: this week's focus blocks differ from the merged timeline`);
 
+// The Week sentence names the day the focus-blocks columns peak.
+for (const [scope, w, days] of [['browser', d.DAYWEEK, d.WEEK_DAYS], ['mac', d.MAC_DAYWEEK, d.MAC_WEEK_DAYS]] as const) {
+  const counts = days.map((x) => blocksOf(x).length);
+  check(counts[w.bestDay] === Math.max(...counts), `${scope}: the Week sentence names a day that is not the tallest focus-blocks column`);
+  check(w.sentence.includes(`${counts[w.bestDay]} blocks`), `${scope}: the Week sentence's block count is not the column's`);
+}
 // Before-and-after figures are never said as a cause.
 for (const e of d.FOCUS_EFFECTS) check(!/\b(since|because|thanks to|led to|caused)\b/i.test(e.sentence), `Effect says a cause: "${e.sentence}"`);
 
