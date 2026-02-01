@@ -352,6 +352,10 @@
   color: var(--text-3);
   white-space: nowrap;
 }
+/* Tile footer convention: the change on one line, what it is compared with on the next, in every tile. */
+.tile .delta-context {
+  flex-basis: 100%;
+}
 .delta-pending {
   white-space: normal; /* a narrow tile wraps the note rather than spilling it */
   color: var(--text-3);
