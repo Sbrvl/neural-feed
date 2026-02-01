@@ -112,12 +112,13 @@ describe('api client', () => {
     );
   });
 
-  it('checks the key with an empty upload: 415 means accepted, 401 means rejected', async () => {
-    const accepted = respond(415, {});
+  it('checks the key on /v1/auth-check: 204 means accepted, 401 means rejected', async () => {
+    const accepted = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
     const good = createApiClient({ serverUrl: SERVER, apiKey: 'k1', fetch: accepted });
     await expect(good.checkKey()).resolves.toBe(true);
+    expect(String(accepted.mock.calls[0]?.[0])).toMatch(/[^/]\/v1\/auth-check$/);
     expect(accepted.mock.calls[0]?.[1]).toMatchObject({
-      method: 'POST',
+      method: 'GET',
       headers: { Authorization: 'Bearer k1' },
     });
     const bad = createApiClient({ serverUrl: SERVER, apiKey: 'wrong', fetch: respond(401, {}) });
@@ -125,7 +126,7 @@ describe('api client', () => {
   });
 
   it('sends no Authorization header when no key is set', async () => {
-    const fetchMock = respond(415, {});
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
     await createApiClient({ serverUrl: SERVER, apiKey: '', fetch: fetchMock }).checkKey();
     expect(fetchMock.mock.calls[0]?.[1]?.headers).toEqual({});
   });
