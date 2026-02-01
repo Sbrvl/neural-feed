@@ -21,6 +21,10 @@ class QueueFullError(Exception):
     """No room for another job."""
 
 
+class QueueClosedError(QueueFullError):
+    """The worker stopped before the job ran."""
+
+
 class InferenceQueue:
     def __init__(self, maxsize: int) -> None:
         self._jobs: asyncio.Queue[tuple[Callable[[], Any], asyncio.Future[Any]]] = asyncio.Queue(
@@ -41,10 +45,15 @@ class InferenceQueue:
         self._worker = asyncio.create_task(self._drain(), name="inference-worker")
 
     async def stop(self) -> None:
+        """Stop the worker and fail every job still waiting, so no request hangs."""
         if self._worker is not None:
             self._worker.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._worker
+        while not self._jobs.empty():
+            _, future = self._jobs.get_nowait()
+            if not future.done():
+                future.set_exception(QueueClosedError())
 
     async def submit(self, job: Callable[[], T]) -> T:
         """Queue a blocking job and wait for its result. Raises QueueFullError."""
