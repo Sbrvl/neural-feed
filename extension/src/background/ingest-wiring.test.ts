@@ -27,10 +27,10 @@ beforeEach(() => {
 });
 
 describe('startTracking', () => {
-  it('handles ingest messages, watches platforms and schedules retention', async () => {
+  it('handles ingest messages and watches platforms, but keeps raw data until rollups exist', async () => {
     startTracking(new Promise<Database>(() => undefined));
     expect(mocks.watchPlatforms).toHaveBeenCalled();
-    expect(mocks.scheduleRetention).toHaveBeenCalled();
+    expect(mocks.scheduleRetention).not.toHaveBeenCalled();
     const [type, handler] = mocks.onMessage.mock.calls[0] as [
       string,
       (message: { sender: unknown; data: unknown }) => Promise<unknown>,
@@ -54,17 +54,5 @@ describe('startTracking', () => {
     expect(deps.newId()).not.toBe(deps.newId());
     expect(deps.now()).toBeGreaterThan(0);
     expect(deps.timeZone()).toBeTruthy();
-  });
-
-  it('logs a retention schedule that failed', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    mocks.scheduleRetention.mockRejectedValueOnce(new Error('no alarms'));
-    startTracking(new Promise<Database>(() => undefined));
-    await vi.waitFor(() => {
-      expect(error).toHaveBeenCalledWith(
-        'NeuralFeed could not schedule the retention sweep',
-        expect.any(Error),
-      );
-    });
   });
 });
