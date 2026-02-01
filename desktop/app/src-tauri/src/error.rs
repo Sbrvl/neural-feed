@@ -12,10 +12,6 @@ pub enum AppError {
     Notification(#[from] tauri_plugin_notification::Error),
     #[error("a background thread crashed while holding app state")]
     Poisoned,
-    #[error("connect to Chrome first, so the companion knows the extension id")]
-    NotConnected,
-    #[error("could not open Chrome: {0}")]
-    OpenChrome(String),
 }
 
 /// Commands send errors to the panel as their message.
