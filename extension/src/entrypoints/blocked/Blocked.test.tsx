@@ -51,6 +51,14 @@ describe('Blocked', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(text);
   });
 
+  it('links the parts of the site a feature block leaves open', () => {
+    render(<Blocked search="?f=feature.linkedin.feed" actions={actions()} />);
+    const nav = screen.getByRole('navigation', { name: 'Still open:' });
+    expect(nav.querySelector('a[href="https://www.linkedin.com/messaging/"]')?.textContent).toBe(
+      'Messages',
+    );
+  });
+
   it('names the end of a focus session', () => {
     const until = new Date(2026, 11, 21, 10, 25).getTime();
     render(<Blocked search={`?d=x.com&r=focus&u=${until}`} actions={actions()} />);
