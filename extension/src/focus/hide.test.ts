@@ -250,6 +250,13 @@ describe('feature URLs', () => {
     ],
   ];
 
+  it('never links a page its own platform blocks', () => {
+    for (const feature of FEATURE_BLOCKS)
+      for (const { url } of feature.stillOpen)
+        for (const other of FEATURE_BLOCKS.filter((f) => f.platform === feature.platform))
+          expect(url).not.toMatch(new RegExp(other.urlRegex ?? '^$'));
+  });
+
   it.each(cases)('%s', (id, blocked, kept) => {
     const pattern = FEATURE_BLOCKS.find((f) => f.id === id)?.urlRegex ?? '';
     for (const url of blocked) expect(url).toMatch(new RegExp(pattern));
