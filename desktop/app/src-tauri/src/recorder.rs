@@ -109,14 +109,15 @@ impl Recorder {
             match self.enforce_focus() {
                 Ok(active) => {
                     changed |= focusing != active;
-                    if focusing && !active {
-                        if let Err(error) = notify::send(
+                    if focusing
+                        && !active
+                        && let Err(error) = notify::send(
                             app,
                             "Focus session done",
                             "Hidden apps are a click away again.",
-                        ) {
-                            tracing::warn!(%error, "could not announce the end of focus");
-                        }
+                        )
+                    {
+                        tracing::warn!(%error, "could not announce the end of focus");
                     }
                     focusing = active;
                 }
@@ -125,7 +126,7 @@ impl Recorder {
             if let Err(error) = self.post_notifications(app) {
                 tracing::error!(%error, "posting the extension's notifications failed");
             }
-            if ticks % PRUNE_EVERY_TICKS == 0 {
+            if ticks.is_multiple_of(PRUNE_EVERY_TICKS) {
                 match self.prune() {
                     Ok(removed) => tracing::debug!(removed, "pruned events past retention"),
                     Err(error) => tracing::error!(%error, "pruning the queue failed"),
@@ -133,7 +134,7 @@ impl Recorder {
             }
             if changed {
                 self.changed(app);
-            } else if ticks % TRAY_EVERY_TICKS == 0 {
+            } else if ticks.is_multiple_of(TRAY_EVERY_TICKS) {
                 // The open span grows without closing.
                 self.refresh_tray(app);
             }
