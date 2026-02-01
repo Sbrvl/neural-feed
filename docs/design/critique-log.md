@@ -245,4 +245,4 @@ The independent round-13 critique passed every screen but the error state. Final
 7. Creators hero figure labelled "Share of feed time". Hours: an empty hour is the flat track and its "None" swatch the same cell, not an outlined box; empty hours after bedtime are hatched.
 8. Mac welcome: "Apps, and sites with the Chrome extension, sorted into modes ...".
 
-Shots of the affected screens are in `screenshots/round-14` (local, ignored by git); 18 key WebPs changed. Local checks (CI is blocked by billing): tsc clean, check:data "Data agrees", palette-check "All checks pass", 390 layout check "nothing overflows" across all 36 screens.
+Shots of the affected screens are in `screenshots/round-14` (local, ignored by git); 18 key WebPs changed. Local checks: tsc clean, check:data "Data agrees", palette-check "All checks pass", 390 layout check "nothing overflows" across all 36 screens.
