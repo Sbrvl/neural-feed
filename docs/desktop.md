@@ -141,7 +141,7 @@ Version 1, documented in full in `desktop/core/src/native.rs`:
 | `config {sinceRevision?, storeId?}` | `config {revision, storeId, settings, siteRules, featureBlocks}` or `unchanged {revision, storeId}` |
 | `putConfig {revision, settings, siteRules, featureBlocks}` | `config {...}`: the config that won |
 | `notify {id, title, body, route}` | `notified {shown}`: while the app runs, queued for it to post within a second; otherwise `shown: false` with nothing stored, and the extension shows the nudge in Chrome, so it never shows twice |
-| `wipe` | `wiped`: the rollups, summaries and browser config are deleted, and the store takes a new id, so revisions restart at 0; the app's own events stay. Sent when the user deletes everything, or on the next connection if the app was away. When `hello` answers `wipeRequested` (the user deleted everything in the app), the extension first deletes its records, keeping its settings, rules and switches, then sends `wipe` |
+| `wipe` | `wiped`: the rollups, summaries and browser config are deleted, and the store takes a new id, so revisions restart at 0; the app's own events stay and are sent again, unacknowledged, since the rollups that held them are gone (the app's window and menu bar total need them, and the extension's dialog says so). Sent when the user deletes everything, or on the next connection if the app was away. When `hello` answers `wipeRequested` (the user deleted everything in the app), the extension first deletes its records, keeping its settings, rules and switches, then sends `wipe` |
 
 Every response carries `"v": 1`, and `hello` is answered whatever version it carries. A
 response over 1 MB (a large config) arrives as `chunk {index, count, data}` messages; join
