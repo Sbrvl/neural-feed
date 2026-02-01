@@ -76,3 +76,21 @@ async def test_stop_fails_jobs_still_waiting() -> None:
     with pytest.raises(QueueClosedError):
         await waiting
     running.cancel()
+
+
+async def test_stop_fails_the_job_being_run() -> None:
+    queue = InferenceQueue(maxsize=1)
+    queue.start()
+    started, release = threading.Event(), threading.Event()
+
+    def job() -> bool:
+        started.set()
+        return release.wait(5)
+
+    running = asyncio.create_task(queue.submit(job))
+    while not started.is_set():
+        await asyncio.sleep(0.01)
+    await queue.stop()
+    release.set()
+    with pytest.raises(QueueClosedError):
+        await asyncio.wait_for(running, 1)
