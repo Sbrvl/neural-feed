@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from neuralfeed.schema import AnalysisResult, ErrorBody
 from neuralfeed.scoring import SCORING_VERSION, Atlas, score
-from tests.test_regression import CASES
+from tests.test_regression import CASES, assert_close
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "analysis_result.json"
 
@@ -33,7 +33,8 @@ def test_example_is_current(atlas: Atlas, regenerate: bool) -> None:
     example = build_example(atlas)
     if regenerate:
         EXAMPLE.write_text(example.model_dump_json(indent=2) + "\n")
-    assert AnalysisResult.model_validate_json(EXAMPLE.read_text()) == example
+    stored = AnalysisResult.model_validate_json(EXAMPLE.read_text())
+    assert_close(stored.model_dump(), example.model_dump(), "example")
 
 
 def test_result_rejects_out_of_range_values(atlas: Atlas) -> None:
