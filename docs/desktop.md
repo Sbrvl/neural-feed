@@ -110,14 +110,19 @@ builds do not register for launch at login.
 
 ## Connect to Chrome
 
-1. Install the NeuralFeed extension and open `chrome://extensions`. Turn on **Developer mode**
-   to see its id (32 letters).
-2. In the app: **Settings**, **Connect to Chrome**, paste the id, **Connect**.
+1. Install the NeuralFeed extension. In its **Settings**, **Connect the Mac app**, allow it, then
+   click **Copy** next to its **Extension ID** (32 letters a to p; `chrome://extensions` in
+   Developer mode shows the same id).
+2. In the app: **Settings**, **Chrome**, paste the id in **Extension ID**, **Connect**. First run's
+   Chrome step has the same field. An id that is not 32 letters a to p is refused there.
 3. This writes `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`,
-   which tells Chrome where the app is and that only that extension may start it. The same file
-   goes into Chrome Beta, Chrome Canary, Chromium, Brave and Edge when they are installed (their
-   support folder exists), and Settings lists the browsers connected.
-4. Reload the extension.
+   which tells Chrome where the app is and which extensions may start it. The same file goes into
+   Chrome Beta, Chrome Canary, Chromium, Brave and Edge when they are installed (their support
+   folder exists), and Settings lists the browsers it went into. Each id you connect is added to
+   the file's `allowed_origins` and the ones already there stay, so a store build and an unpacked
+   development build can both connect. A file that is not valid JSON is left alone and Settings
+   says to delete it.
+4. Reload the extension. Settings, Chrome then says "Chrome connected" and when it last synced.
 
 If you move the app, it points the login item and the browser links at its new place the next
 time it starts. Run from the disk image, or straight from Downloads (macOS then runs a temporary
