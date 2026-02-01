@@ -2,7 +2,7 @@
 // Usage: pnpm build && pnpm screenshots [output-dir]
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from '@playwright/test';
 
 const extension = resolve(import.meta.dirname, '../.output/chrome-mv3');
 const out = resolve(process.argv[2] ?? resolve(import.meta.dirname, '../../docs/screenshots'));
