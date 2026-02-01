@@ -100,9 +100,18 @@ describe('DayStrip', () => {
     screen.getAllByRole('listitem')[0]?.focus();
     await userEvent.keyboard('{Shift>}{ArrowRight}{ArrowRight}{/Shift}');
     expect(seen.at(-1)).toEqual({ from: at(9), to: at(11, 30) });
+    expect(screen.getByText(/^Selected/).textContent).toBe(
+      'Selected 09:00 to 11:30: 2 h 30 min, mostly Create',
+    );
+    expect(screen.getByText(/^Selected/).getAttribute('aria-live')).toBe('polite');
+    const hint = document.getElementById(
+      screen.getAllByRole('listitem')[0]?.getAttribute('aria-describedby') ?? '',
+    );
+    expect(hint?.textContent).toMatch(/Shift.*arrow keys.*Escape/);
     expect(container.querySelector('.daystrip-range-box')).not.toBeNull();
     await userEvent.keyboard('{Escape}');
     expect(seen.at(-1)).toBeNull();
+    expect(container.querySelector('[aria-live]')?.textContent).toBe('');
   });
 
   it('scrubs by dragging, in 5 minute steps, never past now', () => {
