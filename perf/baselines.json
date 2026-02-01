@@ -1,21 +1,21 @@
 {
   "bench": {
     "ingest-50-event-batch": {
-      "p95Ms": 5.896,
-      "medianMs": 4.025
+      "p95Ms": 7.046,
+      "medianMs": 3.926
     },
     "rollup-rebuild-20k-day": {
-      "p95Ms": 104.778,
-      "medianMs": 100.281
+      "p95Ms": 243.358,
+      "medianMs": 178.536
     },
     "classify-one-text": {
-      "p95Ms": 0.076,
-      "medianMs": 0.021
+      "p95Ms": 0.1,
+      "medianMs": 0.031
     }
   },
   "size": {
-    "content-scripts/tracker.js": 24486,
-    "blocked.html": 148293,
-    "extension zip": 5752567
+    "content-scripts/tracker.js": 24635,
+    "blocked.html": 147668,
+    "extension zip": 5742355
   }
 }

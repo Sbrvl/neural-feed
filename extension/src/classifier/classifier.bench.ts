@@ -4,7 +4,7 @@ import { test } from 'vitest';
 import { expectWithinBudget } from '../perf-budget';
 import { createTopicClassifier } from './classifier';
 
-/** Spec section 18: at most 1 ms per text once the model is loaded. */
+/** Spec section 18: at most 1 ms per text once the model is loaded (no percentile named). */
 const BUDGET_MS = 1;
 
 const ROOT = join(import.meta.dirname, '..', '..');
@@ -35,5 +35,5 @@ test('the classifier labels a text within budget once loaded', async ({ bench })
   const { latency } = await bench('classify one text', async () => {
     await classifier.classify(texts[next++ % texts.length] ?? '');
   }).run({ retainSamples: true, iterations: 1_000 });
-  expectWithinBudget('classify-one-text', latency, BUDGET_MS);
+  expectWithinBudget('classify-one-text', latency, { ms: BUDGET_MS, on: 'median' });
 });

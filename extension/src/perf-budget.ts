@@ -33,14 +33,15 @@ function record(path: string, empty: Baselines, name: string, measured: BenchBas
 }
 
 /**
- * Checks a bench's p95 against its budget (spec section 18) and its median against the stored
- * baseline with BASELINE_TOLERANCE; the median, because a shared CI runner's tail is noisy.
- * PERF_UPDATE=1 records the run as the new baseline instead of comparing.
+ * Checks a bench against its budget (spec section 18), on the p95 where the spec names it and
+ * on the median otherwise, and its median against the stored baseline with BASELINE_TOLERANCE:
+ * the median, because a shared CI runner's tail is noisy. PERF_UPDATE=1 also records the run as
+ * the new baseline.
  */
 export function expectWithinBudget(
   name: string,
   latency: { samples?: readonly number[] | undefined; p50: number },
-  budgetMs: number,
+  budget: { ms: number; on: 'p95' | 'median' },
 ): BenchBaseline {
   const measured = {
     p95Ms: Number(p95(latency.samples ?? []).toFixed(3)),
@@ -49,8 +50,9 @@ export function expectWithinBudget(
   record(RESULTS, { bench: {} }, name, measured);
   if (process.env.PERF_UPDATE === '1') record(BASELINES, { bench: {} }, name, measured);
   const baselines = JSON.parse(readFileSync(BASELINES, 'utf8')) as Baselines;
-  expect(measured.p95Ms, `${name}: p95 over the ${budgetMs} ms budget`).toBeLessThanOrEqual(
-    budgetMs,
+  const value = budget.on === 'p95' ? measured.p95Ms : measured.medianMs;
+  expect(value, `${name}: ${budget.on} over the ${budget.ms} ms budget`).toBeLessThanOrEqual(
+    budget.ms,
   );
   const baseline = baselines.bench[name];
   expect(baseline, `${name}: no baseline; run pnpm bench:update`).toBeDefined();

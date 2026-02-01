@@ -84,5 +84,5 @@ test('ingest stores a 50-event feed batch within budget', async ({ bench }) => {
   const { latency } = await bench('ingest 50-event batch', async () => {
     await ingest(feedBatch(), sender);
   }).run({ retainSamples: true, iterations: 200 });
-  expectWithinBudget('ingest-50-event-batch', latency, BUDGET_MS);
+  expectWithinBudget('ingest-50-event-batch', latency, { ms: BUDGET_MS, on: 'p95' });
 });
