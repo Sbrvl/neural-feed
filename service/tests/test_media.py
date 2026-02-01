@@ -68,7 +68,7 @@ async def test_every_browser_webm_codec_decodes(tmp_path: Path, video: str, audi
         pytest.skip(f"this ffmpeg cannot encode {missing}")
     clip = tmp_path / "clip.webm"
     subprocess.run(  # noqa: S603
-        ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=5",  # noqa: S607
+        ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5",  # noqa: S607
          "-f", "lavfi", "-i", "sine", "-t", "1", "-c:v", video, "-c:a", audio,
          "-strict", "experimental", "-ac", "2", str(clip)],
         check=True,
