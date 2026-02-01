@@ -44,7 +44,7 @@ async function saveForm(form: Form): Promise<string> {
     modeSetting.setValue('server'),
     onboardingDoneSetting.setValue(true),
   ]);
-  return `Saved. Connected to a ${check.info.backend} backend, scoring ${check.info.scoring_version}.`;
+  return `Saved. Server reachable (${check.info.backend} backend, scoring ${check.info.scoring_version}); the API key is checked on the first upload.`;
 }
 
 export function Options() {
@@ -64,7 +64,11 @@ export function Options() {
   };
   const test = () => {
     void checkServer(form).then((check) => {
-      setStatus(check.ok ? `Connected: ${check.info.backend} backend.` : check.message);
+      setStatus(
+        check.ok
+          ? `Server reachable: ${check.info.backend} backend. The API key is checked on the first upload.`
+          : check.message,
+      );
     });
   };
 
