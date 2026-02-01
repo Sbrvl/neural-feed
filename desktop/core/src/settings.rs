@@ -37,6 +37,22 @@ impl Settings {
         }
     }
 
+    /// Like [`Self::load`], but an unusable file gives the defaults, with a warning in the log
+    /// and a notice for the panel. The broken file is kept beside it as `settings.json.invalid`,
+    /// since the next save replaces it.
+    pub fn load_or_default(path: &Path) -> (Self, Option<String>) {
+        match Self::load(path) {
+            Ok(settings) => (settings, None),
+            Err(error) => {
+                tracing::warn!(%error, "ignoring the settings file");
+                if let Err(copy_error) = std::fs::copy(path, path.with_extension("json.invalid")) {
+                    tracing::warn!(%copy_error, "could not keep a copy of the settings file");
+                }
+                (Self::default(), Some(error.file_notice(path)))
+            }
+        }
+    }
+
     /// Writes to a temporary file and renames it, so a crash never leaves half a file.
     pub fn save(&self, path: &Path) -> Result<()> {
         let temporary = path.with_extension("json.tmp");
@@ -93,5 +109,22 @@ mod tests {
         assert!(settings.excluded_set().contains("com.example.app"));
         assert!(settings.is_paused(9));
         assert!(!settings.is_paused(10));
+    }
+
+    #[test]
+    fn an_invalid_file_gives_defaults_and_is_kept_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "{\"pausedUntil\": \"soon\"}").unwrap();
+        let (settings, notice) = Settings::load_or_default(&path);
+        assert_eq!(settings, Settings::default());
+        assert_eq!(
+            notice.as_deref(),
+            Some("settings.json has an error at line 1; using defaults")
+        );
+        assert!(dir.path().join("settings.json.invalid").exists());
+
+        let (_, notice) = Settings::load_or_default(&dir.path().join("none.json"));
+        assert_eq!(notice, None);
     }
 }
