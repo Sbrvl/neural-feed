@@ -25,6 +25,8 @@ export const BATCH_MAX_EVENTS = 50;
 export const FOCUS_BLOCK_MS = 25 * 60_000;
 /** A switch away shorter than this doesn't end a focus block. */
 export const FOCUS_GAP_MS = 60_000;
+/** Bedtime when the user has not set one: 23:00, as a local minute of the day. */
+export const DEFAULT_BEDTIME_MINUTE = 23 * 60;
 /** Raw events (items, impressions, sessions, visits) are kept this long; older events are refused. */
 export const RAW_RETENTION_MS = 30 * 86_400_000;
 /** How far an event or batch time may run ahead of the background's clock. */
@@ -50,6 +52,16 @@ export const DWELL_BUCKET_EDGES_MS = [
 
 export const PLATFORMS = ['youtube', 'tiktok', 'instagram', 'linkedin', 'x', 'reddit'] as const;
 export type Platform = (typeof PLATFORMS)[number];
+
+/** Where each platform's feeds live: its optional host permissions and content-script matches. */
+export const PLATFORM_ORIGINS: Readonly<Record<Platform, readonly string[]>> = {
+  youtube: ['https://www.youtube.com/*', 'https://m.youtube.com/*'],
+  tiktok: ['https://www.tiktok.com/*'],
+  instagram: ['https://www.instagram.com/*'],
+  linkedin: ['https://www.linkedin.com/*'],
+  x: ['https://x.com/*'],
+  reddit: ['https://www.reddit.com/*', 'https://old.reddit.com/*'],
+};
 
 export const FORMATS = [
   'short_video',
