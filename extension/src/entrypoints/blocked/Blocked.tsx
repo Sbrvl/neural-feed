@@ -84,7 +84,10 @@ export function Blocked({ search, actions }: { search: string; actions: BlockedA
       <h1 className="blocked-title">{headline(target)}</h1>
       <p className="blocked-hint">Take a breath. You can still open it for 5 minutes.</p>
       {target?.type === 'feature' && target.feature.stillOpen.length > 0 && (
-        <nav className="blocked-still" aria-label="Still open">
+        <nav className="blocked-still" aria-labelledby="blocked-still-label">
+          <span id="blocked-still-label" className="blocked-still-label">
+            Still open:
+          </span>
           {target.feature.stillOpen.map(({ label, url }) => (
             <a key={url} className="button" href={url}>
               {label}
