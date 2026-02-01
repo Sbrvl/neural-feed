@@ -68,9 +68,8 @@ export function DayStrip({
   bedtime = 1140,
   label,
   from = 240,
-  // One scale on every screen: a day in progress ends an hour past now, or half an hour past bedtime so
-  // the bedtime line is always on it, whichever is later. A finished day runs to 04:00.
-  to = now !== undefined ? Math.min(DAY_MINUTES, Math.max(now + 60, bedtime + 30)) : DAY_MINUTES,
+  // One scale on every screen: the whole day, 08:00 to 04:00, to scale. The hours not yet lived are drawn as future.
+  to = DAY_MINUTES,
   ghost,
   range,
   onRange,
@@ -82,7 +81,7 @@ export function DayStrip({
   axis?: boolean;
   bedtime?: number;
   label: string;
-  /** Visible window in minutes after 04:00 (default 08:00 to 04:00, or to the crop above for a day in progress). */
+  /** Visible window in minutes after 04:00 (default 08:00 to 04:00). */
   from?: number;
   to?: number;
   /** A typical day, drawn at 25% behind this one. */
@@ -96,10 +95,10 @@ export function DayStrip({
   const [anchor, setAnchor] = useState<number | null>(null);
   const drag = useRef<number | null>(null);
   const x = scaleLinear().domain([from, to]).range([0, w]);
-  const step = w < 420 ? 480 : 240;
-  const ticks = [from];
-  for (let m = Math.ceil((from + 1) / step) * step; m < to; m += step) ticks.push(m);
-  if (to % 60 === 0) ticks.push(to); // a cropped strip ends at now + 1 h; the now label marks it instead
+  // Ticks every four hours from the start (08/12/16/20/00/04), so they are evenly spaced; every eight hours only when very narrow.
+  const step = w < 240 ? 480 : 240;
+  const ticks: number[] = [];
+  for (let m = from; m <= to; m += step) ticks.push(m);
   const shown = spans.filter((s) => s.end > from);
   const minuteAt = (clientX: number) => {
     const box = ref.current?.getBoundingClientRect();
