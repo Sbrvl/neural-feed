@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { SITES, SITE_TOTALS, EXCLUDED, MODES, modeColor, modeLabel, type Mode, type SiteCategory } from '../data';
 import { minutes, percent } from '../format';
@@ -6,6 +6,8 @@ import { Button, Segmented, Dialog, useToast, Definition, MoreMenu } from '../ui
 import { Icon } from '../icons';
 import { SiteIcon } from '../logos';
 import { PageHeader, SectionHead, WeekActions } from './shared';
+
+const longest = Math.max(...SITES.map((s) => s.minutes));
 
 type Filter = 'all' | 'active' | 'other';
 
@@ -62,7 +64,7 @@ export function SitesView() {
                   Category
                 </th>
                 <th scope="col" className="col-hide-sm">
-                  Modes
+                  Mode mix
                 </th>
                 <th scope="col" className="num">
                   Time
@@ -88,7 +90,8 @@ export function SitesView() {
                         <SiteIcon domain={s.domain} size={24} />
                         <span className="sites-domain-text">
                           {s.domain}
-                          <span className="sites-modes sites-modes-inline" aria-hidden="true">
+                          {/* Narrow screens: the bar's length is the site's time, its colours the mode mix. */}
+                          <span className="sites-modes sites-modes-inline" aria-hidden="true" style={{ '--share': s.minutes / longest } as CSSProperties}>
                             {Object.entries(s.modes).map(([m, v]) => (
                               <span key={m} style={{ flexGrow: v, background: modeColor(m as Mode) }} />
                             ))}
