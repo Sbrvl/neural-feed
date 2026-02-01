@@ -11,13 +11,17 @@ use neuralfeed_desktop_core::session::{self, Attention, Sample, Sessionizer};
 use neuralfeed_desktop_core::settings::Settings;
 use neuralfeed_desktop_core::store::Store;
 use neuralfeed_desktop_core::system::{SystemEvent, SystemState};
-use neuralfeed_desktop_core::{focus, location, now_ms, paths, platform};
-use tauri::AppHandle;
+use neuralfeed_desktop_core::{day, focus, location, now_ms, paths, platform};
+use tauri::{AppHandle, Emitter};
 
-use crate::error::AppResult;
-use crate::notify;
+use crate::error::{AppError, AppResult};
+use crate::{notify, tray};
 
 const TICK: Duration = Duration::from_secs(1);
+/// The menu bar ring follows the open span about once a minute.
+const TRAY_EVERY_TICKS: u32 = 60;
+/// The event windows listen for to read again.
+pub const CHANGED: &str = "changed";
 const PRUNE_EVERY_TICKS: u32 = 3_600;
 /// Queued notifications older than this are stale, as after the app hung; they are dropped.
 const NOTIFICATION_FRESH_MS: i64 = 60_000;
@@ -84,12 +88,27 @@ impl Recorder {
     pub fn run(&self, app: &AppHandle) {
         let mut ticks = 0u32;
         let mut focusing = false;
+        let mut version = None;
         loop {
-            if let Err(error) = self.tick() {
-                tracing::error!(%error, "recording a sample failed");
+            let mut changed = match self.tick() {
+                Ok(closed) => closed,
+                Err(error) => {
+                    tracing::error!(%error, "recording a sample failed");
+                    false
+                }
+            };
+            // The native host writes from its own process; SQLite counts its commits.
+            match self.store.lock().map(|store| store.data_version()) {
+                Ok(Ok(now)) => {
+                    changed |= version.is_some_and(|before| before != now);
+                    version = Some(now);
+                }
+                Ok(Err(error)) => tracing::error!(%error, "reading the store's version failed"),
+                Err(error) => tracing::error!(%error, "the store is unusable"),
             }
             match self.enforce_focus() {
                 Ok(active) => {
+                    changed |= focusing != active;
                     if focusing && !active {
                         if let Err(error) = notify::send(
                             app,
@@ -112,9 +131,50 @@ impl Recorder {
                     Err(error) => tracing::error!(%error, "pruning the queue failed"),
                 }
             }
+            if changed {
+                self.changed(app);
+            } else if ticks % TRAY_EVERY_TICKS == 0 {
+                // The open span grows without closing.
+                self.refresh_tray(app);
+            }
             ticks = ticks.wrapping_add(1);
             std::thread::sleep(TICK);
         }
+    }
+
+    /// Tells open windows to read again, and redraws the menu bar ring.
+    pub fn changed(&self, app: &AppHandle) {
+        if let Err(error) = app.emit(CHANGED, ()) {
+            tracing::warn!(%error, "could not tell the windows about a change");
+        }
+        self.refresh_tray(app);
+    }
+
+    fn refresh_tray(&self, app: &AppHandle) {
+        let ring = self.settings.lock().map(|settings| settings.menu_bar_ring);
+        let result = ring
+            .map_err(AppError::from)
+            .and_then(|ring| tray::show_share(app, self.today_share()?, ring));
+        if let Err(error) = result {
+            tracing::warn!(%error, "could not redraw the menu bar icon");
+        }
+    }
+
+    /// Today's active share across the browser and the apps, for the menu bar ring.
+    fn today_share(&self) -> AppResult<Option<f64>> {
+        let Some(today) = day::feed_day(now_ms()) else {
+            return Ok(None);
+        };
+        let (rollups, spans) = {
+            let store = self.store.lock()?;
+            (
+                store.rollups(&today.key)?,
+                store.events_between(today.start, today.end)?,
+            )
+        };
+        let open = self.sessionizer.lock()?.current();
+        let totals = day::mode_totals(&rollups, &spans, open.as_ref(), today.start, today.end);
+        Ok(day::active_share(&totals))
     }
 
     /// Hides distraction apps while a Focus session runs. Returns whether one is running.
@@ -152,18 +212,22 @@ impl Recorder {
         Ok(self.store.lock()?.prune(now_ms())?)
     }
 
-    fn tick(&self) -> AppResult<()> {
+    /// Takes one sample. Returns whether a span closed.
+    fn tick(&self) -> AppResult<bool> {
         if !self.system.lock()?.sampling_allowed() {
-            return Ok(());
+            return Ok(false);
         }
         if platform::frontmost_is_this_app() {
             // Looking at the panel: leave the span of the app underneath open.
-            return Ok(());
+            return Ok(false);
         }
         let now = now_ms();
         let (paused, excluded): (bool, HashSet<String>) = {
             let settings = self.settings.lock()?;
-            (settings.is_paused(now), settings.excluded_set())
+            (
+                !settings.record_apps || settings.is_paused(now),
+                settings.excluded_set(),
+            )
         };
         let idle_secs = platform::idle_seconds();
         let attended = if paused {
@@ -181,7 +245,9 @@ impl Recorder {
             self.sessionizer
                 .lock()?
                 .observe(now, attended, session::secs_to_ms(idle_secs));
-        self.store(closed)
+        let any = closed.is_some();
+        self.store(closed)?;
+        Ok(any)
     }
 
     /// Stores the open span, as on quit.

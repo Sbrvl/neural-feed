@@ -1,170 +1,49 @@
-//! The menu-bar icon and its panel.
+//! The menu-bar icon: today's ring as a template image, the panel on a click, a short menu on a
+//! right click.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use neuralfeed_desktop_core::location::{self, Registration};
-use neuralfeed_desktop_core::manifest;
+use tauri::AppHandle;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
-use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
-use tauri_plugin_positioner::{Position, WindowExt};
 
-use crate::commands;
 use crate::error::AppResult;
-use crate::recorder::Recorder;
+use crate::glyph;
+use crate::windows;
 
-const PANEL: &str = "panel";
-const MAIN: &str = "main";
-/// Routes of the app window, see app/src/window/routes.ts.
-const ROUTES: [&str; 5] = ["today", "week", "feeds", "focus", "settings"];
+const TRAY: &str = "main";
+/// Segments shown now; past the last one, so the first update always draws.
+static SHOWN: AtomicUsize = AtomicUsize::new(usize::MAX);
 
-pub fn run() -> AppResult<()> {
-    let recorder = Arc::new(Recorder::open()?);
-    let recorder_for_setup = Arc::clone(&recorder);
-    let app = tauri::Builder::default()
-        // Two recorders would count every second twice.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            // Opening the app again, from Finder or Spotlight, brings up its window.
-            if let Err(error) = open_window(app, "today") {
-                tracing::warn!(%error, "could not open the window");
-            }
-        }))
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            None,
-        ))
-        .plugin(tauri_plugin_positioner::init())
-        .plugin(tauri_plugin_notification::init())
-        .manage(Arc::clone(&recorder))
-        .invoke_handler(tauri::generate_handler![
-            commands::today,
-            commands::pause,
-            commands::resume,
-            commands::get_settings,
-            commands::set_launch_at_login,
-            commands::set_excluded_apps,
-            commands::list_apps,
-            commands::connect_chrome,
-            commands::open_window,
-            commands::quit,
-            commands::start_focus,
-            commands::stop_focus,
-            commands::set_distraction_apps,
-            commands::rollups,
-            commands::browser_config,
-            commands::set_browser_config,
-        ])
-        .setup(move |app| {
-            #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            neuralfeed_desktop_core::platform::prevent_app_nap();
-            let watcher = recorder_for_setup;
-            // Setup runs on the main thread, whose run loop delivers the notifications.
-            neuralfeed_desktop_core::platform::watch_system(move |event| {
-                if let Err(error) = watcher.on_system_event(event) {
-                    tracing::error!(%error, "handling a system event failed");
-                }
-            });
-            register_from_here(app.handle())?;
-            build_tray(app.handle())?;
-            Ok(())
-        })
-        .on_window_event(|window, event| match (window.label(), event) {
-            (PANEL, WindowEvent::Focused(false)) => {
-                if let Err(error) = window.hide() {
-                    tracing::warn!(%error, "could not hide the panel");
-                }
-            }
-            // Closing the window keeps the app recording in the menu bar.
-            (MAIN, WindowEvent::CloseRequested { api, .. }) => {
-                api.prevent_close();
-                if let Err(error) = window.hide() {
-                    tracing::warn!(%error, "could not hide the window");
-                }
-                #[cfg(target_os = "macos")]
-                if let Err(error) = window
-                    .app_handle()
-                    .set_activation_policy(tauri::ActivationPolicy::Accessory)
-                {
-                    tracing::warn!(%error, "could not leave the Dock");
-                }
-            }
-            _ => {}
-        })
-        .build(tauri::generate_context!())?;
-
-    let sampler = Arc::clone(&recorder);
-    let handle = app.handle().clone();
-    std::thread::Builder::new()
-        .name("recorder".into())
-        .spawn(move || sampler.run(&handle))
-        .map_err(neuralfeed_desktop_core::Error::from)?;
-
-    app.run(move |_, event| {
-        if let RunEvent::Exit = event {
-            if let Err(error) = recorder.flush() {
-                tracing::error!(%error, "could not save the last span on quit");
-            }
-        }
-    });
-    Ok(())
+fn icon(filled: usize) -> Image<'static> {
+    Image::new_owned(glyph::render(filled), glyph::SIZE, glyph::SIZE)
 }
 
-/// Keeps the login item (on by default, D43) and the browser links pointing at this copy of the
-/// app: set on first run, set again when the app has moved, and never from the disk image or a
-/// translocated copy, whose path won't last. Release builds only, so development builds never
-/// register themselves.
-fn register_from_here(app: &AppHandle) -> AppResult<()> {
-    if cfg!(debug_assertions) {
-        return Ok(());
-    }
-    let exe = std::env::current_exe().map_err(neuralfeed_desktop_core::Error::from)?;
-    let recorder = app.state::<Arc<Recorder>>();
-    let settings = recorder.settings.lock()?.clone();
-    match location::registration(&exe, settings.registered_exe.as_deref()) {
-        Registration::Refuse => {
-            tracing::warn!(path = %exe.display(), "running from a passing path; registering nothing");
-            return Ok(());
-        }
-        Registration::Current => return Ok(()),
-        Registration::Renew => {}
-    }
-    let launcher = app.autolaunch();
-    // Enabling rewrites the launch agent with this path.
-    if !settings.launch_at_login_initialised || launcher.is_enabled()? {
-        launcher.enable()?;
-    }
-    if let Some(extension_id) = &settings.extension_id {
-        manifest::install(&exe, extension_id)?;
-    }
-    tracing::info!(path = %exe.display(), "registered the login item and browser links");
-    recorder.update_settings(|s| {
-        s.launch_at_login_initialised = true;
-        s.registered_exe = Some(exe);
-    })?;
-    Ok(())
-}
-
-fn build_tray(app: &AppHandle) -> AppResult<()> {
+pub fn build(app: &AppHandle) -> AppResult<()> {
     let open = MenuItem::with_id(app, "open", "Open NeuralFeed", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit NeuralFeed", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
-    TrayIconBuilder::with_id("main")
-        .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+    let settings = MenuItem::with_id(app, windows::SETTINGS_ITEM, "Settings…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(
+        app,
+        windows::QUIT_ITEM,
+        "Quit NeuralFeed",
+        true,
+        None::<&str>,
+    )?;
+    let menu = Menu::with_items(app, &[&open, &settings, &quit])?;
+    TrayIconBuilder::with_id(TRAY)
+        .icon(icon(0))
         .icon_as_template(true)
         .tooltip("NeuralFeed")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => {
-                if let Err(error) = open_window(app, "today") {
+        // Settings and Quit go to the app's menu handler, which sees tray items too.
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == "open" {
+                if let Err(error) = windows::open_main(app, "today") {
                     tracing::warn!(%error, "could not open the window");
                 }
             }
-            "quit" => app.exit(0),
-            _ => {}
         })
         .on_tray_icon_event(|tray, event| {
             tauri_plugin_positioner::on_tray_event(tray.app_handle(), &event);
@@ -174,58 +53,29 @@ fn build_tray(app: &AppHandle) -> AppResult<()> {
                 ..
             } = event
             {
-                toggle_panel(tray.app_handle());
+                if let Err(error) = windows::toggle_panel(tray.app_handle()) {
+                    tracing::warn!(%error, "could not open the panel");
+                }
             }
         })
         .build(app)?;
     Ok(())
 }
 
-fn toggle_panel(app: &AppHandle) {
-    let Some(panel) = app.get_webview_window(PANEL) else {
-        return;
-    };
-    if panel.is_visible().unwrap_or(false) {
-        if let Err(error) = panel.hide() {
-            tracing::warn!(%error, "could not hide the panel");
-        }
+/// Fills the ring with today's active share, or the whole ring when the user turned that off.
+/// Redraws only when the number of segments changes.
+pub fn show_share(app: &AppHandle, share: Option<f64>, ring: bool) -> AppResult<()> {
+    let filled = if ring {
+        glyph::filled(share)
     } else {
-        show_panel(app);
-    }
-}
-
-fn show_panel(app: &AppHandle) {
-    let Some(panel) = app.get_webview_window(PANEL) else {
-        return;
+        glyph::SEGMENTS
     };
-    // Falls back to the top right when the tray position is not known yet.
-    if panel.move_window(Position::TrayBottomCenter).is_err() {
-        if let Err(error) = panel.move_window(Position::TopRight) {
-            tracing::warn!(%error, "could not place the panel");
-        }
-    }
-    if let Err(error) = panel.show().and_then(|()| panel.set_focus()) {
-        tracing::warn!(%error, "could not show the panel");
-    }
-}
-
-/// Shows the app window on a route, with a Dock icon while it is open.
-pub fn open_window(app: &AppHandle, route: &str) -> AppResult<()> {
-    let route = if ROUTES.contains(&route) {
-        route
-    } else {
-        "today"
-    };
-    let Some(window) = app.get_webview_window(MAIN) else {
+    if SHOWN.swap(filled, Ordering::Relaxed) == filled {
         return Ok(());
-    };
-    #[cfg(target_os = "macos")]
-    app.set_activation_policy(tauri::ActivationPolicy::Regular)?;
-    window.eval(format!("location.hash = '#/{route}'"))?;
-    window.show()?;
-    window.set_focus()?;
-    if let Some(panel) = app.get_webview_window(PANEL) {
-        panel.hide()?;
+    }
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        tray.set_icon(Some(icon(filled)))?;
+        tray.set_icon_as_template(true)?;
     }
     Ok(())
 }

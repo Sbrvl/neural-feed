@@ -11,36 +11,11 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [
-      {
-        "label": "panel",
-        "title": "NeuralFeed",
-        "width": 360,
-        "height": 540,
-        "visible": false,
-        "resizable": false,
-        "decorations": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "focus": true
-      },
-      {
-        "label": "main",
-        "title": "NeuralFeed",
-        "url": "app.html",
-        "width": 1120,
-        "height": 760,
-        "minWidth": 880,
-        "minHeight": 600,
-        "visible": false,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "center": true
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,

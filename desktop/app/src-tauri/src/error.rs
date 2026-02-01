@@ -14,6 +14,10 @@ pub enum AppError {
     Poisoned,
     #[error("move NeuralFeed to Applications and open it from there first")]
     Misplaced,
+    #[error("{0:?} is not a bundle id")]
+    InvalidBundleId(String),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
 }
 
 /// Commands send errors to the panel as their message.
