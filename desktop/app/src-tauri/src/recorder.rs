@@ -115,18 +115,22 @@ impl Recorder {
             let settings = self.settings.lock()?;
             (settings.is_paused(now), settings.excluded_set())
         };
+        let idle_secs = platform::idle_seconds();
         let attended = if paused {
             Attention::Off
         } else {
             let bundle_id = platform::frontmost_bundle_id();
             let sample = Sample {
                 bundle_id: bundle_id.as_deref(),
-                idle_secs: platform::idle_seconds(),
+                idle_secs,
                 media_playing: platform::display_sleep_prevented(),
             };
             session::attended(sample, &self.catalogue, &excluded)
         };
-        let closed = self.sessionizer.lock()?.observe(now, attended);
+        let closed =
+            self.sessionizer
+                .lock()?
+                .observe(now, attended, session::secs_to_ms(idle_secs));
         self.store(closed)
     }
 

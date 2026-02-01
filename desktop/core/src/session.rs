@@ -11,9 +11,11 @@ pub const IDLE_LIMIT_SECS: f64 = 60.0;
 /// Watching needs no input: a video player in front, with the system reporting playback, counts
 /// for up to this long without input.
 pub const WATCH_IDLE_LIMIT_SECS: f64 = 3.0 * 3_600.0;
-/// A longer gap between samples means the sampler stopped (sleep, suspend): the span ends at the
-/// last sample instead of stretching over the gap.
+/// A longer gap between samples means the sampler was held up. Unless input continued through
+/// it, the span ends at the last sample instead of stretching over the gap.
 pub const MAX_SAMPLE_GAP_MS: i64 = 5_000;
+#[allow(clippy::cast_possible_truncation)] // 60 s
+const IDLE_LIMIT_MS: i64 = (IDLE_LIMIT_SECS * 1_000.0) as i64;
 /// Long spans are cut so the extension sees time in an app while it is still in front.
 pub const MAX_SPAN_MS: i64 = 5 * 60_000;
 
@@ -66,8 +68,9 @@ pub fn attended(
     }
 }
 
+/// Seconds as whole milliseconds.
 #[allow(clippy::cast_possible_truncation)] // idle seconds are far below i64::MAX ms
-fn secs_to_ms(secs: f64) -> i64 {
+pub fn secs_to_ms(secs: f64) -> i64 {
     (secs * 1_000.0).round() as i64
 }
 
@@ -88,7 +91,12 @@ pub struct Sessionizer {
 impl Sessionizer {
     /// Feeds what was attended at `at` (ms since the epoch). Returns the span that closed, if
     /// one did. A span runs while the same category and mode stay in front.
-    pub fn observe(&mut self, at: i64, attention: Attention) -> Option<DesktopAppEvent> {
+    pub fn observe(
+        &mut self,
+        at: i64,
+        attention: Attention,
+        idle_ms: i64,
+    ) -> Option<DesktopAppEvent> {
         let attended = match attention {
             Attention::On(category, mode) => Some((category, mode)),
             Attention::Off | Attention::Idle(_) => None,
@@ -97,9 +105,19 @@ impl Sessionizer {
             self.open = attended.map(|key| Self::start(key, at));
             return None;
         };
-        if at - open.last_at > MAX_SAMPLE_GAP_MS || at < open.last_at {
-            // Slept or the clock jumped: end where we last saw it, and start afresh.
-            self.open = attended.map(|key| Self::start(key, at));
+        let gap = at - open.last_at;
+        let last_input = at - idle_ms;
+        // A late tick (a busy system) with input since the last one covers the time in between.
+        let late_but_attended = gap <= IDLE_LIMIT_MS && last_input >= open.last_at;
+        if gap < 0 || (gap > MAX_SAMPLE_GAP_MS && !late_but_attended) {
+            // Slept, or the clock jumped: end where we last saw it. Time since the last input
+            // belongs to the new span.
+            let resumed = if last_input > open.last_at && last_input <= at {
+                last_input
+            } else {
+                at
+            };
+            self.open = attended.map(|key| Self::start(key, resumed));
             return Self::close(open, open.last_at);
         }
         let same = attended == Some((open.category, open.mode));
@@ -152,10 +170,16 @@ mod tests {
     const OFF: Attention = Attention::Off;
 
     fn run(samples: &[(i64, Attention)]) -> Vec<(Mode, i64, i64)> {
+        let with_idle: Vec<_> = samples.iter().map(|&(at, a)| (at, a, 0)).collect();
+        run_idle(&with_idle)
+    }
+
+    /// Samples with the milliseconds since the last input.
+    fn run_idle(samples: &[(i64, Attention, i64)]) -> Vec<(Mode, i64, i64)> {
         let mut s = Sessionizer::default();
         let mut out: Vec<_> = samples
             .iter()
-            .filter_map(|&(at, a)| s.observe(at, a))
+            .filter_map(|&(at, a, idle)| s.observe(at, a, idle))
             .collect();
         out.extend(s.flush());
         out.into_iter()
@@ -194,8 +218,14 @@ mod tests {
 
     #[test]
     fn a_gap_ends_the_span_at_the_last_sample() {
+        // No input since before the last tick: the 59 s gap is not counted.
         assert_eq!(
-            run(&[(0, WORK), (1_000, WORK), (60_000, WORK), (61_000, WORK)]),
+            run_idle(&[
+                (0, WORK, 0),
+                (1_000, WORK, 0),
+                (60_000, WORK, 59_500),
+                (61_000, WORK, 0)
+            ]),
             vec![(Mode::Create, 0, 1_000), (Mode::Create, 60_000, 61_000)]
         );
     }
@@ -218,10 +248,10 @@ mod tests {
     #[test]
     fn current_reports_the_open_span() {
         let mut s = Sessionizer::default();
-        s.observe(0, WORK);
-        s.observe(1_000, WORK);
+        s.observe(0, WORK, 0);
+        s.observe(1_000, WORK, 0);
         assert_eq!(s.current(), Some((Mode::Create, 0, 1_000)));
-        s.observe(2_000, OFF);
+        s.observe(2_000, OFF, 0);
         assert_eq!(s.current(), None);
     }
 
@@ -322,6 +352,48 @@ mod tests {
         assert_eq!(
             check("com.microsoft.VSCode", 61.0, true),
             Attention::Idle(61_000)
+        );
+    }
+
+    #[test]
+    fn a_late_tick_with_recent_input_keeps_the_time() {
+        // The tick at 1 s is followed by one 20 s late; input 2 s ago.
+        assert_eq!(
+            run_idle(&[
+                (0, WORK, 0),
+                (1_000, WORK, 0),
+                (21_000, WORK, 2_000),
+                (22_000, WORK, 0)
+            ]),
+            vec![(Mode::Create, 0, 22_000)]
+        );
+    }
+
+    #[test]
+    fn a_long_gap_ends_the_span_and_the_next_starts_at_the_last_input() {
+        // Ten minutes without ticks (sleep); input resumed 30 s before the next tick.
+        assert_eq!(
+            run_idle(&[
+                (0, WORK, 0),
+                (1_000, WORK, 0),
+                (601_000, WORK, 30_000),
+                (602_000, WORK, 0)
+            ]),
+            vec![(Mode::Create, 0, 1_000), (Mode::Create, 571_000, 602_000)]
+        );
+    }
+
+    #[test]
+    fn a_late_tick_without_input_is_still_a_gap() {
+        // 50 s late, no input for 55 s: the gap is not counted.
+        assert_eq!(
+            run_idle(&[
+                (0, WORK, 0),
+                (1_000, WORK, 0),
+                (51_000, WORK, 55_000),
+                (52_000, WORK, 0)
+            ]),
+            vec![(Mode::Create, 0, 1_000), (Mode::Create, 51_000, 52_000)]
         );
     }
 }
