@@ -34,6 +34,9 @@ async function readSettings() {
 }
 const byDay = (range: DayRange) => IDBKeyRange.bound(range.from, range.to);
 
+/** How often a shown dashboard reads again without any change event. */
+export const REFRESH_MS = 60_000;
+
 /** Stored keys whose changes mean the screens should read again. */
 const WATCHED_KEYS = ['trackingSettings', 'desktopConnected'];
 
@@ -68,7 +71,11 @@ export function indexedDbSource(db: Promise<Database>, now = () => Date.now()): 
 
   const getRollups = async (range: DayRange, scope: Scope | 'all') => {
     const tz = await timeZone();
-    if (range.to >= dayKey(now(), tz)) await refresh();
+    // Stored rollups are still worth showing if the rebuild fails; the next refresh retries it.
+    if (range.to >= dayKey(now(), tz))
+      await refresh().catch((error: unknown) => {
+        console.warn('NeuralFeed showed stored rollups: the rebuild failed', error);
+      });
     const all = await (await db).getAllFromIndex('daily', 'byDay', byDay(range));
     return scope === 'all' ? all : all.filter((r) => r.scope === scope);
   };
@@ -159,17 +166,21 @@ export function indexedDbSource(db: Promise<Database>, now = () => Date.now()): 
     },
 
     subscribe(onChange) {
-      // Settings or the companion changed; or the tab is back, when today has moved on. Not on
-      // every batch: that would rebuild today's rollups every few seconds while the tab is open.
+      // Settings or the companion changed, or the scheduler rebuilt a day (at most every 30 s
+      // while batches arrive); the tab came back; or a minute passed while it is shown, which
+      // also rolls Today over at 04:00.
       const listener = (changes: Record<string, unknown>, area: string) => {
         if (area === 'local' && WATCHED_KEYS.some((k) => k in changes)) onChange();
+        if (area === 'session' && 'rollupsBuiltAt' in changes) onChange();
       };
       const visible = () => {
         if (document.visibilityState === 'visible') onChange();
       };
+      const tick = setInterval(visible, REFRESH_MS);
       browser.storage.onChanged.addListener(listener);
       document.addEventListener('visibilitychange', visible);
       return () => {
+        clearInterval(tick);
         browser.storage.onChanged.removeListener(listener);
         document.removeEventListener('visibilitychange', visible);
       };

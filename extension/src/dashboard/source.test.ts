@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { FeedItem, Impression, Session, Visit } from '@neuralfeed/core/domain';
 import { openDatabase, type Database } from '../storage/db';
-import { indexedDbSource } from './source';
+import { indexedDbSource, REFRESH_MS } from './source';
 
 vi.mock('../protocol', () => ({ sendMessage: vi.fn(() => Promise.resolve()) }));
 const { sendMessage } = await import('../protocol');
@@ -18,6 +18,8 @@ beforeEach(async () => {
   db = await openDatabase(`source-${crypto.randomUUID()}`);
 });
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   db.close();
 });
 
@@ -65,6 +67,41 @@ describe('indexedDbSource', () => {
     const live = await source.getTodayLive();
     expect(live.day).toBe(DAY);
     expect(sendMessage).toHaveBeenCalledWith('refreshRollups', undefined);
+  });
+
+  it('awaits the rebuild before reading today, and reads stored rollups if it fails', async () => {
+    const order: string[] = [];
+    vi.mocked(sendMessage).mockImplementationOnce(async () => {
+      await Promise.resolve();
+      order.push('refresh');
+    });
+    const read = vi.spyOn(db, 'getAllFromIndex');
+    read.mockImplementation((() => {
+      order.push('read');
+      return Promise.resolve([]);
+    }) as never);
+    const source = indexedDbSource(Promise.resolve(db), () => NOW);
+    await source.getRollups({ from: DAY, to: DAY }, 'all');
+    expect(order).toEqual(['refresh', 'read']);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(sendMessage).mockRejectedValueOnce(new Error('no background'));
+    await expect(source.getRollups({ from: DAY, to: DAY }, 'all')).resolves.toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads again after a rollup rebuild, a minute while shown, and not after unsubscribing', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+    const onChange = vi.fn();
+    const stop = indexedDbSource(Promise.resolve(db), () => NOW).subscribe(onChange);
+    await fakeBrowser.storage.session.set({ rollupsBuiltAt: NOW });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(REFRESH_MS);
+    expect(onChange).toHaveBeenCalledTimes(2);
+    stop();
+    vi.advanceTimersByTime(REFRESH_MS);
+    await fakeBrowser.storage.session.set({ rollupsBuiltAt: NOW + 1 });
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 
   it('gives each session its posts and chosen share', async () => {
