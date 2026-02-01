@@ -28,7 +28,15 @@ import {
   type ReportNumbers,
   type ScopeLabel,
 } from './copy';
-import { EMPTY_STATE, forDay, mayShow, observeSpans, type Due, type NudgeState } from './engine';
+import {
+  EMPTY_STATE,
+  forDay,
+  mayShow,
+  nextAllowedAt,
+  observeSpans,
+  type Due,
+  type NudgeState,
+} from './engine';
 import { NOTIFICATION_BUTTONS, dashboardUrl, type Notifier, type Nudge } from './notifier';
 import { nextOccurrence } from './schedule';
 import type { Reminder } from './schema';
@@ -46,6 +54,8 @@ const TIME_ALARM = `${PREFIX}time:`;
 const SNOOZE_ALARM = `${PREFIX}snooze:`;
 const WRAP_UP_ALARM = `${PREFIX}wrapup`;
 const WEEKLY_ALARM = `${PREFIX}weekly`;
+/** Retries goal crossings the rate limit or quiet hours held back. */
+const GOALS_ALARM = `${PREFIX}goals`;
 /** The Sunday readout's time. */
 export const WEEKLY_AT = { days: [0], time: '18:00' } as const;
 export const SNOOZE_MS = 30 * 60_000;
@@ -255,12 +265,16 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
     pending: Pending,
     rateLimited: boolean,
   ): Promise<NudgeState> {
+    return (await tryDeliver(state, pending, rateLimited)).state;
+  }
+
+  async function tryDeliver(state: NudgeState, pending: Pending, rateLimited: boolean) {
     const now = deps.now();
     const settings = await loadNudgeSettings();
     const gate = rateLimited ? state : { ...state, lastShownAt: 0 };
-    if (!mayShow(gate, settings, now, deps.timeZone())) return state;
+    if (!mayShow(gate, settings, now, deps.timeZone())) return { state, shown: false };
     await show(pending);
-    return { ...state, lastShownAt: now };
+    return { state: { ...state, lastShownAt: now }, shown: true };
   }
 
   const nudge = (copy: Copy, route: Nudge['route']): Nudge => ({
@@ -333,15 +347,35 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
     await updateState(async (initial) => {
       let state = forDay(initial, today);
       const progress = goals.map((goal) => evaluateGoal(goal, rollups));
-      const { crossings, emitted } = goalCrossings(progress, state.goalsEmitted);
-      state = { ...state, goalsEmitted: emitted };
+      const { crossings } = goalCrossings(progress, state.goalsEmitted);
+      let heldBack: boolean | null = null;
       for (const crossing of crossings) {
         const goal = goals.find((g) => g.id === crossing.goalId);
         if (goal === undefined) continue;
+        const key = `${crossing.goalId}:${crossing.kind}`;
         const limit = await limitFor(goal);
-        if (limit === 'blocked_first') continue;
-        const copy = goalCopy(goal, crossing, scopeOf(rollups), limit);
-        state = await deliver(state, { nudge: nudge(copy, 'today'), card: null }, true);
+        let done = limit === 'blocked_first';
+        if (limit !== 'blocked_first') {
+          const copy = goalCopy(goal, crossing, scopeOf(rollups), limit);
+          // A limit's warning step must not be lost: it skips the 10-minute gap, not quiet hours.
+          const rateLimited = limit === null;
+          const result = await tryDeliver(
+            state,
+            { nudge: nudge(copy, 'today'), card: null },
+            rateLimited,
+          );
+          state = result.state;
+          done = result.shown;
+          if (!done) heldBack = (heldBack ?? false) || rateLimited;
+        }
+        // Marked only once shown, so a held-back crossing is tried again later today.
+        if (done) state = { ...state, goalsEmitted: [...state.goalsEmitted, key] };
+      }
+      if (heldBack !== null) {
+        const settings = await loadNudgeSettings();
+        await browser.alarms.create(GOALS_ALARM, {
+          when: nextAllowedAt(state, settings, deps.now(), deps.timeZone(), heldBack),
+        });
       }
       return state;
     });
@@ -393,7 +427,10 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
       else await browser.alarms.create(name, { when: until });
     }
     const existing = alarms.filter(
-      (alarm) => alarm.name.startsWith(PREFIX) && !alarm.name.startsWith(SNOOZE_ALARM),
+      (alarm) =>
+        alarm.name.startsWith(PREFIX) &&
+        !alarm.name.startsWith(SNOOZE_ALARM) &&
+        alarm.name !== GOALS_ALARM,
     );
     await Promise.all([
       ...existing
@@ -431,6 +468,7 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
     }
     if (alarm.name === WRAP_UP_ALARM && !late) await wrapUp();
     if (alarm.name === WEEKLY_ALARM && !late) await weekly();
+    if (alarm.name === GOALS_ALARM) await checkGoals();
     // Chrome drops a one-shot alarm once it fires; clearing it too makes the resync schedule the next.
     await browser.alarms.clear(alarm.name);
     await syncAlarms();

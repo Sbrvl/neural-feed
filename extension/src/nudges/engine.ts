@@ -1,7 +1,7 @@
 import { SESSION_GAP_MS, type Mode } from '@neuralfeed/core/domain';
 import type { DayKey } from '@neuralfeed/core/time';
 import type { AttendedSpan } from '../focus/usage';
-import { inQuietHours } from './schedule';
+import { inQuietHours, nextOccurrence } from './schedule';
 import type { NudgeSettings, Reminder } from './schema';
 
 /** At most one reminder or nudge this often, overall (D42). Others are skipped, not queued. */
@@ -145,4 +145,23 @@ export function mayShow(
   timeZone: string,
 ): boolean {
   return !inQuietHours(settings.quietHours, now, timeZone) && now - state.lastShownAt >= MIN_GAP_MS;
+}
+
+const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+
+/**
+ * The first moment from `now` at which a nudge may be shown: after the 10-minute gap when
+ * `rateLimited`, and outside quiet hours.
+ */
+export function nextAllowedAt(
+  state: NudgeState,
+  settings: NudgeSettings,
+  now: number,
+  timeZone: string,
+  rateLimited: boolean,
+): number {
+  const at = rateLimited ? Math.max(now, state.lastShownAt + MIN_GAP_MS) : now;
+  const quiet = settings.quietHours;
+  if (quiet === null || !inQuietHours(quiet, at, timeZone)) return at;
+  return nextOccurrence(EVERY_DAY, quiet.end, at, timeZone) ?? at;
 }

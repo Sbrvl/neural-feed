@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { Mode } from '@neuralfeed/core/domain';
 import type { DayKey } from '@neuralfeed/core/time';
 import type { AttendedSpan } from '../focus/usage';
-import { EMPTY_STATE, forDay, MIN_GAP_MS, mayShow, observeSpans, type NudgeState } from './engine';
+import {
+  EMPTY_STATE,
+  forDay,
+  MIN_GAP_MS,
+  mayShow,
+  nextAllowedAt,
+  observeSpans,
+  type NudgeState,
+} from './engine';
 import { DEFAULT_NUDGE_SETTINGS, type Reminder } from './schema';
 
 const MIN = 60_000;
@@ -129,5 +137,20 @@ describe('mayShow', () => {
     const settings = { ...DEFAULT_NUDGE_SETTINGS, quietHours: { start: '09:00', end: '11:00' } };
     expect(mayShow(EMPTY_STATE, settings, T0, zone)).toBe(false);
     expect(mayShow(EMPTY_STATE, settings, T0 + 60 * MIN, zone)).toBe(true);
+  });
+});
+
+describe('nextAllowedAt', () => {
+  const zone = 'Europe/Paris';
+  const state = { ...EMPTY_STATE, lastShownAt: T0 };
+  it('waits for the gap only when rate limited', () => {
+    expect(nextAllowedAt(state, DEFAULT_NUDGE_SETTINGS, T0 + MIN, zone, true)).toBe(
+      T0 + MIN_GAP_MS,
+    );
+    expect(nextAllowedAt(state, DEFAULT_NUDGE_SETTINGS, T0 + MIN, zone, false)).toBe(T0 + MIN);
+  });
+  it('waits for quiet hours to end', () => {
+    const settings = { ...DEFAULT_NUDGE_SETTINGS, quietHours: { start: '10:05', end: '11:00' } };
+    expect(nextAllowedAt(state, settings, T0 + MIN, zone, true)).toBe(T0 + 60 * MIN);
   });
 });
