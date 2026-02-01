@@ -230,21 +230,21 @@ impl Recorder {
             )
         };
         let idle_secs = platform::idle_seconds();
-        let attended = if paused {
-            Attention::Off
+        let (attended, app) = if paused {
+            (Attention::Off, None)
         } else {
-            let bundle_id = platform::frontmost_bundle_id();
+            let app = platform::frontmost_app();
             let sample = Sample {
-                bundle_id: bundle_id.as_deref(),
+                bundle_id: app.as_ref().map(|app| app.bundle_id.as_str()),
                 idle_secs,
                 media_playing: platform::display_sleep_prevented(),
             };
-            session::attended(sample, &self.catalogue, &excluded)
+            (session::attended(sample, &self.catalogue, &excluded), app)
         };
         let closed =
             self.sessionizer
                 .lock()?
-                .observe(now, attended, session::secs_to_ms(idle_secs));
+                .observe(now, attended, app, session::secs_to_ms(idle_secs));
         let any = closed.is_some();
         self.store(closed)?;
         Ok(any)
