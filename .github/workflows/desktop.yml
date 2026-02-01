@@ -56,7 +56,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      # Only the desktop app and its workspace dependencies, not the extension's.
+      - run: pnpm install --frozen-lockfile --filter neuralfeed-desktop-app...
         working-directory: .
       - run: pnpm lint
         working-directory: desktop/app
