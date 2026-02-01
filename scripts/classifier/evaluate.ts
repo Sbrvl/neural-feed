@@ -1,5 +1,5 @@
-import { TOPIC_IDS, UNCLASSIFIED } from '../../packages/core/src/taxonomy.ts';
-import type { TopicId } from '../../packages/core/src/domain.ts';
+import { TOPIC_IDS, UNCLASSIFIED } from '@neuralfeed/core/taxonomy';
+import type { TopicId } from '@neuralfeed/core/domain';
 import { dot, normalize } from '../../extension/src/classifier/model.ts';
 import { centered, predictTopic, type TopicHead } from '../../extension/src/classifier/topics.ts';
 import { LABELS, type Example } from './dataset.ts';
