@@ -141,10 +141,9 @@ impl Sessionizer {
             .and_then(|open| Self::close(open, open.last_at))
     }
 
-    /// The mode and start of the span still open, for live totals.
-    pub fn current(&self) -> Option<(Mode, i64, i64)> {
-        self.open
-            .map(|open| (open.mode, open.started_at, open.last_at))
+    /// The span still open, up to its last sample, for live totals.
+    pub fn current(&self) -> Option<DesktopAppEvent> {
+        self.open.and_then(|open| Self::close(open, open.last_at))
     }
 
     fn start((category, mode): (Category, Mode), at: i64) -> OpenSpan {
@@ -250,7 +249,13 @@ mod tests {
         let mut s = Sessionizer::default();
         s.observe(0, WORK, 0);
         s.observe(1_000, WORK, 0);
-        assert_eq!(s.current(), Some((Mode::Create, 0, 1_000)));
+        let open = s.current().unwrap();
+        assert_eq!(
+            (open.mode, open.started_at, open.ended_at),
+            (Mode::Create, 0, 1_000)
+        );
+        s.observe(1_000, WORK, 0);
+        assert_eq!(s.current().map(|e| e.id), Some("desktop-0".to_owned()));
         s.observe(2_000, OFF, 0);
         assert_eq!(s.current(), None);
     }
