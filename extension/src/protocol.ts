@@ -1,6 +1,6 @@
 import { defineExtensionMessaging } from '@webext-core/messaging';
 import type { Platform } from './adapters';
-import type { ResultSource } from './db';
+import type { ResultSource } from './storage/db';
 import type { UploadOutcome } from './queue';
 import type { SessionState, StopReason } from './session';
 import type { Connection } from './settings';

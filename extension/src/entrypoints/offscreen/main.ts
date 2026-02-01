@@ -1,7 +1,7 @@
 import { analyzerFor, sourceOf, targetOf } from '../../capture/analyzer';
 import { ClipRecorder } from '../../capture/clip-recorder';
 import { openTabStream } from '../../capture/tab-stream';
-import { openDatabase } from '../../db';
+import { openDatabase } from '../../storage/db';
 import { onMessage, sendMessage } from '../../protocol';
 import type { CaptureConfig } from '../../protocol';
 import { UploadQueue, idbUploadStore } from '../../queue';
