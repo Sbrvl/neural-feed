@@ -17,8 +17,8 @@ pub fn data_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
-pub fn queue_path() -> Result<PathBuf> {
-    Ok(data_dir()?.join("queue.sqlite3"))
+pub fn db_path() -> Result<PathBuf> {
+    Ok(data_dir()?.join("neuralfeed.sqlite3"))
 }
 
 pub fn settings_path() -> Result<PathBuf> {

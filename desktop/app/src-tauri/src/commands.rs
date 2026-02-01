@@ -30,7 +30,7 @@ pub struct Today {
 #[tauri::command]
 pub fn today(recorder: State<'_, Arc<Recorder>>, since: i64) -> AppResult<Today> {
     let now = now_ms();
-    let mut by_mode = recorder.queue.lock()?.totals_since(since)?;
+    let mut by_mode = recorder.store.lock()?.totals_since(since)?;
     let current = recorder.sessionizer.lock()?.current();
     if let Some((mode, started_at, last_at)) = current {
         *by_mode.entry(mode).or_default() += (last_at - started_at.max(since)).max(0);
