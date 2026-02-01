@@ -12,6 +12,7 @@ const out = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'screenshots'
 export const MAC = [
   ['mac-today', '/mac/today'],
   ['mac-week', '/mac/week'],
+  ['mac-week-last', '/mac/week/50'],
   ['mac-focus', '/mac/focus'],
   ['mac-settings', '/mac/settings'],
   ['mac-settings-tracking', '/mac/settings/tracking'],
