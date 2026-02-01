@@ -337,6 +337,24 @@ describe('redirectFor', () => {
     );
   });
 
+  it('matches without case, as DNR does', () => {
+    expect(
+      redirectFor(
+        rules({ switches: ['feature.youtube.shorts'] }),
+        'https://www.youtube.com/Shorts/x',
+      ),
+    ).not.toBeNull();
+  });
+
+  it('prefers allow over redirect at equal priority', () => {
+    const spec = (type: 'allow' | 'redirect'): RuleSpec => ({
+      priority: 3,
+      action: type === 'allow' ? { type } : { type, redirect: { url: 'https://example.com/' } },
+      condition: { regexFilter: '^https://a\\.test/', resourceTypes: ['main_frame'] },
+    });
+    expect(redirectFor([spec('redirect'), spec('allow')], 'https://a.test/x')).toBeNull();
+  });
+
   it('ignores addresses it cannot parse', () => {
     expect(redirectFor(rules({ switches: ['feature.linkedin.feed'] }), 'not a url')).toBeNull();
   });
