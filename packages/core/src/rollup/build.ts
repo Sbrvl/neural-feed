@@ -182,6 +182,9 @@ function foldImpressions(
   rollupFor: (scope: Scope) => DailyRollup,
 ) {
   const creators = new Map<Platform, Record<string, number>>();
+  // A day has far fewer creators than impressions, and hashing each impression's handle was most
+  // of a heavy day's fold (docs/performance.md).
+  const hashes = new Map<string, string>();
   for (const impression of impressions) {
     const rollup = rollupFor(impression.platform);
     const item = items.get(impression.itemKey);
@@ -197,7 +200,12 @@ function foldImpressions(
     rollup.msByFormat[item.format] = (rollup.msByFormat[item.format] ?? 0) + ms;
     if (item.author === undefined) continue;
     const byCreator = creators.get(impression.platform) ?? {};
-    const key = hashHandle(impression.platform, item.author);
+    const handle = `${impression.platform}:${item.author}`;
+    let key = hashes.get(handle);
+    if (key === undefined) {
+      key = hashHandle(impression.platform, item.author);
+      hashes.set(handle, key);
+    }
     byCreator[key] = (byCreator[key] ?? 0) + ms;
     creators.set(impression.platform, byCreator);
   }
