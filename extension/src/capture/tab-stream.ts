@@ -19,7 +19,7 @@ export async function openTabStream(streamId: string): Promise<TabStream> {
     stream,
     release: async () => {
       for (const track of stream.getTracks()) track.stop();
-      await audio.close();
+      if (audio.state !== 'closed') await audio.close();
     },
   };
 }

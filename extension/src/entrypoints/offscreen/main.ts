@@ -1,4 +1,4 @@
-import { analyzerFor } from '../../capture/analyzer';
+import { analyzerFor, targetOf } from '../../capture/analyzer';
 import { ClipRecorder } from '../../capture/clip-recorder';
 import { openTabStream } from '../../capture/tab-stream';
 import { openDatabase } from '../../db';
@@ -9,38 +9,32 @@ import type { StopReason } from '../../session';
 
 type Sender = Browser.runtime.MessageSender;
 
-/** Only the background service worker: an extension context that is not a tab. */
-const fromBackground = (sender: Sender) =>
-  sender.id === browser.runtime.id &&
-  sender.tab === undefined &&
-  sender.url?.startsWith(browser.runtime.getURL('/')) === true;
-
 function requireBackground(sender: Sender): void {
-  if (!fromBackground(sender))
+  const background = browser.runtime.getURL('/background.js');
+  if (sender.id !== browser.runtime.id || sender.url !== background) {
     throw new Error('Rejected a recorder command from an unexpected sender.');
+  }
+}
+
+function notify(send: Promise<unknown>, what: string): void {
+  send.catch((error: unknown) => {
+    console.error(`Could not tell the background ${what}`, error);
+  });
 }
 
 function requestStop(reason: StopReason, message?: string): void {
-  sendMessage('stopSession', { reason, message }).catch((error: unknown) => {
-    console.error('Could not ask the background to stop the session', error);
-  });
+  notify(sendMessage('stopSession', { reason, message }), 'to stop the session');
 }
+
+let capturing = true;
 
 async function startQueue(config: CaptureConfig): Promise<UploadQueue> {
   const queue = new UploadQueue({
     store: idbUploadStore(await openDatabase()),
     analyze: analyzerFor(config.connection),
     onSettled: ({ sessionId, clipId, platform, recordedAt }, outcome, pending) => {
-      sendMessage('analysisResult', {
-        sessionId,
-        clipId,
-        platform,
-        recordedAt,
-        outcome,
-        pending,
-      }).catch((error: unknown) => {
-        console.error(`Result for clip ${clipId} did not reach the background`, error);
-      });
+      const settled = { sessionId, clipId, platform, recordedAt, outcome, pending, capturing };
+      notify(sendMessage('analysisResult', settled), `the result for clip ${clipId}`);
     },
   });
   void queue.drain();
@@ -49,12 +43,14 @@ async function startQueue(config: CaptureConfig): Promise<UploadQueue> {
 
 async function startRecording(config: CaptureConfig, queue: UploadQueue) {
   const tab = await openTabStream(config.streamId);
+  const { sessionId, platform } = config;
+  const target = targetOf(config.connection);
   const recorder = new ClipRecorder(
     tab.stream,
     async ({ clipId, video, recordedAt }) => {
-      const { sessionId, platform } = config;
-      await queue.enqueue({ clipId, sessionId, platform, recordedAt, video });
-      await sendMessage('clipRecorded', { sessionId, clipId, bytes: video.size });
+      await queue.enqueue({ target, clipId, sessionId, platform, recordedAt, video });
+      // Not awaited: the background may be waiting on this recorder to finish stopping.
+      notify(sendMessage('clipRecorded', { sessionId, clipId }), `about clip ${clipId}`);
     },
     (message) => {
       requestStop('captureError', message);
@@ -72,32 +68,37 @@ async function startRecording(config: CaptureConfig, queue: UploadQueue) {
   );
   return {
     recorder,
-    stop: async () => {
+    stop: async (discard: boolean) => {
       clearTimeout(limit);
-      await recorder.finish();
+      await recorder.finish(discard);
       await tab.release();
     },
   };
 }
 
-async function main(): Promise<void> {
-  const config = await sendMessage('captureReady');
-  const queue = await startQueue(config);
-  const recording = startRecording(config, queue);
+/** Every promise is created before the first await, so no command arrives without a listener. */
+function main(): void {
+  const config = sendMessage('captureReady');
+  const queue = config.then(startQueue);
+  const recording = Promise.all([config, queue]).then(([c, q]) => startRecording(c, q));
+  recording.catch((error: unknown) => {
+    capturing = false;
+    requestStop('captureError', error instanceof Error ? error.message : String(error));
+  });
 
   onMessage('splitClip', async ({ sender, data }) => {
     requireBackground(sender);
     await (await recording).recorder.split(data.clipId);
   });
-  onMessage('stopCapture', async ({ sender }) => {
+  onMessage('stopCapture', async ({ sender, data }) => {
     requireBackground(sender);
-    await (await recording).stop();
-    return { pending: await queue.size() };
+    try {
+      await (await recording).stop(data.discard);
+    } finally {
+      capturing = false;
+    }
+    return { pending: await (await queue).size() };
   });
-
-  await recording;
 }
 
-main().catch((error: unknown) => {
-  requestStop('captureError', error instanceof Error ? error.message : String(error));
-});
+main();

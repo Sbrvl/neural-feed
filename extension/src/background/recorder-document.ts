@@ -19,5 +19,11 @@ export async function openRecorder(): Promise<void> {
 }
 
 export async function closeRecorder(): Promise<void> {
-  if (await recorderOpen()) await browser.offscreen.closeDocument();
+  if (!(await recorderOpen())) return;
+  try {
+    await browser.offscreen.closeDocument();
+  } catch (error) {
+    // Another caller closed it between the check and the close.
+    console.warn('Recorder was already closed', error);
+  }
 }

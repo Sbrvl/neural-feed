@@ -22,6 +22,8 @@ export interface ClipSettled {
   outcome: UploadOutcome;
   /** Uploads still waiting in the offscreen queue. */
   pending: number;
+  /** Whether the recorder is still capturing the tab. */
+  capturing: boolean;
 }
 
 /**
@@ -45,10 +47,10 @@ interface ProtocolMap {
   captureReady(): CaptureConfig;
   /** [background → offscreen] close the current clip and start the next */
   splitClip(data: { clipId: string }): void;
-  /** [background → offscreen] finish the last clip and release the tab */
-  stopCapture(): { pending: number };
+  /** [background → offscreen] finish the last clip (or drop it) and release the tab */
+  stopCapture(data: { discard: boolean }): { pending: number };
   /** [offscreen → background] a clip was recorded and queued */
-  clipRecorded(data: { sessionId: string; clipId: string; bytes: number }): void;
+  clipRecorded(data: { sessionId: string; clipId: string }): void;
   /** [offscreen → background] a queued clip was analysed or failed for good */
   analysisResult(data: ClipSettled): void;
 }
