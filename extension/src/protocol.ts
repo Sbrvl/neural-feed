@@ -1,0 +1,56 @@
+import { defineExtensionMessaging } from '@webext-core/messaging';
+import type { Platform } from './adapters';
+import type { UploadOutcome } from './queue';
+import type { SessionState, StopReason } from './session';
+import type { Connection } from './settings';
+
+export interface CaptureConfig {
+  streamId: string;
+  sessionId: string;
+  clipId: string;
+  platform: Platform;
+  startedAt: number;
+  timeLimitMs: number;
+  connection: Connection;
+}
+
+export interface ClipSettled {
+  sessionId: string;
+  clipId: string;
+  platform: Platform;
+  recordedAt: number;
+  outcome: UploadOutcome;
+  /** Uploads still waiting in the offscreen queue. */
+  pending: number;
+}
+
+/**
+ * Every message in the extension. Direction in brackets: popup and options pages are "ui",
+ * the offscreen recorder is "offscreen", the content script is "page".
+ */
+interface ProtocolMap {
+  /** [ui → background] */
+  startSession(): SessionState;
+  /** [ui, offscreen → background] */
+  stopSession(data: { reason: StopReason; message?: string }): SessionState;
+  /** [ui → background] */
+  getState(): SessionState;
+  /** [page → background] a different clip came on screen */
+  clipChanged(): void;
+  /** [page → background] the page no longer shows supported clips */
+  pageLeft(): void;
+  /** [background → page] is a content script alive here, and on a supported page? */
+  pagePing(): boolean;
+  /** [offscreen → background] the recorder is loaded and asks what to capture */
+  captureReady(): CaptureConfig;
+  /** [background → offscreen] close the current clip and start the next */
+  splitClip(data: { clipId: string }): void;
+  /** [background → offscreen] finish the last clip and release the tab */
+  stopCapture(): { pending: number };
+  /** [offscreen → background] a clip was recorded and queued */
+  clipRecorded(data: { sessionId: string; clipId: string; bytes: number }): void;
+  /** [offscreen → background] a queued clip was analysed or failed for good */
+  analysisResult(data: ClipSettled): void;
+}
+
+export const { sendMessage, onMessage } = defineExtensionMessaging<ProtocolMap>();

@@ -1,0 +1,38 @@
+import { adapterFor } from '../adapters';
+import { onMessage, sendMessage } from '../protocol';
+
+const LEAVE_CHECK_MS = 1_000;
+
+function report(type: 'clipChanged' | 'pageLeft'): void {
+  sendMessage(type).catch((error: unknown) => {
+    console.warn(`NeuralFeed could not report ${type}`, error);
+  });
+}
+
+export default defineContentScript({
+  matches: [
+    'https://www.instagram.com/*',
+    'https://www.tiktok.com/*',
+    'https://www.youtube.com/shorts/*',
+  ],
+  runAt: 'document_idle',
+  main(ctx) {
+    const adapter = adapterFor(location.href);
+    if (!adapter) return;
+
+    onMessage('pagePing', () => adapter.matches(location.href));
+    ctx.onInvalidated(
+      adapter.observe(() => {
+        report('clipChanged');
+      }),
+    );
+
+    // YouTube can leave /shorts/ without a page load; tell the background once when that happens.
+    let onSupportedPage = true;
+    ctx.setInterval(() => {
+      const supported = adapter.matches(location.href);
+      if (onSupportedPage && !supported) report('pageLeft');
+      onSupportedPage = supported;
+    }, LEAVE_CHECK_MS);
+  },
+});
