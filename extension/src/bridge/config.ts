@@ -9,6 +9,8 @@ import {
 import { SWITCHES, type SwitchId } from '../focus/hide';
 import { MAX_SITE_RULES, RuleDomainSchema, SiteRuleSchema, type SiteRule } from '../focus/rules';
 import { focusListItem, replaceFocusConfig, rulesItem, switchesItem } from '../focus/store';
+import { NudgeSettingsSchema } from '../nudges/schema';
+import { loadNudgeSettings, nudgeSettingsItem, setReports } from '../nudges/store';
 import type { Connection } from './connection';
 import type { ConfigMessage, WireConfig } from './messages';
 
@@ -21,7 +23,12 @@ export const SharedSettingsSchema = TrackingSettingsSchema.pick({
   excludedDomains: true,
   excludedSensitive: true,
   pausedUntil: true,
-}).extend({ focusList: z.array(RuleDomainSchema).max(500) });
+}).extend({
+  focusList: z.array(RuleDomainSchema).max(500),
+  // The Sunday readout and the evening wrap-up, so the Mac app's Notifications pane edits them.
+  weeklyReadout: NudgeSettingsSchema.shape.weeklyReadout,
+  wrapUpAt: NudgeSettingsSchema.shape.wrapUpAt,
+});
 export type SharedSettings = z.infer<typeof SharedSettingsSchema>;
 
 /** What the Mac app and the extension keep in step: site rules, switches and shared settings. */
@@ -53,7 +60,13 @@ export const configConflictItem = storage.defineItem<{ at: number; subjects: str
 );
 
 /** The stored items a config is made of; a change to any of them is sent to the app. */
-export const CONFIG_ITEMS = [rulesItem, switchesItem, focusListItem, trackingSettings] as const;
+export const CONFIG_ITEMS = [
+  rulesItem,
+  switchesItem,
+  focusListItem,
+  trackingSettings,
+  nudgeSettingsItem,
+] as const;
 
 /** JSON with object keys sorted, so equal configs give equal text whatever their key order. */
 export function canonical(value: unknown): string {
@@ -77,11 +90,12 @@ function validRules(values: readonly unknown[], from: string): SiteRule[] {
 }
 
 export async function readLocalConfig(): Promise<BrowserConfig> {
-  const [tracking, rules, switches, focusList] = await Promise.all([
+  const [tracking, rules, switches, focusList, nudges] = await Promise.all([
     loadTrackingSettings(),
     rulesItem.getValue(),
     switchesItem.getValue(),
     focusListItem.getValue(),
+    loadNudgeSettings(),
   ]);
   return {
     settings: {
@@ -90,6 +104,8 @@ export async function readLocalConfig(): Promise<BrowserConfig> {
       excludedSensitive: tracking.excludedSensitive,
       pausedUntil: tracking.pausedUntil,
       focusList,
+      weeklyReadout: nudges.weeklyReadout,
+      wrapUpAt: nudges.wrapUpAt,
     },
     siteRules: validRules(rules, 'in storage').slice(0, MAX_SITE_RULES),
     featureBlocks: Object.fromEntries(
@@ -192,7 +208,7 @@ export function mergeConfigs(
  * rule and switch changes as if the user made them here.
  */
 export async function applyConfig(target: BrowserConfig, now: number): Promise<void> {
-  const { focusList, ...shared } = target.settings;
+  const { focusList, weeklyReadout, wrapUpAt, ...shared } = target.settings;
   await replaceFocusConfig(
     {
       rules: target.siteRules,
@@ -202,6 +218,7 @@ export async function applyConfig(target: BrowserConfig, now: number): Promise<v
     now,
   );
   await saveTrackingSettings(shared);
+  await setReports({ weeklyReadout, wrapUpAt });
 }
 
 /**

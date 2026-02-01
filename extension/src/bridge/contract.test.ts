@@ -136,6 +136,7 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
       extensionVersion: '3.0.0',
       now: () => NOW,
       timeZone: () => Promise.resolve(TZ),
+      forgetLocal: () => Promise.resolve(),
     });
     await bridge.start();
     expect(await desktopConnected.getValue()).toBe(true);
