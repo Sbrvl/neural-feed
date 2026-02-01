@@ -8,6 +8,8 @@ import { sendMessage } from '../protocol';
 import { ResultsRepository } from '../results';
 import { sessionState } from '../session';
 import { originPattern } from '../settings';
+import { registerFocusTools } from '../focus/background';
+import { largestUsage, liveUsage, visitsUsage } from '../focus/usage';
 
 export default defineBackground(() => {
   const results = openDatabase().then((db) => new ResultsRepository(db));
@@ -29,6 +31,7 @@ export default defineBackground(() => {
 
   registerMessages(controller);
   startTracking(openDatabase());
+  registerFocusTools({ usage: largestUsage(liveUsage, visitsUsage(openDatabase())) });
 
   browser.tabs.onRemoved.addListener((tabId) => void controller.tabClosed(tabId));
   browser.tabs.onUpdated.addListener((tabId, change) => {
