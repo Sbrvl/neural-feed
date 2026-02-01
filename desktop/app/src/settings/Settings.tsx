@@ -248,10 +248,7 @@ function Chrome({ run }: { run: ReturnType<typeof useRun>['run'] }) {
       title="Chrome"
       foot="The extension hands this app minutes per site and mode, and your feed sessions. Chrome time is never counted twice."
     >
-      <Row
-        label="Chrome extension"
-        note={link.detail === null ? link.text : `${link.text}. ${link.detail}`}
-      >
+      <Row label="Chrome extension" note={`${link.text}. ${link.detail}`}>
         {seen === null ? (
           <Button
             size="sm"
