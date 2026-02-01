@@ -149,10 +149,14 @@ export function redirectFor(rules: readonly RuleSpec[], url: string): string | n
   if (!host) return null;
   let best: RuleSpec | undefined;
   for (const rule of rules) {
-    const { regexFilter, requestDomains } = rule.condition;
-    if (regexFilter !== undefined && !new RegExp(regexFilter).test(url)) continue;
+    const { regexFilter, requestDomains, isUrlFilterCaseSensitive } = rule.condition;
+    // DNR matches without case unless told otherwise.
+    const flags = isUrlFilterCaseSensitive === true ? '' : 'i';
+    if (regexFilter !== undefined && !new RegExp(regexFilter, flags).test(url)) continue;
     if (requestDomains !== undefined && !requestDomains.some((d) => inDomain(host, d))) continue;
-    if (best === undefined || (rule.priority ?? 1) > (best.priority ?? 1)) best = rule;
+    const [p, q] = [rule.priority ?? 1, best?.priority ?? 1];
+    // At equal priority DNR prefers allow over redirect.
+    if (best === undefined || p > q || (p === q && rule.action.type === 'allow')) best = rule;
   }
   const redirect = best?.action.redirect;
   if (best?.action.type !== 'redirect' || redirect === undefined) return null;
