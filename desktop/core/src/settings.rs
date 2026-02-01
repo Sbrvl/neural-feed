@@ -7,9 +7,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// Record which app is in front. Off until switched on in first run or Settings.
+    pub record_apps: bool,
+    /// First run is done; until then the window shows it instead of the dashboard.
+    pub onboarded: bool,
+    /// The menu bar icon fills with today's active share; off, it stays a plain ring.
+    pub menu_bar_ring: bool,
     /// The NeuralFeed extension allowed to connect, once the user connects Chrome.
     pub extension_id: Option<String>,
     /// Bundle ids the user never wants recorded.
@@ -24,6 +30,23 @@ pub struct Settings {
     pub launch_at_login_initialised: bool,
     /// The executable path the login item and browser links were last registered with.
     pub registered_exe: Option<PathBuf>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            record_apps: false,
+            onboarded: false,
+            menu_bar_ring: true,
+            extension_id: None,
+            excluded_apps: Vec::new(),
+            paused_until: None,
+            distraction_apps: Vec::new(),
+            focus_until: None,
+            launch_at_login_initialised: false,
+            registered_exe: None,
+        }
+    }
 }
 
 impl Settings {
@@ -99,6 +122,9 @@ mod tests {
         let path = dir.path().join("settings.json");
         assert_eq!(Settings::load(&path).unwrap(), Settings::default());
         let settings = Settings {
+            record_apps: true,
+            onboarded: true,
+            menu_bar_ring: false,
             extension_id: Some("a".repeat(32)),
             excluded_apps: vec!["com.Example.App".into()],
             paused_until: Some(10),

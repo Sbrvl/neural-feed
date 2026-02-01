@@ -82,6 +82,11 @@ struct Settings {
     #[expect(dead_code, reason = "only its type is checked")]
     paused_until: Option<Option<u64>>,
     focus_list: Option<Vec<String>>,
+    #[expect(dead_code, reason = "only its type is checked")]
+    weekly_readout: Option<bool>,
+    /// `null` (off) or an `HH:MM` time; a missing key leaves the extension's value.
+    #[serde(default)]
+    wrap_up_at: Option<Option<String>>,
 }
 
 fn invalid(message: impl Into<String>) -> Error {
@@ -213,6 +218,13 @@ impl BrowserConfig {
             settings.excluded_domains.as_deref().unwrap_or_default(),
             MAX_EXCLUDED_DOMAINS,
         )?;
+        if settings
+            .wrap_up_at
+            .flatten()
+            .is_some_and(|time| !is_local_time(&time))
+        {
+            return Err(invalid("the evening wrap-up time is HH:MM"));
+        }
         check_domains(
             "focusList",
             settings.focus_list.as_deref().unwrap_or_default(),
@@ -258,7 +270,8 @@ mod tests {
         ];
         let settings = json!({"bedtimeMinute": 90, "excludedDomains": ["bank.example.co.uk"],
                               "excludedSensitive": ["banking"], "pausedUntil": null,
-                              "focusList": ["x.com", "xn--bcher-kva.ch"]});
+                              "focusList": ["x.com", "xn--bcher-kva.ch"],
+                              "weeklyReadout": true, "wrapUpAt": "21:00"});
         config(rules, settings).validate().unwrap();
         config(vec![], json!({})).validate().unwrap();
     }
@@ -297,6 +310,8 @@ mod tests {
         }
         for settings in [
             json!({"bedtimeMinute": 600}),
+            json!({"wrapUpAt": "9pm"}),
+            json!({"weeklyReadout": "yes"}),
             json!({"excludedDomains": ["not a domain"]}),
             json!({"excludedSensitive": ["games"]}),
             json!({"pausedUntil": -1}),
