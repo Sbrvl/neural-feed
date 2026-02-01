@@ -45,6 +45,8 @@ from neuralfeed.settings import Settings
 MULTIPART_OVERHEAD_BYTES: Final = 64 * 1024
 QUEUE_RETRY_AFTER_S: Final = 30
 STARTING_RETRY_AFTER_S: Final = 10
+ATLAS_ATTEMPTS: Final = 5
+ATLAS_BACKOFF_S = 2.0
 ACCEPTED_MEDIA_TYPES: Final = ["video/webm", "audio/webm"]
 ANALYZE_BODY: Final[dict[str, Any]] = {
     "requestBody": {
@@ -81,6 +83,7 @@ class Runtime:
     queue: InferenceQueue
     cache: TTLCache[AnalysisResult]
     limit: RateLimitItem
+    media_slots: asyncio.Semaphore
     limiter: MovingWindowRateLimiter = field(
         default_factory=lambda: MovingWindowRateLimiter(MemoryStorage())
     )
@@ -92,6 +95,11 @@ class Runtime:
         reset_at = self.limiter.get_window_stats(self.limit, client).reset_time
         retry_after = max(1, math.ceil(reset_at - time.time()))
         raise ApiError(429, "rate_limited", "Too many requests.", retry_after_s=retry_after)
+
+    def require_capacity(self) -> None:
+        """Fail fast, before any decoding, when the inference queue is already full."""
+        if self.queue.pending >= self.settings.queue_size:
+            raise _busy()
 
     def require_atlas(self) -> Atlas:
         if self.atlas is None or not self.queue.running:
@@ -113,6 +121,7 @@ def create_app(
         queue=InferenceQueue(settings.queue_size),
         cache=TTLCache(settings.cache_max_entries, settings.cache_ttl_s),
         limit=parse(settings.rate_limit),
+        media_slots=asyncio.Semaphore(settings.queue_size),
     )
     loader = atlas_loader or partial(load_schaefer_fsaverage5, settings.atlas_dir)
 
@@ -153,12 +162,16 @@ def create_app(
 
 
 async def _load_atlas(runtime: Runtime, loader: Callable[[], Atlas]) -> None:
-    try:
-        runtime.atlas = await asyncio.to_thread(loader)
-    except Exception:
-        log.exception("atlas_load_failed")
-    else:
-        log.info("atlas_ready")
+    """Load the atlas, retrying with backoff; /readyz stays 503 until it succeeds."""
+    for attempt in range(1, ATLAS_ATTEMPTS + 1):
+        try:
+            runtime.atlas = await asyncio.to_thread(loader)
+        except Exception:
+            log.exception("atlas_load_failed", attempt=attempt, of=ATLAS_ATTEMPTS)
+            await asyncio.sleep(ATLAS_BACKOFF_S * 2 ** (attempt - 1))
+        else:
+            log.info("atlas_ready")
+            return
 
 
 def get_runtime(request: Request) -> Runtime:
@@ -219,18 +232,32 @@ async def analyze(
         log.info("cache_hit")
         return cached
     atlas = runtime.require_atlas()
+    runtime.require_capacity()
     async with workspace() as workdir:
-        prepared = await _prepare(clip, workdir, runtime.settings.max_duration_s)
-        try:
-            result = await runtime.queue.submit(
-                partial(_analyse, runtime.backend, atlas, prepared, clip_id)
-            )
-        except QueueFullError:
-            raise ApiError(
-                503, "queue_full", "The service is busy.", retry_after_s=QUEUE_RETRY_AFTER_S
-            ) from None
+        async with runtime.media_slots:
+            prepared = await _prepare(clip, workdir, runtime.settings.max_duration_s)
+        result = await _run_inference(runtime, atlas, prepared, clip_id)
     runtime.cache.put(key, result)
     return result
+
+
+async def _run_inference(
+    runtime: Runtime, atlas: Atlas, prepared: PreparedClip, clip_id: str
+) -> AnalysisResult:
+    try:
+        return await runtime.queue.submit(
+            partial(_analyse, runtime.backend, atlas, prepared, clip_id)
+        )
+    except QueueFullError:
+        raise _busy() from None
+    except Exception as error:
+        # Raised as ApiError so the response passes through CORS like any other error.
+        log.exception("inference_failed")
+        raise ApiError(500, "internal_error", "Internal error.") from error
+
+
+def _busy() -> ApiError:
+    return ApiError(503, "queue_full", "The service is busy.", retry_after_s=QUEUE_RETRY_AFTER_S)
 
 
 def _authorize(settings: Settings, credentials: HTTPAuthorizationCredentials | None) -> None:
