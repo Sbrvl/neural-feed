@@ -312,6 +312,37 @@ describe('rollups', () => {
     expect(sent()).toBe(before + 1);
   });
 
+  it('keeps a day open for 2 h past 04:00, so a 03:50 to 04:20 span lands whole', async () => {
+    const at = (iso: string) => Date.parse(iso);
+    let now = at('2025-12-20T04:30:00Z');
+    const host = new FakeHost();
+    host.events = [
+      {
+        type: 'app',
+        id: 'desktop-span',
+        appCategory: 'work',
+        mode: 'create',
+        startedAt: at('2025-12-20T03:50:00Z'),
+        endedAt: at('2025-12-20T04:20:00Z'),
+      },
+    ];
+    const { bridge } = setup({ hosts: [host], now: () => now });
+    await bridge.start();
+    await rollups.flush();
+    await bridge.sync();
+    expect(host.rollup('2025-12-19', 'desktop')).toMatchObject({ closed: false });
+    expect(host.rollup('2025-12-19', 'desktop')?.data.attendedMs).toBe(10 * 60_000);
+    expect(host.rollup('2025-12-20', 'desktop')?.data.attendedMs).toBe(20 * 60_000);
+
+    now = at('2025-12-20T05:59:00Z');
+    await bridge.sync();
+    expect(host.rollup('2025-12-19', 'desktop')?.closed).toBe(false);
+    now = at('2025-12-20T06:01:00Z');
+    await bridge.sync();
+    expect(host.rollup('2025-12-19', 'desktop')?.closed).toBe(true);
+    expect(host.rollup('2025-12-20', 'desktop')?.closed).toBe(false);
+  });
+
   it('sends every stored day on the first connection', async () => {
     await db.put('daily', { ...emptyDaily('2025-12-01') });
     const { bridge, opened } = setup();
