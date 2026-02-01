@@ -107,6 +107,17 @@ describe('isBlocked', () => {
     expect(check([sunday], Date.parse('2026-10-25T01:45:00Z')).blocked).toBe(false);
   });
 
+  it('ends a window at the second reading of a repeated end time (2026-10-25 in Paris)', () => {
+    const night = rule({ kind: 'schedule', schedule: { days: [0], start: '01:00', end: '02:30' } });
+    // 00:45 UTC is the first 02:45 reading; the window runs until the second 02:30, 01:30 UTC.
+    expect(check([night], Date.parse('2026-10-25T00:45:00Z')).blocked).toBe(true);
+    expect(check([night], Date.parse('2026-10-25T01:29:00Z')).blocked).toBe(true);
+    expect(check([night], Date.parse('2026-10-25T01:30:00Z')).blocked).toBe(false);
+    expect(nextScheduleBoundary([night], Date.parse('2026-10-25T00:40:00Z'), PARIS)).toBe(
+      Date.parse('2026-10-25T01:30:00Z'),
+    );
+  });
+
   it.each([
     [19, false],
     [20, true],
@@ -189,8 +200,12 @@ describe('schedule boundaries', () => {
     expect(localInstant('2026-12-21', '12:00', PARIS)).toBe(winter('2026-12-21T12:00'));
     // 02:30 doesn't exist on 2026-03-29 in Paris; the first instant after it is 03:00 local.
     expect(localInstant('2026-03-29', '02:30', PARIS)).toBe(Date.parse('2026-03-29T01:00:00Z'));
-    expect([Date.parse('2026-10-25T00:30:00Z'), Date.parse('2026-10-25T01:30:00Z')]).toContain(
-      localInstant('2026-10-25', '02:30', PARIS),
+    expect(localInstant('2026-10-25', '02:30', PARIS)).toBe(Date.parse('2026-10-25T00:30:00Z'));
+    expect(localInstant('2026-10-25', '02:30', PARIS, { latest: true })).toBe(
+      Date.parse('2026-10-25T01:30:00Z'),
+    );
+    expect(localInstant('2026-12-21', '12:00', PARIS, { latest: true })).toBe(
+      winter('2026-12-21T12:00'),
     );
   });
 

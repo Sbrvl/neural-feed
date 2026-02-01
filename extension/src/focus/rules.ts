@@ -88,21 +88,31 @@ function calendarDay(ts: number, timeZone: string): DayKey {
 
 const weekday = (day: DayKey) => new Date(`${day}T00:00:00Z`).getUTCDay();
 
+/**
+ * The schedule window that opens on `day`: from the first reading of its start to the last
+ * reading of its end, so a repeated hour in the autumn never ends a window early.
+ */
+function windowOn(schedule: Schedule, day: DayKey, timeZone: string): [number, number] {
+  const crosses = toMinutes(schedule.end) < toMinutes(schedule.start);
+  return [
+    localInstant(day, schedule.start, timeZone),
+    localInstant(crosses ? addDays(day, 1) : day, schedule.end, timeZone, { latest: true }),
+  ];
+}
+
 /** The end time of the schedule window that holds `now`, or null outside it. */
 export function activeScheduleEnd(
   schedule: Schedule,
   now: number,
   timeZone: string,
 ): string | null {
-  const minute = minuteOfDay(now, timeZone);
   const today = calendarDay(now, timeZone);
-  const start = toMinutes(schedule.start);
-  const end = toMinutes(schedule.end);
-  const onDay = (day: DayKey) => schedule.days.includes(weekday(day));
-  if (start < end) return onDay(today) && minute >= start && minute < end ? schedule.end : null;
-  const tonight = onDay(today) && minute >= start;
-  const sinceYesterday = onDay(addDays(today, -1)) && minute < end;
-  return tonight || sinceYesterday ? schedule.end : null;
+  const open = [addDays(today, -1), today].some((day) => {
+    if (!schedule.days.includes(weekday(day))) return false;
+    const [from, to] = windowOn(schedule, day, timeZone);
+    return from <= now && now < to;
+  });
+  return open ? schedule.end : null;
 }
 
 /**
@@ -147,9 +157,15 @@ export function isBlocked(
 
 /**
  * The first instant whose local wall clock reads `time` on `day` or later. In a DST gap that
- * is the first instant after the jump; in a repeated hour, one of the two readings.
+ * is the first instant after the jump. In a repeated hour it is the first reading, or the second
+ * with `latest`.
  */
-export function localInstant(day: DayKey, time: string, timeZone: string): number {
+export function localInstant(
+  day: DayKey,
+  time: string,
+  timeZone: string,
+  { latest = false }: { latest?: boolean } = {},
+): number {
   const target = `${day} ${time}`;
   const wall = (ts: number) => {
     const minute = minuteOfDay(ts, timeZone);
@@ -166,7 +182,9 @@ export function localInstant(day: DayKey, time: string, timeZone: string): numbe
     if (wall(middle) >= target) high = middle;
     else low = middle;
   }
-  return high;
+  // shortcut: assumes the repeated hour is a whole hour; Lord Howe's 30-minute shift is not handled.
+  const second = high + 3_600_000;
+  return latest && wall(high) === target && wall(second) === target ? second : high;
 }
 
 /** The next instant after `now` at which any enabled schedule window opens or closes. */
@@ -180,14 +198,10 @@ export function nextScheduleBoundary(
   for (const rule of rules) {
     const schedule = rule.schedule;
     if (!rule.enabled || !schedule) continue;
-    const crosses = toMinutes(schedule.end) < toMinutes(schedule.start);
     for (let offset = -1; offset <= 7; offset++) {
       const day = addDays(today, offset);
       if (!schedule.days.includes(weekday(day))) continue;
-      for (const at of [
-        localInstant(day, schedule.start, timeZone),
-        localInstant(crosses ? addDays(day, 1) : day, schedule.end, timeZone),
-      ])
+      for (const at of windowOn(schedule, day, timeZone))
         if (at > now && (next === null || at < next)) next = at;
     }
   }
