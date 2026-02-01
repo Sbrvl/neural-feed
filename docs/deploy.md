@@ -18,7 +18,7 @@ docker compose up --build
 curl localhost:8000/readyz        # {"status":"ready"}
 ```
 
-The port is bound to `127.0.0.1` only. Without `API_KEY` the mock accepts unauthenticated requests, which is fine on localhost; set `API_KEY` (and `ALLOWED_ORIGINS=chrome-extension://<id>`) in your shell or `.env` to require it. The atlas is baked into the image at build time, so the container starts offline.
+The port is bound to `127.0.0.1` only. Without `API_KEY` the mock accepts unauthenticated requests, which is fine on localhost; set `API_KEY` (and `ALLOWED_ORIGINS=chrome-extension://<id>`) in your shell or `.env` to require it. The atlas ships inside the package, so the container starts offline.
 
 ## 2. Local, real model
 
