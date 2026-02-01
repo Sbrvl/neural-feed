@@ -207,6 +207,80 @@ test.describe('dashboard with five weeks of data', () => {
       }
     }
   });
+
+  test('delete everything clears records, rules, alarms and settings', async ({
+    context,
+    worker,
+  }) => {
+    await worker.evaluate(async () => {
+      await chrome.storage.local.set({ focusRules: [{ id: 'r', domain: 'x.com' }] });
+      await chrome.storage.session.set({ e2eSession: true });
+      await chrome.alarms.create('nudges:snooze:e2e', { when: Date.now() + 3_600_000 });
+      await chrome.declarativeNetRequest.updateDynamicRules({
+        addRules: [
+          {
+            id: 9_999,
+            priority: 1,
+            action: { type: chrome.declarativeNetRequest.RuleActionType.BLOCK },
+            condition: {
+              urlFilter: '||x.com',
+              resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
+            },
+          },
+        ],
+      });
+    });
+    const page = await context.newPage();
+    await open(page, worker, 'settings');
+    await page.getByRole('button', { name: 'Delete everything' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete everything?' });
+    await expect(dialog.getByText('In your Mac app')).toBeVisible();
+    await dialog.getByLabel('Type delete to confirm').fill('delete');
+    await dialog.getByRole('button', { name: 'Delete everything' }).click();
+    await expect(page.getByText('Everything was deleted')).toBeVisible();
+    await expect(dialog).toBeHidden();
+
+    const left = await worker.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((ok, fail) => {
+        const req = indexedDB.open('neuralfeed');
+        req.onsuccess = () => {
+          ok(req.result);
+        };
+        req.onerror = () => {
+          fail(req.error ?? new Error('open failed'));
+        };
+      });
+      const names = [...db.objectStoreNames];
+      const tx = db.transaction(names, 'readonly');
+      const counts = await Promise.all(
+        names.map(
+          (name) =>
+            new Promise<number>((ok) => {
+              const req = tx.objectStore(name).count();
+              req.onsuccess = () => {
+                ok(req.result);
+              };
+            }),
+        ),
+      );
+      db.close();
+      return {
+        records: counts.reduce((a, b) => a + b, 0),
+        rules: (await chrome.declarativeNetRequest.getDynamicRules()).length,
+        nudgeAlarms: (await chrome.alarms.getAll()).filter((a) => a.name.startsWith('nudges:'))
+          .length,
+        focusRules: 'focusRules' in (await chrome.storage.local.get('focusRules')),
+        session: 'e2eSession' in (await chrome.storage.session.get('e2eSession')),
+      };
+    });
+    expect(left).toEqual({
+      records: 0,
+      rules: 0,
+      nudgeAlarms: 0,
+      focusRules: false,
+      session: false,
+    });
+  });
 });
 
 test.describe('dashboard with nothing recorded', () => {

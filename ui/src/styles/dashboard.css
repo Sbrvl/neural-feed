@@ -1010,6 +1010,14 @@
   font-weight: var(--weight-semibold);
 }
 
+.delete-list {
+  margin: 0 0 var(--space-4);
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-2);
+}
+
 .row-card-sub {
   max-width: 52ch;
   color: var(--text-2);
