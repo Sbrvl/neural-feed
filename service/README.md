@@ -10,7 +10,7 @@ uv sync
 uv run uvicorn --factory neuralfeed.main:build_app --port 8000 --no-access-log
 ```
 
-The mock backend needs no GPU and no key: it produces deterministic synthetic predictions from the clip bytes and runs them through the real scoring code. On first start the Schaefer atlas is downloaded and projected once (about 10 MB, cached in `ATLAS_DIR`); `/readyz` answers 200 when it is ready.
+The mock backend needs no GPU and no key: it produces deterministic synthetic predictions from the clip bytes and runs them through the real scoring code. The Schaefer atlas ships with the package; `/readyz` answers 200 once it is loaded.
 
 ```bash
 ffmpeg -f lavfi -i testsrc=size=320x240:rate=15 -f lavfi -i sine=frequency=440 -t 5 \
@@ -55,7 +55,6 @@ Environment variables, validated at startup ([`settings.py`](src/neuralfeed/sett
 | `RATE_LIMIT` | `30/hour` | Per client IP, in memory ([limits syntax](https://limits.readthedocs.io/en/stable/quickstart.html#rate-limit-string-notation)) |
 | `QUEUE_SIZE` | 4 | Clips waiting for the worker before 503 |
 | `CACHE_TTL_S` / `CACHE_MAX_ENTRIES` | 3600 / 256 | Result cache keyed by clip id and bytes |
-| `ATLAS_DIR` | `/tmp/neuralfeed-atlas` | Where the projected atlas is cached |
 | `HF_TOKEN` | none | Hugging Face token; required for `BACKEND=tribe` (the text extractor uses gated Llama 3.2 weights) |
 | `TRIBE_CACHE_DIR` | `/tmp/neuralfeed-tribe` | Feature cache for the real model |
 | `TRIBE_TRANSCRIBE` | false | Run WhisperX transcription (needs `uvx` and network at request time) |

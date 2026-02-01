@@ -41,16 +41,16 @@ def test_sensory_share_counts_visual_and_somatomotor(atlas: Atlas) -> None:
         "control": np.full(N, 2.0),
     }
     result = score(preds_from_networks(atlas, signals, N), atlas, modality="audio", step_s=1.0)
-    assert result.sensory_share == pytest.approx(0.5, abs=1e-6)
+    assert result.sensory_share == pytest.approx(0.5)
 
 
-def test_coordination_is_absolute_dmn_control_correlation(atlas: Atlas) -> None:
+def test_dmn_control_correlation_is_absolute(atlas: Atlas) -> None:
     signals = {"default_mode": np.sin(T), "control": -np.sin(T), "dorsal_attention": -np.sin(T)}
     result = score(preds_from_networks(atlas, signals, N), atlas, modality="audio", step_s=1.0)
-    assert result.metrics["coordination"] == pytest.approx(1.0)
+    assert result.metrics["dmn_control_correlation"] == pytest.approx(1.0)
 
 
-def test_control_share_and_sensory_dominance_are_complements(atlas: Atlas) -> None:
+def test_control_vs_sensory_is_a_share_of_magnitude(atlas: Atlas) -> None:
     signals = {
         "control": np.full(N, 1.0),
         "dorsal_attention": np.full(N, 1.0),
@@ -60,11 +60,10 @@ def test_control_share_and_sensory_dominance_are_complements(atlas: Atlas) -> No
     result = score(
         preds_from_networks(atlas, signals, N), atlas, modality="audiovisual", step_s=1.0
     )
-    assert result.metrics["control_share"] == pytest.approx(0.25, abs=1e-6)
-    assert result.metrics["sensory_dominance"] == pytest.approx(0.75, abs=1e-6)
+    assert result.metrics["control_vs_sensory"] == pytest.approx(0.25)
 
 
-def test_dynamism_and_fragmentation_compare_variability(atlas: Atlas) -> None:
+def test_cognitive_variability_share_compares_variability(atlas: Atlas) -> None:
     signals = {
         "control": 2 * np.sin(T),
         "dorsal_attention": 2 * np.sin(T),
@@ -74,8 +73,7 @@ def test_dynamism_and_fragmentation_compare_variability(atlas: Atlas) -> None:
     result = score(
         preds_from_networks(atlas, signals, N), atlas, modality="audiovisual", step_s=1.0
     )
-    assert result.metrics["dynamism"] == pytest.approx(1.0, abs=1e-6)
-    assert result.metrics["fragmentation"] == pytest.approx(0.0, abs=1e-6)
+    assert result.metrics["cognitive_variability_share"] == pytest.approx(1.0)
 
 
 def test_balance_is_one_when_dmn_and_control_match(atlas: Atlas) -> None:
@@ -85,16 +83,16 @@ def test_balance_is_one_when_dmn_and_control_match(atlas: Atlas) -> None:
         "dorsal_attention": np.full(N, 2.0),
     }
     result = score(preds_from_networks(atlas, signals, N), atlas, modality="audio", step_s=1.0)
-    assert result.metrics["balance"] == pytest.approx(1.0, abs=1e-6)
+    assert result.metrics["dmn_control_balance"] == pytest.approx(1.0)
 
 
 def test_balance_drops_when_one_side_is_silent(atlas: Atlas) -> None:
     preds = preds_from_networks(atlas, {"default_mode": np.full(N, 2.0)}, N)
     result = score(preds, atlas, modality="audio", step_s=1.0)
-    assert result.metrics["balance"] == pytest.approx(0.0, abs=1e-6)
+    assert result.metrics["dmn_control_balance"] == pytest.approx(0.0)
 
 
-def test_salience_capture_rises_with_salience(atlas: Atlas) -> None:
+def test_salience_vs_control_rises_with_salience(atlas: Atlas) -> None:
     base = {"control": np.full(N, 1.0), "dorsal_attention": np.full(N, 1.0)}
     quiet = score(
         preds_from_networks(atlas, {**base, "salience": np.full(N, 0.5)}, N),
@@ -108,8 +106,8 @@ def test_salience_capture_rises_with_salience(atlas: Atlas) -> None:
         modality="audio",
         step_s=1.0,
     )
-    assert quiet.metrics["salience_capture"] == pytest.approx(1 / 3, abs=1e-6)
-    assert loud.metrics["salience_capture"] == pytest.approx(0.8, abs=1e-6)
+    assert quiet.metrics["salience_vs_control"] == pytest.approx(1 / 3)
+    assert loud.metrics["salience_vs_control"] == pytest.approx(0.8)
 
 
 @pytest.mark.parametrize(
@@ -146,7 +144,7 @@ def test_audio_modality_weights_somatomotor_more(atlas: Atlas) -> None:
     )
     audio = score(preds, atlas, modality="audio", step_s=1.0)
     visual = score(preds, atlas, modality="audiovisual", step_s=1.0)
-    assert audio.metrics["sensory_dominance"] > visual.metrics["sensory_dominance"]
+    assert audio.metrics["control_vs_sensory"] < visual.metrics["control_vs_sensory"]
 
 
 def test_series_are_zscored(atlas: Atlas) -> None:
@@ -158,7 +156,8 @@ def test_series_are_zscored(atlas: Atlas) -> None:
 
 def test_helpers_on_known_values() -> None:
     assert rms(np.array([3.0, -3.0])) == pytest.approx(3.0)
-    assert bounded_share(1.0, 3.0) == pytest.approx(0.25, abs=1e-6)
+    assert bounded_share(1.0, 3.0) == pytest.approx(0.25)
+    assert bounded_share(0.0, 0.0) == 0.0
     assert bounded_share(-1.0, 3.0) == 0.0
     assert safe_corr(np.array([1.0, 2.0, 3.0]), np.array([2.0, 4.0, 6.0])) == pytest.approx(1.0)
     np.testing.assert_allclose(zscore(np.array([1.0, 2.0, 3.0])), [-1.2247449, 0.0, 1.2247449])
