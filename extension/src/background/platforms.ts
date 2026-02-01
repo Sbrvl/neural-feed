@@ -75,7 +75,17 @@ export async function scopeAllowed(scope: BatchScope, hostname: string): Promise
  * Makes the registered content script match the settings and granted permissions: registers,
  * updates or unregisters it. Nothing runs on a site that hasn't been granted (D23).
  */
-export async function syncContentScripts(): Promise<void> {
+export function syncContentScripts(): Promise<void> {
+  const run = syncQueue.then(syncOnce);
+  // Callers get run's outcome; the queue only needs to know it settled.
+  syncQueue = run.catch(() => undefined);
+  return run;
+}
+
+/** Syncs run one at a time, so two can't both register the script. */
+let syncQueue: Promise<unknown> = Promise.resolve();
+
+async function syncOnce(): Promise<void> {
   const [settings, have, existing] = await Promise.all([
     loadTrackingSettings(),
     grantedOrigins(),
@@ -86,7 +96,12 @@ export async function syncContentScripts(): Promise<void> {
     await (plan === null
       ? browser.scripting.unregisterContentScripts({ ids: [TRACKER_SCRIPT_ID] })
       : browser.scripting.updateContentScripts([plan]));
-  else if (plan !== null) await browser.scripting.registerContentScripts([plan]);
+  else if (plan !== null)
+    await browser.scripting.registerContentScripts([plan]).catch(async (error: unknown) => {
+      // Registered meanwhile (another context of the extension): update it instead.
+      if (!String(error).includes('Duplicate script ID')) throw error;
+      await browser.scripting.updateContentScripts([plan]);
+    });
 }
 
 /** Re-syncs on startup, on permission grants and removals, and when the settings change. */
