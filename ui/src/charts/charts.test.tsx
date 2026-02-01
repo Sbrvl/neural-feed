@@ -462,6 +462,16 @@ describe('Time charts', () => {
     expect(container.querySelector('.hours-late-label')?.textContent).toBe('After bedtime');
   });
 
+  it('HourStrip draws an empty day when there are no values at all', () => {
+    const { container } = render(<HourStrip values={[]} bedtimeIndex={19} />);
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe(
+      'Feed time by hour. No time yet.',
+    );
+    expect(container.querySelectorAll('.hours-bar')).toHaveLength(24);
+    expect(container.querySelector('.hours-peak')).toBeNull();
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
+  });
+
   it('Heatmap is a table of days by hours', async () => {
     const rows = Array.from({ length: 7 }, (_, d) =>
       Array.from({ length: 24 }, (_, h) => (d === 2 && h === 20 ? 30 * min : 0)),

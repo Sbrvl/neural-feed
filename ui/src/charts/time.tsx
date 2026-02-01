@@ -29,12 +29,13 @@ export function HourStrip({
   label?: string;
 }) {
   const [ref, w] = useWidth<HTMLElement>();
-  const mins = values.map(toMinutes);
+  // No data yet draws the same empty day as 24 quiet hours.
+  const mins = values.length > 0 ? values.map(toMinutes) : Array<number>(24).fill(0);
   const x = scaleBand<number>()
     .domain(mins.map((_, i) => i))
     .range([0, w])
     .paddingInner(0.18);
-  const max = Math.max(...mins);
+  const max = Math.max(0, ...mins);
   const y = scaleLinear()
     .domain([0, max || 1])
     .range([0, height - 18]);
