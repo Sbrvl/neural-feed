@@ -6,18 +6,21 @@ import type { NudgeHooks } from '../nudges/background';
 import { scheduleRetention } from './alarms';
 import { bundledCategories } from './categories';
 import { createIngest } from './ingest';
-import { createRollupScheduler, watchRollupAlarm } from './rollups';
+import { createRollupScheduler, watchRollupAlarm, type RollupScheduler } from './rollups';
 import { loadTrackingSettings, syncTimeZone } from './scopes';
 import { createGatedClassifier } from './topics';
 import { watchPlatforms } from './platforms';
 
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** Wires NeuralFeed 3 tracking into the background: ingest, content-script registration, retention. */
+/**
+ * Wires NeuralFeed 3 tracking into the background: ingest, content-script registration, retention.
+ * Returns the rollup scheduler, which the desktop bridge feeds and reads.
+ */
 export function startTracking(
   db: Promise<Database>,
   nudges: Pick<NudgeHooks, 'attended' | 'rollupsRebuilt'>,
-): void {
+): RollupScheduler {
   const rollups = createRollupScheduler({
     db,
     settings: async () => {
@@ -62,4 +65,5 @@ export function startTracking(
   scheduleRetention(db, timeZone).catch((error: unknown) => {
     console.error('NeuralFeed could not schedule the retention sweep', error);
   });
+  return rollups;
 }

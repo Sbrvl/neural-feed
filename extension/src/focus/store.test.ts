@@ -9,12 +9,14 @@ import type { SiteRule } from './rules';
 import {
   OVERRIDE_MS,
   changesItem,
+  focusListItem,
   loadFocusState,
   overrideCountsItem,
   overridesItem,
   overridesToday,
   recordOverride,
   removeRule,
+  replaceFocusConfig,
   rulesItem,
   saveRule,
   setFocusList,
@@ -63,6 +65,49 @@ describe('effect reporting', () => {
   it('refuses an invalid rule without storing it', async () => {
     await expect(saveRule({ ...block, domain: 'old.reddit.com' }, NOW)).rejects.toThrow();
     expect(await rulesItem.getValue()).toEqual([]);
+  });
+});
+
+describe('replaceFocusConfig', () => {
+  it('writes each store once and records what turned on and off', async () => {
+    await saveRule(
+      { id: 'a', domain: 'reddit.com', kind: 'block', enabled: true, createdAt: 0 },
+      1,
+    );
+    await setSwitch('hide.youtube', true, 1);
+    const writes = vi.spyOn(rulesItem, 'setValue');
+    await replaceFocusConfig(
+      {
+        rules: [{ id: 'b', domain: 'x.com', kind: 'block', enabled: true, createdAt: 0 }],
+        switches: ['feature.youtube.shorts'],
+        focusList: ['x.com', 'x.com'],
+      },
+      5,
+    );
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(await focusListItem.getValue()).toEqual(['x.com']);
+    expect((await changesItem.getValue()).filter((c) => c.at === 5)).toEqual([
+      { subject: 'site:reddit.com:block', enabled: false, at: 5 },
+      { subject: 'site:x.com:block', enabled: true, at: 5 },
+      { subject: 'hide.youtube', enabled: false, at: 5 },
+      { subject: 'feature.youtube.shorts', enabled: true, at: 5 },
+    ]);
+  });
+});
+
+describe('limits', () => {
+  it('keeps at most 500 site rules', async () => {
+    const rule = (i: number): SiteRule => ({
+      id: `r${i}`,
+      domain: 'example.com',
+      kind: 'block',
+      enabled: false,
+      createdAt: 0,
+    });
+    await rulesItem.setValue(Array.from({ length: 500 }, (_, i) => rule(i)));
+    await expect(saveRule(rule(500))).rejects.toThrow();
+    await saveRule({ ...rule(0), enabled: true });
+    expect(await rulesItem.getValue()).toHaveLength(500);
   });
 });
 
