@@ -166,41 +166,54 @@ export function summarise(spans: readonly DaySpan[]): SpanSummary {
   };
 }
 
-/** Time per site with its mode mix, most time first. */
+/** Time per site or app with its mode mix, most time first. */
 export interface SiteTime {
+  /** A registrable domain, an app's name, or a category for app time recorded without one. */
   site: string;
   ms: number;
   /** Share of the site's time in each mode, modes with time only. */
   modes: Partial<Record<Mode, number>>;
   category: DaySpan['category'];
+  /** Set for an app, to draw its icon. */
+  bundleId?: string;
 }
 
-export function siteTimes(spans: readonly DaySpan[]): SiteTime[] {
-  const sites = new Map<
-    string,
-    { ms: number; byMode: Map<Mode, number>; category: DaySpan['category'] }
-  >();
-  for (const s of spans) {
-    const site = sites.get(s.site) ?? {
-      ms: 0,
-      byMode: new Map<Mode, number>(),
-      category: s.category,
-    };
-    site.ms += spanMs(s);
-    site.byMode.set(s.mode, (site.byMode.get(s.mode) ?? 0) + spanMs(s));
-    sites.set(s.site, site);
+/** Time in one mode on one site or app. */
+export interface SiteRow {
+  site: string;
+  mode: Mode;
+  ms: number;
+  category?: DaySpan['category'];
+  bundleId?: string;
+}
+
+/** Rows summed per site, keeping the first row's category and app. */
+export function siteTotals(rows: Iterable<SiteRow>): SiteTime[] {
+  const sites = new Map<string, { first: SiteRow; ms: number; byMode: Map<Mode, number> }>();
+  for (const row of rows) {
+    const site = sites.get(row.site) ?? { first: row, ms: 0, byMode: new Map<Mode, number>() };
+    site.ms += row.ms;
+    site.byMode.set(row.mode, (site.byMode.get(row.mode) ?? 0) + row.ms);
+    sites.set(row.site, site);
   }
   return [...sites]
-    .map(([site, { ms, byMode, category }]) => ({
+    .map(([site, { first, ms, byMode }]) => ({
       site,
       ms,
-      category,
+      category: first.category,
       modes: Object.fromEntries(
         MODES.filter((m) => byMode.has(m)).map((m) => [m, (byMode.get(m) ?? 0) / (ms || 1)]),
       ),
+      ...(first.bundleId === undefined ? {} : { bundleId: first.bundleId }),
     }))
     .filter((s) => s.ms > 0)
     .sort((a, b) => b.ms - a.ms);
+}
+
+export function siteTimes(spans: readonly DaySpan[]): SiteTime[] {
+  return siteTotals(
+    spans.map((s) => ({ site: s.site, mode: s.mode, ms: spanMs(s), category: s.category })),
+  );
 }
 
 const SLOT_MS = 5 * 60_000;

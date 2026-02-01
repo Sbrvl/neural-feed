@@ -13,11 +13,11 @@ import { Segmented } from '../primitives/Segmented';
 import { useToast } from '../primitives/Toast';
 import { useHost } from '../dashboard/host';
 import { CATEGORY_LABELS } from '../dashboard/labels';
-import { coverageOf, isoWeek, rangeLabel, siteTimes, type SiteTime } from '../dashboard/model';
+import { coverageOf, isoWeek, rangeLabel, type SiteTime } from '../dashboard/model';
 import { PageHeader, PlaceMark, SectionHead, WeekActions } from '../dashboard/parts';
 import { useRoute } from '../dashboard/router';
 import { Loaded } from '../dashboard/states';
-import { chosenWeek } from './week-data';
+import { chosenWeek, siteTimesOf } from './week-data';
 
 type Filter = 'all' | 'active' | 'other';
 /** Rows in the table; the rest are summed in its footer. */
@@ -27,16 +27,17 @@ async function loadSites(source: DataSource, param: string | null) {
   const [live, settings] = await Promise.all([source.getTodayLive(), source.getSettings()]);
   const start = chosenWeek(param, live.day);
   const end = addDays(start, 6);
+  const range = { from: start, to: end };
   const [spans, desktop] = await Promise.all([
-    source.getSpans({ from: start, to: end }),
-    source.getRollups({ from: start, to: end }, 'desktop'),
+    source.getSpans(range),
+    source.getRollups(range, 'desktop'),
   ]);
   return {
     live,
     settings: { ...settings, coverage: coverageOf(desktop) },
     start,
     end,
-    sites: siteTimes([...spans.values()].flat()),
+    sites: await siteTimesOf(source, range, spans),
   };
 }
 type SitesData = Awaited<ReturnType<typeof loadSites>>;
@@ -153,14 +154,16 @@ function Sites({ data, reload }: { data: SitesData; reload: () => void }) {
                   const mix = modeList(s)
                     .map((m) => `${MODE_INFO[m].name} ${share(s.modes[m] ?? 0)}`)
                     .join(', ');
-                  const web = s.site.includes('.');
+                  // An app: by its name, or by its category when recorded without one.
+                  const web = s.bundleId === undefined && s.site.includes('.');
+                  const name = web || s.bundleId ? s.site : CATEGORY_LABELS[s.category ?? 'other'];
                   return (
                     <tr key={s.site}>
                       <th scope="row">
                         <span className="sites-domain">
-                          <PlaceMark site={s.site} category={s.category} />
+                          <PlaceMark site={s.site} category={s.category} bundleId={s.bundleId} />
                           <span className="sites-domain-text">
-                            {web ? s.site : CATEGORY_LABELS[s.category ?? 'other']}
+                            {name}
                             <span className="sites-modes sites-modes-inline" aria-hidden="true">
                               {modeList(s).map((m) => (
                                 <span
