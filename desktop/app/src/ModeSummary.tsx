@@ -33,7 +33,7 @@ export function ModeSummary({ today }: { today: Today }) {
         </div>
         <div>
           <p className="metric-label">Active share</p>
-          <Figure parts={[[share === null ? '–' : String(share), '%']]} />
+          <Figure parts={share === null ? [['–', '']] : [[String(share), '%']]} />
         </div>
       </div>
 
