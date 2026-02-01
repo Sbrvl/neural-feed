@@ -5,8 +5,8 @@ import type { Category } from '../core/domain';
  * domain list (spec section 14); `unlistedCategories` stands in where that list isn't wired.
  */
 export interface CategoryLookup {
-  /** The domain's category from the list, or null when the domain is not listed. */
-  category(domain: string): Category | null;
+  /** The category of a hostname or registrable domain from the list, or null when not listed. */
+  category(host: string): Category | null;
 }
 
 /** No list: every domain falls back to its page signals, then `other`. */
