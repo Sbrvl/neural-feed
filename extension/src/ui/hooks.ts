@@ -42,10 +42,20 @@ export function useNow(active: boolean): number {
 
 let repository: Promise<ResultsRepository> | undefined;
 
+/** Opens the database once; a failed open is forgotten so Try again really tries again. */
 export function getRepository(): Promise<ResultsRepository> {
-  repository ??= openDatabase().then((db) => new ResultsRepository(db));
+  repository ??= Promise.resolve()
+    .then(() => openDatabase())
+    .then((db) => new ResultsRepository(db))
+    .catch((error: unknown) => {
+      repository = undefined;
+      throw error;
+    });
   return repository;
 }
+
+export const STORAGE_ERROR =
+  'This browser did not open NeuralFeed’s storage. Close other NeuralFeed tabs and try again.';
 
 export type Loadable<T> =
   { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; message: string };
@@ -74,7 +84,8 @@ export function useResults<T>(
             if (current) setLoaded({ status: 'ready', value });
           },
           (error: unknown) => {
-            if (current) setLoaded({ status: 'error', message: String(error) });
+            console.error('Could not read stored results', error);
+            if (current) setLoaded({ status: 'error', message: STORAGE_ERROR });
           },
         );
     };
