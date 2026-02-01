@@ -1,23 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
-import { api, errorMessage, type AppInfo, type SettingsView } from './api';
+import { useEffect, useState } from 'react';
+import { api, errorMessage, type SettingsView } from './api';
+import { AppPicker } from './AppPicker';
 import { isExtensionId } from './format';
 import { Icon } from './icons';
 
-const SUGGESTIONS = 6;
-
+/** Settings, shared by the tray panel and the app window. */
 export function Settings({ onError }: { onError: (message: string | null) => void }) {
   const [settings, setSettings] = useState<SettingsView | null>(null);
-  const [apps, setApps] = useState<AppInfo[]>([]);
   const [extensionId, setExtensionId] = useState('');
   const [manifestPath, setManifestPath] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
 
   useEffect(() => {
-    Promise.all([api.getSettings(), api.listApps()]).then(
-      ([loaded, listed]) => {
+    api.getSettings().then(
+      (loaded) => {
         setSettings(loaded);
         setExtensionId(loaded.extensionId ?? '');
-        setApps(listed.filter((app) => app.class === 'track'));
       },
       (caught: unknown) => {
         onError(errorMessage(caught));
@@ -25,26 +22,7 @@ export function Settings({ onError }: { onError: (message: string | null) => voi
     );
   }, [onError]);
 
-  const names = useMemo(
-    () => new Map(apps.map((app) => [app.bundleId.toLowerCase(), app.name])),
-    [apps],
-  );
-
-  if (settings === null) return <div className="panel-body" aria-busy="true" />;
-
-  const excluded = new Set(settings.excludedApps.map((id) => id.toLowerCase()));
-  const needle = query.trim().toLowerCase();
-  const suggestions =
-    needle === ''
-      ? []
-      : apps
-          .filter(
-            (app) =>
-              !excluded.has(app.bundleId.toLowerCase()) &&
-              (app.name.toLowerCase().includes(needle) ||
-                app.bundleId.toLowerCase().includes(needle)),
-          )
-          .slice(0, SUGGESTIONS);
+  if (settings === null) return <div aria-busy="true" />;
 
   const save = (change: Partial<SettingsView>, action: Promise<unknown>) => {
     action.then(
@@ -58,15 +36,12 @@ export function Settings({ onError }: { onError: (message: string | null) => voi
     );
   };
 
-  const setExcluded = (next: string[]) => {
-    save({ excludedApps: next }, api.setExcludedApps(next));
-  };
-
   const connect = () => {
-    api.connectChrome(extensionId.trim()).then(
+    const id = extensionId.trim();
+    api.connectChrome(id).then(
       (path) => {
         setManifestPath(path);
-        setSettings({ ...settings, extensionId: extensionId.trim() });
+        setSettings({ ...settings, extensionId: id });
         onError(null);
       },
       (caught: unknown) => {
@@ -76,14 +51,14 @@ export function Settings({ onError }: { onError: (message: string | null) => voi
   };
 
   return (
-    <div className="panel-body settings view-enter">
+    <div className="settings view-enter">
       <section className="setting-group" aria-labelledby="chrome-title">
         <h2 id="chrome-title" className="group-title">
           Connect to Chrome
         </h2>
         <p className="group-sub">
           {settings.extensionId === null
-            ? 'Lets the NeuralFeed extension collect app time into your day view. Copy its id from chrome://extensions.'
+            ? 'Brings browser time from the NeuralFeed extension into this app. Copy its id from chrome://extensions.'
             : 'Connected. Time recorded while Chrome is closed is sent when it opens again.'}
         </p>
         <form
@@ -93,13 +68,10 @@ export function Settings({ onError }: { onError: (message: string | null) => voi
             connect();
           }}
         >
-          <label className="visually-hidden" htmlFor="extension-id">
-            Extension id
-          </label>
           <input
-            id="extension-id"
             className="input mono"
             value={extensionId}
+            aria-label="Extension id"
             placeholder="Extension id, 32 letters"
             spellCheck={false}
             autoComplete="off"
@@ -118,7 +90,7 @@ export function Settings({ onError }: { onError: (message: string | null) => voi
         </form>
         {manifestPath !== null && (
           <p className="fine" role="status">
-            Chrome will find the companion at <span className="mono">{manifestPath}</span>
+            Chrome will find the app through <span className="mono">{manifestPath}</span>
           </p>
         )}
       </section>
@@ -152,71 +124,14 @@ export function Settings({ onError }: { onError: (message: string | null) => voi
           Excluded apps
         </h2>
         <p className="group-sub">Nothing is recorded while these are in front.</p>
-        {settings.excludedApps.length > 0 && (
-          <ul className="chips">
-            {settings.excludedApps.map((id) => (
-              <li key={id} className="chip">
-                <span title={id}>{names.get(id.toLowerCase()) ?? id}</span>
-                <button
-                  type="button"
-                  className="chip-remove"
-                  aria-label={`Stop excluding ${names.get(id.toLowerCase()) ?? id}`}
-                  onClick={() => {
-                    setExcluded(settings.excludedApps.filter((other) => other !== id));
-                  }}
-                >
-                  <Icon name="close" size={12} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form
-          className="exclude"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const pick = suggestions[0]?.bundleId ?? query.trim();
-            if (pick !== '' && !excluded.has(pick.toLowerCase())) {
-              setExcluded([...settings.excludedApps, pick]);
-              setQuery('');
-            }
+        <AppPicker
+          label="Find an app to exclude"
+          value={settings.excludedApps}
+          onError={onError}
+          onChange={(next) => {
+            save({ excludedApps: next }, api.setExcludedApps(next));
           }}
-        >
-          <label className="visually-hidden" htmlFor="exclude-query">
-            Find an app to exclude
-          </label>
-          <input
-            id="exclude-query"
-            className="input"
-            value={query}
-            placeholder="Find an app, or type a bundle id"
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(event) => {
-              setQuery(event.target.value);
-            }}
-          />
-          {suggestions.length > 0 && (
-            <ul className="suggestions" aria-label="Matching apps">
-              {suggestions.map((app) => (
-                <li key={app.bundleId}>
-                  <button
-                    type="button"
-                    className="suggestion"
-                    onClick={() => {
-                      setExcluded([...settings.excludedApps, app.bundleId]);
-                      setQuery('');
-                    }}
-                  >
-                    <Icon name="plus" size={12} />
-                    <span>{app.name}</span>
-                    <span className="mono muted suggestion-id">{app.bundleId}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </form>
+        />
       </section>
 
       <section className="setting-group privacy" aria-label="What is kept">
@@ -224,9 +139,7 @@ export function Settings({ onError }: { onError: (message: string | null) => voi
           <dt>Kept</dt>
           <dd>The kind of app in front and for how long, for 30 days on this Mac.</dd>
           <dt>Never kept</dt>
-          <dd>
-            App names in your history, window titles, file names, screen contents, keystrokes.
-          </dd>
+          <dd>Window titles, file names, screen contents or keystrokes.</dd>
         </dl>
       </section>
 
