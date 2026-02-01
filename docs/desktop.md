@@ -8,14 +8,16 @@ towards your day next to what the Chrome extension sees in the browser (D36). Th
 ## What it records
 
 Once a second it asks macOS which app is in front and how long since the last keyboard or mouse
-input. It turns that into spans: a category and a mode (for example `work` / `create`) with a
-start and an end. Only these spans are stored.
+input. It turns that into spans: the app, its category and a mode (for example Visual Studio
+Code, `work` / `create`) with a start and an end. A new span starts when another app comes to
+the front. Only these spans are stored.
 
 | Kept | Never kept |
 |---|---|
-| Category and mode of the app in front, with start and end times | Window titles, document or file names, URLs |
+| The app in front (bundle id and the name macOS shows), its category and mode, with start and end times | Window titles, document or file names, URLs |
 | Your settings: excluded apps, distraction apps, the extension id | Screen contents, screenshots, keystrokes or what you type |
-| Daily rollups the extension sends (sums and lists, no raw events) | Which app it was: spans carry the category, not the app |
+| Daily rollups the extension sends (sums and lists, no raw events) | Page addresses, page titles, what you read or typed in Chrome |
+| Chrome's time per registrable domain by mode, and its feed sessions (times and counts), per day | Creators' handles: the rollups keep them hashed |
 
 - **Idle time does not count.** After 60 s with no input, nothing is recorded until you touch the
   keyboard or mouse again, and the span ends at your last input.
@@ -31,7 +33,11 @@ start and an end. Only these spans are stored.
   extension, so browser time is never counted twice.
 - **Excluded apps** (Settings) are never recorded.
 - **Pause for 1 hour** stops recording; nothing is filled in afterwards.
-- Spans are kept 30 days, then deleted, like the extension's raw events.
+- Spans are kept 30 days, then deleted, like the extension's raw events. So are Chrome's sites
+  and feed sessions, 30 days after they were last sent.
+- **The app stays on this Mac.** The extension gets each span's category and mode only; the app's
+  name and bundle id are for the window's **Sites and apps**, which draws each app with its own
+  icon. Spans recorded before the app was kept show under their category.
 
 Everything stays in `~/Library/Application Support/com.neuralfeed.desktop/`
 (`neuralfeed.sqlite3` and `settings.json`). Nothing is sent over the network.
@@ -125,11 +131,12 @@ Version 1, documented in full in `desktop/core/src/native.rs`:
 
 | Extension sends | App answers |
 |---|---|
-| `hello {v, extensionVersion}` | `hello {appVersion, minVersion, maxVersion}` |
+| `hello {v, extensionVersion}` | `hello {appVersion, minVersion, maxVersion, wipeRequested, features}`: `features` lists the optional requests the app takes (`activity`); an older app leaves it out and is never sent them |
 | `pull {max?}` | `events {events}`: unacknowledged `DesktopAppEvent`s, oldest first, at most 500 |
 | `ack {ids}` | `acked {count}` |
 | `rollups {rollups: [{day, scope, closed, data}]}` | `stored {stored, frozen}` (the current day is replaced; closed days are frozen) |
 | `summary {day, data}` | `stored` |
+| `activity {days: [{day, sites, sessions}]}` | `stored {stored, frozen: 0}`: per day, `sites` is `[{domain, category, msByMode}]` (registrable domains only) and `sessions` the feed sessions `[{id, platform, startedAt, endedAt, attendedMs, posts, chosenShare, intention?}]`. A day is checked whole (unknown fields, a domain with a path or capitals, bad times are refused as `invalid`) and replaced whole, closed or not |
 | `config {sinceRevision?, storeId?}` | `config {revision, storeId, settings, siteRules, featureBlocks}` or `unchanged {revision, storeId}` |
 | `putConfig {revision, settings, siteRules, featureBlocks}` | `config {...}`: the config that won |
 | `notify {id, title, body, route}` | `notified {shown}`: while the app runs, queued for it to post within a second; otherwise `shown: false` with nothing stored, and the extension shows the nudge in Chrome, so it never shows twice |
@@ -168,6 +175,13 @@ permission is granted, and stops when it is revoked.
   is sent open whenever it changes, and once more closed at 06:00 (2 h after its 04:00 end, so late
   batches and app spans across 04:00 still reach it; the app takes updates until then). The first sync sends every
   stored day.
+- **Sites and sessions.** When the app's `hello` lists `activity`, the same days also go as
+  `activity`: the browser visits' attended time per registrable domain by mode, and the day's
+  feed sessions with their posts and chosen-for-you share. Excluded domains and excluded
+  sensitive categories are left out, as they are when recording; desktop visits (the app's own
+  spans) are left out, so app time is counted once. Only days the extension still has raw
+  records for (30 days) are sent, since an older day would arrive empty. The first sync with an
+  app that newly takes `activity` sends every such day (`local:desktopActivityBackfilled`).
 - **Config.** The config holds the site rules, every hide switch and feature block by id, and
   the shared settings `bedtimeMinute`, `excludedDomains`, `excludedSensitive`, `pausedUntil` and
   `focusList`. The tracking scope and platforms stay per browser, since they follow its
@@ -186,9 +200,16 @@ permission is granted, and stops when it is revoked.
 - **Notifications.** Nudges go to the Mac app while `local:desktopConnected` is true: `notify`
   runs in a session of its own, or on the dashboard's open connection, and the nudge shows in
   Chrome instead when the app is not running or can't be reached.
-- **In the app.** The `rollups` command returns the stored rollups for a range of days. The
-  extension's rollups already trim desktop time the browser covered, so the sum of a day's
-  scopes is the whole day. `browser_config` and `set_browser_config` read and edit the config;
+- **In the app.** The `history` command returns the stored rollups, the app's spans (with
+  their app) and Chrome's `activity` for a range of days. The extension's rollups already trim
+  desktop time the browser covered, so the sum of a day's scopes is the whole day. **Sites and
+  apps** lists the apps by name, with their icons, next to Chrome's domains, and drops a domain
+  or sensitive category excluded since it was sent. **Feeds** shows Chrome's sessions, and its
+  creators from the rollups by hashed id: handles never leave the browser.
+- **Status.** The window's sidebar and the menu bar panel say "Chrome connected" with when it last
+  synced (the extension's last `hello`, every 2 minutes while Chrome runs), or "Chrome not
+  connected" after 10 minutes without one, with **Set up** or **Fix**, which opens Settings on
+  the Chrome pane. `browser_config` and `set_browser_config` read and edit the config;
   the extension gets an app edit in the next session, within 2 minutes (30 s while the dashboard
   is open).
 - **Tests.** `extension/src/bridge/*.test.ts` run against a fake host that speaks the protocol.
