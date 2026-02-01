@@ -1,4 +1,6 @@
 //! What the windows can ask for. Every change emits `changed`, so each open window reads again.
+//! A plain command runs on the main thread, so those that wait on the store, the disk or Launch
+//! Services are `async`: they run on the async runtime and never stall the windows or the tray.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -37,7 +39,7 @@ pub struct History {
 
 /// What is stored for days `from` to `to` (day keys, both included) and the ms range they cover.
 /// The window merges it with the core, so browser time is counted once.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn history(
     recorder: State<'_, Arc<Recorder>>,
     from: String,
@@ -81,7 +83,7 @@ pub struct Status {
     extension_seen_at: Option<i64>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn status(recorder: State<'_, Arc<Recorder>>) -> AppResult<Status> {
     let now = now_ms();
     let extension_seen_at = recorder.store.lock()?.extension_seen_at()?;
@@ -131,7 +133,7 @@ pub struct SettingsView {
     history: HistoryBounds,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_settings(app: AppHandle, recorder: State<'_, Arc<Recorder>>) -> AppResult<SettingsView> {
     let settings = recorder.settings.lock()?.clone();
     let store = recorder.store.lock()?;
@@ -272,7 +274,7 @@ fn is_bundle_id(id: &str) -> bool {
 
 /// An installed app's icon as a PNG data URL, read from its bundle once and then from the
 /// cache. `None` when no app has that bundle id.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn app_icon(bundle_id: String) -> AppResult<Option<String>> {
     if !is_bundle_id(&bundle_id) {
         return Err(AppError::InvalidBundleId(bundle_id));
@@ -315,7 +317,7 @@ fn write_file(path: &std::path::Path, bytes: &[u8]) -> AppResult<()> {
 
 /// Installs the native-messaging manifest for this extension, pointing Chrome and the other
 /// installed Chromium browsers at this binary. Returns the browsers connected.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connect_chrome(
     app: AppHandle,
     recorder: State<'_, Arc<Recorder>>,
@@ -354,7 +356,7 @@ pub struct BrowserConfigView {
 }
 
 /// The site rules, switches and settings the extension enforces, once either side has set them.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn browser_config(recorder: State<'_, Arc<Recorder>>) -> AppResult<Option<BrowserConfigView>> {
     let stored = recorder.store.lock()?.browser_config()?;
     Ok(stored.map(|(revision, config)| BrowserConfigView { revision, config }))
@@ -362,7 +364,7 @@ pub fn browser_config(recorder: State<'_, Arc<Recorder>>) -> AppResult<Option<Br
 
 /// Saves an edit made in the app as the next revision, after the extension's own checks; the
 /// extension takes it in its next session.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_browser_config(
     app: AppHandle,
     recorder: State<'_, Arc<Recorder>>,
@@ -375,7 +377,7 @@ pub fn set_browser_config(
 }
 
 /// Writes everything stored to a JSON file in Downloads and shows it in Finder. Returns its path.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_data(recorder: State<'_, Arc<Recorder>>) -> AppResult<String> {
     let mut settings = serde_json::to_value(recorder.settings.lock()?.clone())?;
     if let Some(map) = settings.as_object_mut() {
@@ -417,7 +419,7 @@ fn unused_path(dir: &std::path::Path, name: &str, ext: &str) -> PathBuf {
 
 /// Deletes all history in the app, and in the extension the next time it connects. Settings
 /// stay.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_everything(app: AppHandle, recorder: State<'_, Arc<Recorder>>) -> AppResult<()> {
     // The open span is history too: dropped, not stored.
     drop(recorder.sessionizer.lock()?.flush());
