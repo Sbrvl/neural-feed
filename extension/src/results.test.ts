@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { DEMO_RESULTS } from './demo/fixtures';
-import { openDatabase } from './db';
-import type { Database, StoredClip } from './db';
+import { openDatabase } from './storage/db';
+import type { Database, StoredClip } from './storage/db';
 import { ResultsRepository } from './results';
 import { historyClearedAt } from './session';
 
