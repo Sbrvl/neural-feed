@@ -14,13 +14,11 @@ export const NETWORKS = [
 export type Network = (typeof NETWORKS)[number];
 
 export const METRICS = [
-  'coordination',
-  'control_share',
-  'dynamism',
-  'balance',
-  'sensory_dominance',
-  'fragmentation',
-  'salience_capture',
+  'dmn_control_correlation',
+  'control_vs_sensory',
+  'dmn_control_balance',
+  'cognitive_variability_share',
+  'salience_vs_control',
 ] as const;
 export type Metric = (typeof METRICS)[number];
 
