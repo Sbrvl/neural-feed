@@ -2,26 +2,55 @@
 
 <h1 align="center">NeuralFeed</h1>
 
-<p align="center">See where your attention goes on your computer: feeds, sites and Mac apps. Recorded on your device, never sent anywhere.</p>
+<p align="center"><b>See where your attention goes on your computer, and take it back. Recorded on your device, never sent anywhere.</b></p>
 
-NeuralFeed is a Chrome extension and a macOS menu bar app that measure how your time on screen is spent. It reports the share of your active time that went to writing, deep reading or learning (**active share**), unbroken stretches of that work (**focus blocks**), how often you change site or activity (**switches**), how much of your feed time went to posts you did not follow or search for (**chosen for you**), posts you moved past within 3 seconds (**quick skips**) and screen time **after bedtime**. It also lets you act on what you see: block a site or give it a daily limit, hide one feed feature such as Instagram Reels, YouTube Shorts or the LinkedIn feed while the rest of the site (messages, search, profiles) keeps working, set reminders and nudges, and run focus sessions that block chosen sites in Chrome and hide distracting apps on the Mac. It measures behaviour, never the brain, and compares you only with your own past.
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Platforms: macOS and Chrome MV3" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Chrome%20MV3-lightgrey">
+  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6">
+  <img alt="Rust 2024" src="https://img.shields.io/badge/Rust-2024-b7410e">
+  <img alt="No network calls" src="https://img.shields.io/badge/network%20calls-0-brightgreen">
+</p>
+
+NeuralFeed is a Chrome extension and a macOS menu bar app that measure how your time on screen is spent: which feeds and sites, which apps, and how much of it was real work. Screen-time tools count minutes per app; NeuralFeed asks better questions. How much of your day was writing, deep reading or learning? How long were your unbroken stretches? How much of your feed did you choose, and how much did an algorithm choose for you? It answers on your machine, with no server and no account, and then gives you tools to change the answer.
 
 ![The extension's dashboard: a week with its active share, modes, focus blocks and feed time](docs/images/extension-week.webp)
 
+<sub>Every screenshot here is synthetic data: the extension's are taken by the end-to-end suite, which seeds five weeks of generated data into a real Chromium build (`extension/e2e/dashboard.e2e.ts`).</sub>
+
 ## Contents
 
-- [Screenshots](#screenshots)
+- [What it does](#what-it-does)
 - [How it works](#how-it-works)
 - [Privacy model](#privacy-model)
-- [What the numbers mean](#what-the-numbers-mean)
-- [Quickstart: install and run from source](#quickstart)
-- [Development](#development)
+- [The numbers](#the-numbers)
+- [Engineering highlights](#engineering-highlights)
+- [Quickstart](#quickstart)
+- [Repository map](#repository-map)
+- [Docs](#docs)
 - [Status and roadmap](#status-and-roadmap)
-- [License and acknowledgements](#license-and-acknowledgements)
+- [Contributing, security and license](#contributing-security-and-license)
 
-## Screenshots
+## What it does
 
-The extension screenshots come from the end-to-end test suite, which seeds five weeks of synthetic data into a real Chromium build (`extension/e2e/dashboard.e2e.ts`). The Mac screenshot is a release build run under a temporary home folder with sample data.
+### The Chrome extension
+
+- **Measures feeds in depth.** On YouTube, TikTok, Instagram, LinkedIn, X and Reddit it follows the one post in focus and records its format, who chose it (followed, suggested, sponsored or searched) and how long you stayed.
+- **Measures every other site lightly**, if you allow it: the registrable domain, its category, and time per mode (create, deep read, learn, scroll, watch, communicate, other).
+- **Classifies topics on the device.** Post and article text goes through a 5 MB embedding model bundled with the extension into one of 24 topics, then the text is dropped.
+- **Focus tools**: block a site, give it a daily limit or a schedule, and run a focus timer that blocks chosen sites.
+- **Feature blocks** hide one part of a platform while the rest keeps working: YouTube Shorts, home feed or comments, Instagram Reels or Explore, TikTok For You, X For you or Explore, Reddit Popular or r/all, the LinkedIn feed. Messages, search and profiles stay usable.
+- **Reminders and nudges**: goals, reminders, an evening wrap-up and a Sunday readout, at most one notification per 10 minutes.
+- **A dashboard** with Today, Week, Feeds, Sites, Limits and Settings, plus a share card.
+
+### The Mac app
+
+- **Records the app in front, by name**, once a second, with its category and mode (Visual Studio Code is Work / Create, Preview is Long-form / Deep read). About 200 apps are mapped; you can add your own.
+- **Leaves idle time out.** After 60 seconds without input nothing counts, except a video player that keeps the display awake. Sleep, a locked screen and another user's session stop recording.
+- **Links with Chrome over native messaging**, so the browser's sites and feed sessions appear next to your apps, and browser time is counted once.
+- **Lives in the menu bar**: a panel with today by mode, a focus timer, and pause for 1 hour.
+- **Keeps history** in a window with Today, Week (step back week by week), Sites and apps, Feeds and Limits. Spans are kept 30 days; daily rollups until you delete them.
+- **Focus sessions** hide the apps on your distraction list (never quit them, so no work is lost) and block chosen sites in Chrome.
 
 | Today in the extension                                                                                                                          | Feeds: who chose what you saw                                                                                          |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -33,213 +62,211 @@ The extension screenshots come from the end-to-end test suite, which seeds five 
 
 ## How it works
 
-NeuralFeed has three parts that share one TypeScript core:
-
-- **The Chrome extension** (`extension/`) is the browser sensor and blocker. A content script runs only on sites you granted, works out which second belongs to which activity, and sends batches to the service worker, which validates, classifies and stores them in IndexedDB and rolls them up per day. It also applies site rules and feature blocks with `declarativeNetRequest`, and serves the dashboard.
-- **The Mac app** (`desktop/`, Tauri 2 and Rust) is the home. A Rust recorder samples the frontmost app once a second, stores spans in SQLite, and acts as Chrome's native messaging host, so the extension can hand it rollups and settings. Its window shows the whole day: apps and Chrome together, with browser time counted once.
-- **The shared code**: `packages/core` (`@neuralfeed/core`) holds the schemas, day boundaries, rollups and every metric as pure functions; `ui` (`@neuralfeed/ui`) holds the design system and the screens both apps render.
-
 ```mermaid
 flowchart LR
   subgraph Chrome["Chrome extension (MV3)"]
-    CS["Content script<br/>platform adapters (6 feeds)<br/>attention tracker"]
-    SW["Service worker<br/>validate batch, topic classifier,<br/>rollups, nudges"]
-    DB[("IndexedDB<br/>raw records 30 days<br/>daily rollups")]
-    DNR["declarativeNetRequest<br/>site rules, feature blocks,<br/>focus timer"]
-    DASH["Dashboard page"]
-    CS -- "event batches<br/>(text dropped after classifying)" --> SW
+    CS["Content scripts<br/>platform adapters, attention tracker"]
+    SW["Service worker<br/>ingest, topic classifier, rollups, nudges"]
+    DB[("IndexedDB<br/>raw records 30 days, daily rollups")]
+    DNR["declarativeNetRequest<br/>site rules, feature blocks"]
+    CS -- "event batches" --> SW
     SW --> DB
     SW --> DNR
-    DB --> DASH
   end
-  subgraph Shared["Shared TypeScript"]
-    CORE["packages/core<br/>schemas, time, rollups, metrics"]
-    UI["ui<br/>tokens, charts, screens"]
-  end
-  subgraph Mac["NeuralFeed for Mac (Tauri 2)"]
-    REC["Rust recorder<br/>frontmost app, 1 Hz"]
-    HOST["Native messaging host<br/>(same binary)"]
-    SQL[("SQLite<br/>app spans, rollups,<br/>browser config")]
-    WIN["Window and menu bar panel"]
-    REC --> SQL
+  subgraph Mac["Mac app (Tauri 2)"]
+    HOST["Native messaging host"]
+    CORE["Rust core<br/>recorder, focus, settings"]
+    SQL[("SQLite<br/>app spans, rollups, browser config")]
+    UIW["Window and menu bar panel"]
+    CORE --> SQL
     HOST <--> SQL
-    SQL --> WIN
+    SQL --> UIW
   end
-  SW <-- "native messaging, protocol v1<br/>hello, pull/ack, rollups, activity,<br/>config, notify, wipe" --> HOST
-  CORE -.-> SW
-  CORE -.-> WIN
-  UI -.-> DASH
-  UI -.-> WIN
+  SW <-- "native messaging, protocol v1" --> HOST
 ```
 
-**From a second on screen to a number.** A second counts when the tab is visible, the window focused, and there was input in the last 60 seconds or a video is playing. Each counted second belongs to exactly one mode (create, deep read, learn, scroll, watch, communicate, other) and, on a feed, to the one post in focus, so no total can exceed real time. The service worker checks every batch against the page that sent it, classifies any text into one of 24 topics with a small on-device model, then drops the text. A day runs from 04:00 to 04:00 local time. Daily rollups hold only sums, histograms and lists, so any range of days is a sum; the metrics read rollups only.
+**Content scripts.** A content script runs only on sites you granted. On a feed, a platform adapter reads the page (one folder per platform, tested against saved HTML fixtures) and the attention tracker decides which post is in focus each second. A second counts when the tab is visible, the window is focused, and there was input in the last 60 seconds or a video is playing. Each counted second belongs to exactly one mode and, on a feed, one post, so no total can exceed real time. Events go to the service worker in batches of at most 50, every 5 seconds and when the page hides.
 
-**Extension and Mac app.** The extension starts a short native messaging session every 2 minutes (and after edits): it says `hello`, pulls the app's unacknowledged spans, sends its own rollups and per-day site and feed-session totals, and syncs settings, site rules and feature blocks by revision. Nudges go to the Mac app while it is connected, and to Chrome otherwise. The full protocol is in [docs/desktop.md](docs/desktop.md#the-protocol) and `desktop/core/src/native.rs`; `extension/src/bridge/contract.test.ts` runs the extension's side against the real Rust host.
+**Service worker.** It checks every batch against the page that sent it (a YouTube batch must come from YouTube, every domain must be the page's own, no event from the future or past retention), drops sensitive categories, classifies any text into a topic and throws the text away. It also runs alarms for reminders, nudges and the bridge to the Mac app.
 
-More: [docs/architecture.md](docs/architecture.md) (modules and the rules between them), [docs/desktop.md](docs/desktop.md) (the Mac app), and the product spec [docs/superpowers/specs/2026-12-19-attention-diet-design.md](docs/superpowers/specs/2026-12-19-attention-diet-design.md).
+**IndexedDB and rollups.** Raw records (posts, impressions, sessions, visits) are kept 30 days. A day runs from 04:00 to 04:00 local time. Daily rollups hold only sums, histograms and lists per day and scope, stamped with the scoring version, so any range of days is a sum and every metric reads rollups only. Closed days are frozen; today is recomputed from raw data.
+
+**declarativeNetRequest.** Site blocks, limits, schedules, the focus timer and URL-level feature blocks are Chrome rules, so they work even when the service worker is asleep. Blocked pages redirect to a block page with an override after a pause. Feature blocks that live inside a single-page app are also caught in the page.
+
+**Native messaging.** Every 2 minutes, after edits and while the dashboard is open, the extension starts a short session with the Mac app's host (the same binary): `hello`, pull the app's unacknowledged spans, send its own rollups and per-day site and feed totals, and sync settings, site rules and feature blocks by revision. The host lives 20 to 50 ms per session. Nudges go to the Mac app while it is connected.
+
+**Rust core.** `desktop/core` has no UI: the recorder (frontmost app and idle time from macOS, turned into spans), the app catalogue, focus sessions, settings, and the protocol. It needs no macOS permission: the frontmost app and the time since last input are available without Accessibility or Input Monitoring.
+
+**SQLite.** One local database holds app spans, the rollups the extension sends, and browser config. The window and menu bar panel are React screens from the shared `ui` package, fed by the same metric functions in `packages/core` that the extension uses.
+
+The full module map and rules are in [docs/architecture.md](docs/architecture.md); the Mac app and the protocol in [docs/desktop.md](docs/desktop.md).
 
 ## Privacy model
 
-There is no server, account, analytics or telemetry. Everything stays on your computer.
+There is no server, account, analytics or telemetry. Neither part makes a network request: the topic model is bundled, and site icons come from Chrome's own favicon cache.
 
-| Stored                                                                                                     | Never stored                                                                       |
+| Stays on your computer                                                                                     | Never stored                                                                       |
 | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | The registrable domain of a site (`example.com`), its category and time per mode                           | URLs, paths, page titles, page or post text, search terms                          |
 | For feed posts: platform, format, who chose it (followed, suggested, sponsored, searched), topic and dwell | What you type: keystrokes are counted, never captured; password fields are ignored |
 | Creators in rollups as a hash of platform and handle                                                       | Raw handles outside the extension's 30-day records                                 |
-| In the Mac app: the frontmost app, its category and mode, with start and end times                         | Window titles, document names, screen contents                                     |
+| In the Mac app: the app in front, its category and mode, with start and end times                          | Window titles, document names, screen contents                                     |
 
-- **Opt-in per site.** Each of the six feeds (YouTube, TikTok, Instagram, LinkedIn, X, Reddit) is its own optional Chrome permission; tracking every site is one more. Incognito windows are never tracked.
+**Permissions the extension asks for, and why**
+
+| Permission                               | Why                                                                  |
+| ---------------------------------------- | -------------------------------------------------------------------- |
+| `storage`, `alarms`                      | Settings, and timers for rollups, reminders and sync                 |
+| `scripting`                              | Registers content scripts at run time, only on the sites you granted |
+| `notifications`                          | Reminders and nudges                                                 |
+| `favicon`                                | Site icons from Chrome's cache, never fetched                        |
+| `declarativeNetRequestWithHostAccess`    | Site rules and feature blocks, only on hosts you granted             |
+| Optional: each of the six platforms      | Asked for one at a time, when you turn that feed on                  |
+| Optional: `https://*/*` and `http://*/*` | Only for the "whole browser" scope                                   |
+| Optional: `nativeMessaging`              | Only when you connect the Mac app                                    |
+
+- **Incognito windows are never tracked** (`incognito: not_allowed`).
 - **Sensitive categories are excluded by default**: banking, health and adult sites are dropped before storage. You can exclude any domain or app.
-- **Short retention.** Raw records are kept 30 days; daily rollups are kept until you delete them. Delete everything from either app.
-- **The model is bundled.** Topic classification runs in the service worker on a 5 MB model shipped with the extension; nothing is fetched at run time.
-- **LinkedIn is read-only**: the extension never changes its pages, only blocks URLs.
+- **LinkedIn is read-only**: the extension never changes its pages, it only blocks URLs.
+- **Delete everything** from either app; the extension's delete clears records, rules, alarms and settings (an end-to-end test checks it).
 
 Full policy: [docs/privacy.md](docs/privacy.md). Decisions behind it: D22, D34 and D35 in [docs/decisions.md](docs/decisions.md).
 
-## What the numbers mean
+## The numbers
 
-| Number            | Definition                                                                                                                                |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Active share      | Share of your time on screen spent writing, deep reading or learning.                                                                     |
-| Focus blocks      | Stretches of 25 minutes or more of one of those activities, with no break longer than a minute.                                           |
-| Switches per hour | Changes of site or activity that hold for at least 30 seconds, per hour on screen.                                                        |
-| Chosen for you    | Share of feed time on posts you did not follow or search for (suggested or sponsored). Posts whose source could not be read are left out. |
-| Quick skips       | Share of feed posts you moved past within 3 seconds.                                                                                      |
-| After bedtime     | Feed time between the bedtime you set (23:00 by default) and 04:00.                                                                       |
+| Number            | Definition                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Active share      | Share of your time on screen spent writing, deep reading or learning.                                                     |
+| Focus blocks      | Stretches of 25 minutes or more of those activities, with no break longer than a minute.                                  |
+| Switches per hour | Changes of site or activity that hold for at least 30 seconds, per hour on screen.                                        |
+| Chosen for you    | Share of feed time on posts you did not follow or search for. Posts whose source could not be read are left out entirely. |
+| Quick skips       | Share of feed posts you moved past within 3 seconds.                                                                      |
+| After bedtime     | Feed time between the bedtime you set (23:00 by default) and 04:00.                                                       |
 
-Every number is computed by a tested pure function in `packages/core`, with the scoring version stamped on each rollup. Thresholds, formulas, the reasoning behind them and what the numbers cannot tell you: [docs/methodology.md](docs/methodology.md).
+Each number is a tested pure function in `packages/core` and returns no value, rather than zero, when its window lacks the data. NeuralFeed measures behaviour, never the brain, and compares you only with your own past. Formulas, thresholds, the reasoning behind them and what the numbers cannot tell you: [docs/methodology.md](docs/methodology.md).
+
+## Engineering highlights
+
+- **1,161 automated tests**, all passing: 1,051 Vitest tests across the four TypeScript packages (`packages/core` 224, `ui` 152, `extension` 644, `desktop/app` 31) and 110 Rust tests in `desktop/core`.
+- **Property tests.** 13 test files use fast-check, with 31 properties over invariants such as "items never get more time than was attended", "every day starts at local 04:00, daylight saving or not", and rollup merging being commutative and associative.
+- **End-to-end tests** run the built extension in Chromium with Playwright: the block page through its dynamic URL, an in-page feature block, every dashboard route checked with axe, and delete everything.
+- **A contract test** (`extension/src/bridge/contract.test.ts`) runs the extension's side of the bridge against the real Rust native host binary and fails if a session's host lives 5 seconds or more.
+- **Performance budgets, measured.** The Mac app with its window closed uses 0.05% CPU (budget 0.3%) and 74 to 77 MB of memory (budget 80 MB). The shared UI package is 64.8 kB gzipped, after dropping a 45 kB animation library for CSS. Numbers and methods: [docs/performance.md](docs/performance.md).
+- **Strict types everywhere**: TypeScript `strict` in every package, zod schemas on every message and stored record, and `clippy -D warnings` on the Rust.
+- **A pure core.** `packages/core` cannot import browser, storage, UI or Node APIs; its ESLint config and `tsconfig` enforce it, so the same metrics run in the extension and the Mac app.
+- **Zero network calls**, by design and by grep: no `fetch`, XHR or WebSocket in shipped code, and no HTTP client in the Rust.
+- **48 recorded decisions** in [docs/decisions.md](docs/decisions.md), each with the alternatives and why, including the ones that were reversed.
 
 ## Quickstart
 
-Install and run from source. There is no store listing or signed download yet, so you build both parts.
+There is no store listing or signed download yet, so you build both parts from source.
 
 ### Prerequisites
 
-| Tool                     | Version                                                         | Used for                                                        |
-| ------------------------ | --------------------------------------------------------------- | --------------------------------------------------------------- |
-| macOS                    | 11 or later                                                     | The Mac app (the extension works on any desktop OS with Chrome) |
-| Node.js                  | 22 (what CI uses)                                               | Everything in TypeScript                                        |
-| pnpm                     | 11.25 (pinned in `package.json`; `corepack enable` picks it up) | The workspace                                                   |
-| Rust                     | 1.85 or later, through [rustup](https://rustup.rs)              | The Mac app                                                     |
-| Xcode Command Line Tools | `xcode-select --install`                                        | The Mac app's linker and SDK                                    |
-| Chrome                   | 126 or later                                                    | The extension                                                   |
+| Tool                     | Version                                                         | Used for                       |
+| ------------------------ | --------------------------------------------------------------- | ------------------------------ |
+| Node.js                  | 22 or later                                                     | Everything in TypeScript       |
+| pnpm                     | 11.25 (pinned in `package.json`; `corepack enable` picks it up) | The workspace                  |
+| Chrome                   | 126 or later                                                    | The extension (any desktop OS) |
+| macOS                    | 11 or later                                                     | The Mac app                    |
+| Rust                     | 1.85 or later, through [rustup](https://rustup.rs)              | The Mac app                    |
+| Xcode Command Line Tools | `xcode-select --install`                                        | The Mac app's linker and SDK   |
 
-### 1. Install dependencies
+### 1. The extension
 
 ```sh
 git clone https://github.com/Sbrvl/neural-feed.git
 cd neural-feed
 pnpm install
+pnpm --filter ./extension build     # writes extension/.output/chrome-mv3
 ```
 
-### 2. Build the extension and load it in Chrome
+Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose `extension/.output/chrome-mv3` (Finder hides folders starting with a dot: press **Cmd+Shift+.** in the file picker). Click the toolbar icon to open the dashboard and turn on the feeds you want under **Feeds** or **Settings**; Chrome asks for each site. After a rebuild, press reload on the extension's card.
 
-```sh
-cd extension
-pnpm build          # writes extension/.output/chrome-mv3
-```
-
-WXT writes its build to `extension/.output/`, a folder Finder hides because its name starts with a dot. Either press **Cmd+Shift+.** in the file picker to show hidden folders, or copy the build to `build/` at the repository root, which git ignores and which this project uses for local builds:
-
-```sh
-cd ..
-mkdir -p build
-rm -rf build/NeuralFeed-extension
-cp -R extension/.output/chrome-mv3 build/NeuralFeed-extension
-```
-
-Then open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose `build/NeuralFeed-extension` (or `extension/.output/chrome-mv3`). Click the toolbar icon to open the dashboard, and turn on the feeds you want tracked under **Feeds** or **Settings**; Chrome asks for access to each site. After a rebuild, copy again and press the reload button on the extension's card.
-
-### 3. Build and run the Mac app
+### 2. The Mac app
 
 ```sh
 cd desktop/app
-pnpm tauri build --bundles app
+pnpm tauri build --bundles app      # writes desktop/target/release/bundle/macos/NeuralFeed.app
 ```
 
-This writes `desktop/target/release/bundle/macos/NeuralFeed.app` (`pnpm tauri build` without `--bundles app` also makes a `.dmg`). Move the app to `/Applications`. It is not signed, so open it the first time with right-click, **Open**. For development, `pnpm tauri dev` runs it with hot reload.
+Move `NeuralFeed.app` to `/Applications`. It is unsigned, so open it the first time with right-click, **Open**. For development, `pnpm tauri dev` runs it with hot reload.
 
-If linking fails with `unknown architecture` in a `.tbd` file, your Command Line Tools have an SDK newer than your Rust toolchain's linker understands; point `SDKROOT` at an older SDK, for example `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk pnpm tauri build --bundles app` (`ls /Library/Developer/CommandLineTools/SDKs` lists them).
+If linking fails with `unknown architecture` in a `.tbd` file, your Command Line Tools have an SDK newer than your Rust linker understands. Point `SDKROOT` at an older one from `ls /Library/Developer/CommandLineTools/SDKs`, for example `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk pnpm tauri build --bundles app`.
 
-### 4. Connect the two
+### 3. Connect them
 
-Chrome starts the Mac app as a native messaging host only if a manifest names the app and allows your extension's id. The app writes it for you. An unpacked extension's id depends on the folder it was loaded from, so do this once per install:
+Chrome starts the Mac app as a native messaging host only if a manifest allows your extension's id, and an unpacked extension's id depends on the folder it was loaded from. The app writes the manifest for you:
 
-1. In the extension's dashboard, open **Settings**, click **Connect the Mac app** and allow the permission Chrome asks for. Click **Copy** next to the **Extension ID** it shows.
-2. In the Mac app, open **Settings** (Cmd+,), **Chrome**, paste the id in **Extension ID** and click **Connect**. (First run's Chrome step has the same field.) The app writes `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`, and the same file for Chrome Beta, Canary, Chromium, Brave and Edge when they are installed, and lists the browsers it went into. Each id you connect stays allowed, so a store build and an unpacked build can both connect.
+1. In the extension's dashboard, open **Settings**, click **Connect the Mac app** and allow the permission. Click **Copy** next to the **Extension ID** it shows.
+2. In the Mac app, open **Settings** (Cmd+,), **Chrome**, paste the id into **Extension ID** and click **Connect**. First run's Chrome step has the same field. The app writes the manifest for Chrome, and for Chrome Beta, Canary, Chromium, Brave and Edge when they are installed, and lists where it went.
 3. Reload the extension on `chrome://extensions`.
 
-Within 2 minutes the app's sidebar shows **Chrome connected**, and its window adds Chrome's sites and feed sessions next to your apps. The protocol and uninstall steps are in [docs/desktop.md](docs/desktop.md).
-
-## Development
-
-### Repository layout
-
-| Path                                    | What it is                                                                                                                    | Stack                                                   |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| [`extension/`](extension)               | Chrome MV3 extension: adapters, tracker, ingest, storage, classifier, focus tools, nudges, native messaging bridge, dashboard | WXT, TypeScript, React, IndexedDB (`idb`), Playwright   |
-| [`packages/core/`](packages/core)       | `@neuralfeed/core`: zod schemas, time and day keys, rollups, metrics, comparisons, readout, goals; no browser or Node APIs    | TypeScript, zod, fast-check                             |
-| [`ui/`](ui)                             | `@neuralfeed/ui`: design tokens, primitives, charts and full screens behind a `DataSource` interface, used by both apps       | React, Radix, d3-shape                                  |
-| [`desktop/core/`](desktop/core)         | Rust library: recorder, app catalogue, SQLite store, settings, focus, native messaging host                                   | Rust 2024, rusqlite                                     |
-| [`desktop/app/`](desktop/app)           | The Mac app: Tauri shell (`src-tauri`) and its React windows (panel, window, Settings, first run)                             | Tauri 2, React, Vite                                    |
-| [`scripts/`](scripts)                   | Build-time tools: the topic model and its evaluation, the site category list, the public suffix list                          | TypeScript (tsx), Python via uv for the reference model |
-| [`design/prototype/`](design/prototype) | The clickable design prototype and its reference screenshots                                                                  | Vite, React                                             |
-| [`docs/`](docs)                         | Spec, decisions, architecture, methodology, privacy, performance, manual tests                                                | Markdown                                                |
+Within 2 minutes the app's sidebar shows **Chrome connected**. Uninstall steps are in [docs/desktop.md](docs/desktop.md).
 
 ### Checks
 
 Run from the repository root unless noted.
 
-| What                                                                                                                   | Command                                                                                                                                                                                                                            |
-| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lint (ESLint and Prettier, every package)                                                                              | `pnpm lint`                                                                                                                                                                                                                        |
-| Type check                                                                                                             | `pnpm typecheck`                                                                                                                                                                                                                   |
-| Unit and component tests (Vitest, every package)                                                                       | `pnpm test` (`pnpm coverage` for coverage)                                                                                                                                                                                         |
-| End-to-end tests: the built extension in Chromium (block page, in-page feature blocks, every dashboard route with axe) | `cd extension && pnpm exec playwright install chromium && pnpm e2e`                                                                                                                                                                |
-| Review screenshots from the e2e run, into `extension/.output/e2e-screens`                                              | `cd extension && SHOTS=1 pnpm e2e`                                                                                                                                                                                                 |
-| Contract test: the extension's bridge against the real Rust host                                                       | `cd desktop && cargo build -p neuralfeed-desktop-core --bin neuralfeed-native-host`, then `cd extension && NEURALFEED_NATIVE_HOST=../desktop/target/debug/neuralfeed-native-host pnpm exec vitest run src/bridge/contract.test.ts` |
-| Rust format, lint and tests (build `desktop/app` first with `pnpm build`, since the app embeds it)                     | `cd desktop && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked`                                                                                       |
-| Live-site checks that need a person and logged-in accounts                                                             | [docs/manual-testing.md](docs/manual-testing.md)                                                                                                                                                                                   |
+| What                                                    | Command                                                                                                                                                                                                                            |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lint, types and unit tests (every package)              | `pnpm lint && pnpm typecheck && pnpm test` (`pnpm coverage` for coverage)                                                                                                                                                          |
+| End-to-end tests in Chromium                            | `cd extension && pnpm exec playwright install chromium && pnpm e2e` (`SHOTS=1 pnpm e2e` also writes screenshots to `extension/.output/e2e-screens`)                                                                                |
+| Rust format, lint and tests (build `desktop/app` first) | `cd desktop/app && pnpm build && cd .. && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked`                                                            |
+| Contract test against the real Rust host                | `cd desktop && cargo build -p neuralfeed-desktop-core --bin neuralfeed-native-host`, then `cd extension && NEURALFEED_NATIVE_HOST=../desktop/target/debug/neuralfeed-native-host pnpm exec vitest run src/bridge/contract.test.ts` |
+| Live-site checks that need a person                     | [docs/manual-testing.md](docs/manual-testing.md)                                                                                                                                                                                   |
 
-The same jobs run in GitHub Actions (`.github/workflows/`), and a pre-commit config runs gitleaks against committed secrets.
+A pre-commit config runs gitleaks against committed secrets. The GitHub Actions workflows in `.github/workflows/` define the same jobs.
 
-### Performance budgets
+## Repository map
 
-The spec sets budgets for every part (section 18 of the [spec](docs/superpowers/specs/2026-12-19-attention-diet-design.md)): for example at most 60 kB gzipped for the content script, 150 kB per dashboard route, 300 ms from opening the dashboard to numbers, and for the Mac app at most 0.3% idle CPU and 80 MB of memory with the window closed. Measurements, how each was taken and the choices they led to are in [docs/performance.md](docs/performance.md). Today the contract test enforces the native host's lifetime per sync; the others are measured by hand and recorded there.
+| Path                              | What it is                                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| [`extension/`](extension)         | Chrome MV3 extension: adapters, tracker, ingest, storage, classifier, focus tools, nudges, bridge, dashboard (WXT, React) |
+| [`packages/core/`](packages/core) | `@neuralfeed/core`: schemas, day keys, rollups and every metric as pure TypeScript (zod, fast-check)                      |
+| [`ui/`](ui)                       | `@neuralfeed/ui`: design tokens, primitives, charts and the screens both apps render (React, Radix)                       |
+| [`desktop/`](desktop)             | The Mac app: `core` is the Rust library and native host, `app` the Tauri 2 shell and its React windows                    |
+| [`scripts/`](scripts)             | Build-time tools: the topic model and its evaluation, the site category list, the Public Suffix List                      |
+| [`design/`](design)               | The clickable design prototype and its reference screenshots                                                              |
+| [`docs/`](docs)                   | Spec, decisions, architecture, methodology, privacy, performance, evaluations, manual tests                               |
 
-### Design and decisions
+## Docs
 
-- Design system (type, colour, components, wording rules): [docs/design/system.md](docs/design/system.md). The prototype in `design/prototype` shows it on every screen.
-- Every product and technical decision, with the alternatives and why: [docs/decisions.md](docs/decisions.md) (D1 to D48).
-- Contributing and commit conventions: [CONTRIBUTING.md](CONTRIBUTING.md).
+| Doc                                                                        | What is in it                                                            |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [Product spec](docs/superpowers/specs/2026-12-19-attention-diet-design.md) | What NeuralFeed 3 is and why, including the performance budgets          |
+| [Architecture](docs/architecture.md)                                       | Modules, what each may import, data flow and the rules between them      |
+| [Mac app](docs/desktop.md)                                                 | What it records, focus, macOS permissions, the native messaging protocol |
+| [Methodology](docs/methodology.md)                                         | Every metric, its formula and its limits                                 |
+| [Privacy](docs/privacy.md)                                                 | What is stored, for how long, and what never is                          |
+| [Decisions](docs/decisions.md)                                             | D1 to D48, with alternatives and reasons                                 |
+| [Performance](docs/performance.md)                                         | Budgets and measurements                                                 |
+| [Topic classifier evaluation](docs/evals.md)                               | How the on-device model was chosen, trimmed and scored                   |
+| [Design system](docs/design/system.md)                                     | Type, colour, components and wording rules                               |
+| [Manual testing](docs/manual-testing.md)                                   | Checks on live sites that automated tests cannot do                      |
+| [Blockers](docs/blockers.md)                                               | What needs the maintainer                                                |
 
 ## Status and roadmap
 
 **Working today**
 
 - Tracking on the six feeds and, if you allow it, every site, with modes, categories and on-device topics.
-- The extension's dashboard: Today, Week, Feeds, Sites, Limits, Settings and a share card.
-- Focus tools: site blocks, daily limits and schedules, feature blocks on all six platforms (LinkedIn by URL only, the others also inside the page), a focus timer, reminders and nudges.
-- The Mac app: app recording, the window and menu bar panel, focus sessions that hide distracting apps, Settings, first run, and sync with the extension.
+- The extension's dashboard, focus tools, feature blocks on all six platforms (LinkedIn by URL only), reminders and nudges.
+- The Mac app: app recording, the window and menu bar panel, focus sessions, Settings, first run, and sync with the extension.
 
 **Not done yet**
 
-- No toolbar popup or onboarding in the extension: the icon opens the dashboard, and sites are granted from it.
-- The rollup rebuild budget (150 ms for a heavy day) is checked only in a Node benchmark so far; it isn't measured in Chrome yet.
-- The Mac app is unsigned and not notarised, so macOS warns on first open; there is no download, only a build from source.
+- The Mac app is unsigned and not notarised, so macOS warns on first open, and there is no download, only a build from source.
 - No Chrome Web Store listing.
-- Topics are English only, and feed detection breaks when a platform changes its page; each platform's adapter is one folder with fixture tests.
+- No toolbar popup or onboarding in the extension: the icon opens the dashboard, and sites are granted from it.
+- Topics are English only.
+- Feed detection breaks when a platform changes its page. Each platform's adapter is one folder with fixture tests, so a fix stays small.
 - Windows and Linux builds of the app compile but record nothing.
+- Some budgets are measured by hand only: window open to numbers in the Mac app, and the rollup rebuild time in Chrome (checked in a Node benchmark so far).
+- CI workflows are defined but not running on GitHub at the moment; run the checks above locally.
 
-What needs the maintainer is tracked in [docs/blockers.md](docs/blockers.md).
+## Contributing, security and license
 
-## License and acknowledgements
-
-The code is under the [MIT License](LICENSE). The extension bundles third-party data and a model under their own terms, listed in [NOTICE](NOTICE):
-
-- **potion-base-8M** by Minish Lab (MIT), trimmed and quantised for the topic classifier, with the BAAI/bge-base-en-v1.5 tokenizer vocabulary (MIT).
-- **UT1 web categorisation lists** by Université Toulouse Capitole (CC BY-SA 4.0), filtered with the **Chrome UX Report top-million list** (CC BY 4.0).
-- **Public Suffix List** (MPL 2.0) for registrable domains.
-
-Security reports: [SECURITY.md](SECURITY.md).
+- Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+- Report vulnerabilities privately through the repository's **Security** tab, **Report a vulnerability**. Details in [SECURITY.md](SECURITY.md).
+- The code is under the [MIT License](LICENSE). The extension bundles third-party data and a model under their own terms, listed in [NOTICE](NOTICE): **potion-base-8M** by Minish Lab (MIT) with the BAAI/bge-base-en-v1.5 tokenizer vocabulary (MIT), the **UT1 web categorisation lists** by Université Toulouse Capitole (CC BY-SA 4.0) filtered with the **Chrome UX Report top-million list** (CC BY 4.0), and the **Public Suffix List** (MPL 2.0).
