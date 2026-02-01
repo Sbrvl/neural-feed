@@ -343,7 +343,8 @@ export default function Settings() {
           <li>Every setting, back to how it was at install</li>
           <li>
             In your Mac app: the daily totals this browser sent and the rules it shares. The app’s
-            own record of which apps you used stays.
+            own record of which apps you used stays, and its time shows here again after the next
+            sync.
           </li>
         </ul>
         {deleteFailed && (
