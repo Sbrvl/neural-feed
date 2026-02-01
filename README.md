@@ -147,7 +147,7 @@ Each number is a tested pure function in `packages/core` and returns no value, r
 
 ## Engineering highlights
 
-- **1,161 automated tests**, all passing: 1,051 Vitest tests across the four TypeScript packages (`packages/core` 224, `ui` 152, `extension` 644, `desktop/app` 31) and 110 Rust tests in `desktop/core`.
+- **1,161 automated tests**, all passing: 1,051 Vitest tests across the four TypeScript packages (`packages/core` 224, `ui` 152, `extension` 644, `desktop/app` 31) and 110 Rust tests in `desktop/` (104 in `desktop/core`, 6 in `desktop/app/src-tauri`).
 - **Property tests.** 13 test files use fast-check, with 31 properties over invariants such as "items never get more time than was attended", "every day starts at local 04:00, daylight saving or not", and rollup merging being commutative and associative.
 - **End-to-end tests** run the built extension in Chromium with Playwright: the block page through its dynamic URL, an in-page feature block, every dashboard route checked with axe, and delete everything.
 - **A contract test** (`extension/src/bridge/contract.test.ts`) runs the extension's side of the bridge against the real Rust native host binary and fails if a session's host lives 5 seconds or more.
