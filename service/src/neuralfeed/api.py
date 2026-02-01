@@ -8,7 +8,7 @@ import hmac
 import math
 import re
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -83,11 +83,11 @@ class Runtime:
     queue: InferenceQueue
     cache: TTLCache[AnalysisResult]
     limit: RateLimitItem
-    media_slots: asyncio.Semaphore
     limiter: MovingWindowRateLimiter = field(
         default_factory=lambda: MovingWindowRateLimiter(MemoryStorage())
     )
     atlas: Atlas | None = None
+    admitted: int = 0
 
     def check_rate(self, client: str) -> None:
         if self.limiter.hit(self.limit, client):
@@ -96,10 +96,20 @@ class Runtime:
         retry_after = max(1, math.ceil(reset_at - time.time()))
         raise ApiError(429, "rate_limited", "Too many requests.", retry_after_s=retry_after)
 
-    def require_capacity(self) -> None:
-        """Fail fast, before any decoding, when the inference queue is already full."""
-        if self.queue.pending >= self.settings.queue_size:
+    @contextlib.contextmanager
+    def admission(self) -> Iterator[None]:
+        """Admit a clip to decoding and inference, or answer 503 at once.
+
+        At most one running clip plus QUEUE_SIZE waiting ones are held, so excess
+        requests never wait in memory with their uploads.
+        """
+        if self.admitted > self.settings.queue_size:
             raise _busy()
+        self.admitted += 1
+        try:
+            yield
+        finally:
+            self.admitted -= 1
 
     def require_atlas(self) -> Atlas:
         if self.atlas is None or not self.queue.running:
@@ -121,7 +131,6 @@ def create_app(
         queue=InferenceQueue(settings.queue_size),
         cache=TTLCache(settings.cache_max_entries, settings.cache_ttl_s),
         limit=parse(settings.rate_limit),
-        media_slots=asyncio.Semaphore(settings.queue_size),
     )
     loader = atlas_loader or load_schaefer_fsaverage5
 
@@ -232,11 +241,10 @@ async def analyze(
         log.info("cache_hit")
         return cached
     atlas = runtime.require_atlas()
-    runtime.require_capacity()
-    async with workspace() as workdir:
-        async with runtime.media_slots:
+    with runtime.admission():
+        async with workspace() as workdir:
             prepared = await _prepare(clip, workdir, runtime.settings.max_duration_s)
-        result = await _run_inference(runtime, atlas, prepared, clip_id)
+            result = await _run_inference(runtime, atlas, prepared, clip_id)
     runtime.cache.put(key, result)
     return result
 
