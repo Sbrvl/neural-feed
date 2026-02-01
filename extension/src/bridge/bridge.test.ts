@@ -236,6 +236,44 @@ describe('connecting', () => {
   });
 });
 
+describe('notifications', () => {
+  const NUDGE = { id: 'n1', title: 'Bedtime', body: 'Feeds after 23:00', route: 'today' } as const;
+
+  it('sends a nudge to the app in a session of its own, and ends it', async () => {
+    const host = new FakeHost();
+    const { bridge, opened } = setup({ hosts: [host] });
+    await bridge.notify(NUDGE);
+    expect(host.notifications).toEqual([{ v: 1, type: 'notify', ...NUDGE }]);
+    expect(opened).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(host.closed).toBe(true);
+    });
+  });
+
+  it('rejects when the app is not running or not reachable, so Chrome shows it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const host = new FakeHost();
+    host.appRunning = false;
+    const { bridge } = setup({ hosts: [host] });
+    await expect(bridge.notify(NUDGE)).rejects.toThrow(/not running/);
+    const missing = setup({ hosts: [missingHost()], lastError: NOT_FOUND });
+    await expect(missing.bridge.notify(NUDGE)).rejects.toThrow();
+  });
+
+  it('uses the open connection while the dashboard holds it', async () => {
+    const host = new FakeHost();
+    const { bridge, opened } = setup({ hosts: [host] });
+    const release = bridge.hold();
+    await vi.waitFor(async () => {
+      expect(await desktopLastSyncAt.getValue()).toBe(NOW);
+    });
+    await bridge.notify(NUDGE);
+    expect(opened).toHaveLength(1);
+    expect(host.closed).toBe(false);
+    release();
+  });
+});
+
 describe('desktop app events', () => {
   it('round-trips the shared fixture: stored as desktop visits, acked, rolled up and sent back', async () => {
     const host = new FakeHost();

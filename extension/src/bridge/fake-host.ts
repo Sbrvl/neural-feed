@@ -24,6 +24,9 @@ export class FakeHost implements NativePort {
   readonly summaries = new Map<string, unknown>();
   config: { revision: number; config: WireConfig } | null = null;
   versions = { min: PROTOCOL_VERSION, max: PROTOCOL_VERSION };
+  /** Whether the app's window is running, so a notification is shown now. */
+  appRunning = true;
+  readonly notifications: Message[] = [];
   /** Random per store, like the app's; a new FakeHost is a reset app. */
   storeId = crypto.randomUUID();
   /** Every request received, in order. */
@@ -182,6 +185,9 @@ export class FakeHost implements NativePort {
           ...winner.config,
         };
       }
+      case 'notify':
+        this.notifications.push(request);
+        return { type: 'notified', shown: this.appRunning };
       default:
         return { type: 'error', code: 'malformed', message: 'unknown request' };
     }
