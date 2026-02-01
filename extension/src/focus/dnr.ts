@@ -135,6 +135,34 @@ export function desiredRules(
   return [...site, ...switches, ...allows];
 }
 
+/** True when `host` is `domain` or one of its subdomains, as DNR's requestDomains match. */
+const inDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
+
+/**
+ * Where the rules send a main-frame visit to `url`, or null when they let it through: the
+ * matching rule with the highest priority wins, as in DNR. Sites that change pages without
+ * loading one (LinkedIn, YouTube, Instagram) never reach DNR, so the background runs their
+ * address changes through this.
+ */
+export function redirectFor(rules: readonly RuleSpec[], url: string): string | null {
+  const host = URL.parse(url)?.hostname;
+  if (!host) return null;
+  let best: RuleSpec | undefined;
+  for (const rule of rules) {
+    const { regexFilter, requestDomains, isUrlFilterCaseSensitive } = rule.condition;
+    // DNR matches without case unless told otherwise.
+    const flags = isUrlFilterCaseSensitive === true ? '' : 'i';
+    if (regexFilter !== undefined && !new RegExp(regexFilter, flags).test(url)) continue;
+    if (requestDomains !== undefined && !requestDomains.some((d) => inDomain(host, d))) continue;
+    const [p, q] = [rule.priority ?? 1, best?.priority ?? 1];
+    // At equal priority DNR prefers allow over redirect.
+    if (best === undefined || p > q || (p === q && rule.action.type === 'allow')) best = rule;
+  }
+  const redirect = best?.action.redirect;
+  if (best?.action.type !== 'redirect' || redirect === undefined) return null;
+  return redirect.url ?? (redirect.extensionPath === undefined ? null : redirect.extensionPath);
+}
+
 /** JSON with sorted keys, leaving out values the browser may add or drop (false, undefined). */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;

@@ -4,6 +4,7 @@ import {
   applyDynamicRules,
   desiredRules,
   nextCheckAt,
+  redirectFor,
   type DnrApi,
   type FocusState,
   type RuleSpec,
@@ -286,5 +287,75 @@ describe('nextCheckAt', () => {
     const session = { startedAt: NOW, endsAt: NOW + 25 * 60_000, domains: [] };
     expect(nextCheckAt(state({ overrides, session }), NOW, PARIS, new Map())).toBe(NOW + 300_000);
     expect(nextCheckAt(state(), NOW, PARIS, new Map())).toBeNull();
+  });
+});
+
+describe('redirectFor', () => {
+  const rules = (s: Partial<FocusState>) => desiredRules(state(s), NOW, PARIS, new Map());
+
+  it('sends an in-page visit to a blocked feature to the block page', () => {
+    const target = redirectFor(
+      rules({ switches: ['feature.linkedin.feed'] }),
+      'https://www.linkedin.com/',
+    );
+    expect(target).toMatch(/^\/blocked\.html\?/);
+  });
+
+  it('lets other pages of the site through', () => {
+    expect(
+      redirectFor(
+        rules({ switches: ['feature.linkedin.feed'] }),
+        'https://www.linkedin.com/messaging/',
+      ),
+    ).toBeNull();
+  });
+
+  it('blocks a whole site and its subdomains', () => {
+    const blocked = rules({ rules: [site({ kind: 'block', domain: 'reddit.com' })] });
+    expect(redirectFor(blocked, 'https://old.reddit.com/r/rust/')).toMatch(/^\/blocked\.html\?/);
+    expect(redirectFor(blocked, 'https://notreddit.com/')).toBeNull();
+  });
+
+  it('honours an active override above the feature block', () => {
+    const open = rules({
+      switches: ['feature.linkedin.feed'],
+      overrides: [
+        {
+          domain: 'linkedin.com',
+          feature: 'feature.linkedin.feed',
+          at: NOW - 1,
+          until: NOW + 60_000,
+        },
+      ],
+    });
+    expect(redirectFor(open, 'https://www.linkedin.com/feed/')).toBeNull();
+  });
+
+  it('follows a hide redirect to its fixed page', () => {
+    expect(redirectFor(rules({ switches: ['hide.tiktok'] }), 'https://www.tiktok.com/foryou')).toBe(
+      'https://www.tiktok.com/following',
+    );
+  });
+
+  it('matches without case, as DNR does', () => {
+    expect(
+      redirectFor(
+        rules({ switches: ['feature.youtube.shorts'] }),
+        'https://www.youtube.com/Shorts/x',
+      ),
+    ).not.toBeNull();
+  });
+
+  it('prefers allow over redirect at equal priority', () => {
+    const spec = (type: 'allow' | 'redirect'): RuleSpec => ({
+      priority: 3,
+      action: type === 'allow' ? { type } : { type, redirect: { url: 'https://example.com/' } },
+      condition: { regexFilter: '^https://a\\.test/', resourceTypes: ['main_frame'] },
+    });
+    expect(redirectFor([spec('redirect'), spec('allow')], 'https://a.test/x')).toBeNull();
+  });
+
+  it('ignores addresses it cannot parse', () => {
+    expect(redirectFor(rules({ switches: ['feature.linkedin.feed'] }), 'not a url')).toBeNull();
   });
 });
