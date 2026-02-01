@@ -204,3 +204,6 @@ IndexedDB version 4 deletes the v2 lens stores (`clips`, `uploads`) and the lens
 
 ## D47. Motion is not used in shipped UI; CSS motion tokens instead
 The prototype animates with the `motion` library. The shipped dashboard, popup and Mac app use CSS transitions and keyframes on the motion tokens in `@neuralfeed/ui` (durations, easings), and `prefers-reduced-motion` turns them off. *Why:* Motion adds about 30 kB gzipped to every page that uses it, against the 150 kB route budget (D45), and CSS covers every animation the boards ask for. *Rejected:* Motion's smaller `m` build, still a runtime cost for effects CSS does natively.
+
+## D48. The research service is removed
+*Date:* 2026-12-20. `service/` (the TRIBE v2 inference service), its Docker and deploy files, its CI workflow and its model card are deleted. This supersedes the part of D30 that kept the service as a research tool. *Why:* the owner asked to remove unused folders; neither the extension nor the Mac app uses it; and its deployments (the Hugging Face Space and the AWS server) are gone. The code stays in the git history.
