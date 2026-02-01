@@ -177,11 +177,11 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
       },
     });
     link = connection;
-    configSync.connected();
     const hello = await connection.request({
       type: 'hello',
       extensionVersion: deps.extensionVersion,
     });
+    configSync.connected(hello.features ?? []);
     if (hello.minVersion > PROTOCOL_VERSION || hello.maxVersion < PROTOCOL_VERSION) {
       stopped = true;
       connection.disconnect();
