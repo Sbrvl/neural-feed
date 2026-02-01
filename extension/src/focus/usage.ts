@@ -1,4 +1,5 @@
 import { storage } from '@wxt-dev/storage';
+import type { Mode } from '@neuralfeed/core/domain';
 import { dayKey, type DayKey } from '@neuralfeed/core/time';
 import type { Database } from '../storage/db';
 
@@ -13,6 +14,8 @@ export interface AttendedSpan {
   day: DayKey;
   startedAt: number;
   endedAt: number;
+  /** The mode the time went to, for behaviour reminders. */
+  mode: Mode;
 }
 
 /**
