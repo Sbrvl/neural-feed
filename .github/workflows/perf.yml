@@ -84,5 +84,7 @@ jobs:
           workspaces: desktop
       - name: Sampler tick bench
         run: cargo bench -p neuralfeed-desktop-core --bench sampler --locked
+      - name: Rollup sync over native messaging
+        run: cargo bench -p neuralfeed-desktop-core --bench sync --locked
       - name: Sampler thread runs at a QoS with timer tolerance
         run: cargo test -p neuralfeed-desktop-core --locked timer_slack

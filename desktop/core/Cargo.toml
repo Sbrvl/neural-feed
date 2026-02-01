@@ -15,6 +15,10 @@ path = "src/bin/native_host.rs"
 name = "sampler"
 harness = false
 
+[[bench]]
+name = "sync"
+harness = false
+
 [dependencies]
 dirs = "6"
 rusqlite = { version = "0.37", features = ["bundled"] }
