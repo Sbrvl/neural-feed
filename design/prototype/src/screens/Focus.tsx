@@ -91,9 +91,9 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
               </div>
               {r.kind === 'limit' && r.minutes ? (
                 <div className="rule-usage">
-                  <GoalMeter current={r.usedToday ?? 0} target={r.minutes} unit="min" direction="under" />
+                  <GoalMeter current={r.usedToday ?? 0} target={r.minutes} unit="min" direction="under" warn={r.warnAt} />
                   <span className="rule-usage-text num">
-                    {minutes(r.usedToday ?? 0)} of {r.minutes} today
+                    {minutes(r.usedToday ?? 0)} of {r.minutes} today{r.warnAt && (r.usedToday ?? 0) >= r.warnAt ? ' · nudged at ' + r.warnAt : ''}
                   </span>
                 </div>
               ) : (

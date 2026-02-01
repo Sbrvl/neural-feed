@@ -97,7 +97,17 @@ for (const p of d.PLATFORMS.filter((p) => p.permission === 'needs-permission')) 
 // Today and the first week.
 check(sum(d.TODAY.byPlatform.map(([, m]) => m)) === d.TODAY.feedMinutes, 'Today: feeds by platform do not add up');
 check(d.GOALS.find((g) => g.id === 'focus')!.current === d.summarise(d.TODAY_SPANS).focusBlocks, 'Goals: focus blocks today differ from Today');
-check(d.GOALS.find((g) => g.id === 'tiktok-daily')!.current === d.TODAY.byPlatform.find(([p]) => p === 'tiktok')?.[1], 'Goals: TikTok today differs from Today');
+// A goal never covers a site that has a limit: the limit's warning step is that goal.
+for (const r of d.SITE_RULES.filter((x) => x.kind === 'limit')) {
+  const name = d.PLATFORMS.find((p) => p.host === r.domain)?.name ?? r.domain;
+  check(!d.GOALS.some((g) => g.label === name || g.label === r.domain), `${r.domain} has both a goal and a limit`);
+  check(r.warnAt === undefined || r.warnAt < r.minutes!, `${r.domain}: the warning step is not before the limit`);
+}
+for (const [id, nudge] of Object.entries(d.SCROLL_NUDGES)) {
+  const visit = d.TODAY_SPANS.find((s) => s.site === nudge.site && s.start + d.SCROLL_NUDGE_AFTER === nudge.at);
+  check(!!visit && visit.end >= nudge.at && nudge.at <= d.TODAY_NOW, `The ${id} scroll nudge is not ${d.SCROLL_NUDGE_AFTER} min into a visit from today`);
+}
+check(d.GOAL_NUDGE.at >= 19 * 60 && d.WEEK_DAYS[d.GOAL_NUDGE.day]!.some((s) => s.site === d.GOAL_NUDGE.site && s.start <= d.GOAL_NUDGE.at && s.end >= d.GOAL_NUDGE.at), 'The goal nudge sample is not during a feed visit after bedtime');
 check(d.FIRST_WEEK.day === d.FIRST_WEEK_DAYS.length, 'First week: the day number is not the number of days recorded');
 check(d.FIRST_WEEK_DAYS[d.FIRST_WEEK.day - 1] === d.TODAY_SPANS, 'First week: day 3 is not today');
 const firstFeedMinutes = sum(d.FIRST_WEEK_DAYS.flat().filter((s) => s.posts !== undefined).map(len));

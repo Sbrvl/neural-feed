@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Mark, Icon } from '../icons';
 import { Button } from '../ui';
+import { GOAL_NUDGE, SCROLL_NUDGES, SCROLL_NUDGE_AFTER } from '../data';
+import { percent } from '../format';
 
 /** In-page nudge cards. They ask, never scold (D32), and never cover the page. */
 export function NudgeBoard() {
@@ -15,20 +17,20 @@ export function NudgeBoard() {
         <figure className="board-item board-item-wide">
           <FakeFeed>
             <NudgeCard
-              title="20 minutes so far. Keep going?"
-              body="Mostly videos from accounts you don’t follow."
+              title={`${SCROLL_NUDGE_AFTER} minutes so far. Keep going?`}
+              body={`${percent(SCROLL_NUDGES.tiktok.chosen)} of it was chosen for you.`}
             />
           </FakeFeed>
-          <figcaption>Continuous scroll, on Instagram, TikTok, YouTube, X and Reddit: a card in a shadow-DOM overlay</figcaption>
+          <figcaption>TikTok today at {SCROLL_NUDGES.tiktok.time}: a card in a shadow-DOM overlay, on Instagram, TikTok, YouTube, X and Reddit</figcaption>
         </figure>
         <div className="board-col">
           <figure className="board-item">
-            <NudgeCard title="That’s 30 minutes of TikTok today. Keep going?" body="Your goal is up to 30 minutes a day." static />
-            <figcaption>Goal crossed</figcaption>
+            <NudgeCard title={GOAL_NUDGE.title} body={GOAL_NUDGE.body} static />
+            <figcaption>Goal crossed: {GOAL_NUDGE.when}</figcaption>
           </figure>
           <figure className="board-item">
             <SystemNotification />
-            <figcaption>On LinkedIn: a system notification, never a change to the page</figcaption>
+            <figcaption>LinkedIn today at {SCROLL_NUDGES.linkedin.time}: a system notification, never a change to the page</figcaption>
           </figure>
         </div>
       </div>
@@ -117,7 +119,7 @@ function FakeFeed({ children }: { children: React.ReactNode }) {
 
 function SystemNotification() {
   return (
-    <div className="sysnote" role="img" aria-label="System notification: 20 minutes on LinkedIn so far. Keep going?">
+    <div className="sysnote" role="img" aria-label={`System notification: ${SCROLL_NUDGE_AFTER} minutes on LinkedIn so far. Keep going?`}>
       <span className="sysnote-icon">
         <Mark size={28} />
       </span>
@@ -125,8 +127,8 @@ function SystemNotification() {
         <p className="sysnote-app">
           NeuralFeed <span>now</span>
         </p>
-        <p className="sysnote-title">20 minutes on LinkedIn so far</p>
-        <p className="sysnote-body">Keep going? 72% of it was chosen for you.</p>
+        <p className="sysnote-title">{SCROLL_NUDGE_AFTER} minutes on LinkedIn so far</p>
+        <p className="sysnote-body">Keep going? {percent(SCROLL_NUDGES.linkedin.chosen)} of it was chosen for you.</p>
       </div>
     </div>
   );
