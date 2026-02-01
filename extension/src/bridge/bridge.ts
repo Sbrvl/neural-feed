@@ -2,7 +2,7 @@ import { storage } from '@wxt-dev/storage';
 import { RAW_RETENTION_MS } from '@neuralfeed/core/constants';
 import { computeMetrics } from '@neuralfeed/core/metrics/registry';
 import { dayKey, type DayKey } from '@neuralfeed/core/time';
-import { loadTrackingSettings } from '../background/scopes';
+import { loadTrackingSettings, trackingSettings } from '../background/scopes';
 import type { RollupScheduler } from '../background/rollups';
 import type { Nudge } from '../nudges/notifier';
 import type { Database } from '../storage/db';
@@ -370,6 +370,16 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
   });
   // Edits made within PUSH_DEBOUNCE_MS of each other go out as one revision.
   for (const item of CONFIG_ITEMS) item.watch(soon);
+  // An exclusion reaches days already sent: every day the app may hold goes again without it.
+  trackingSettings.watch((next, previous) => {
+    const exclusions = (s: typeof next) => JSON.stringify([s.excludedDomains, s.excludedSensitive]);
+    if (exclusions(next) === exclusions(previous)) return;
+    void (async () => {
+      const oldest = dayKey(deps.now() - RAW_RETENTION_MS, await deps.timeZone());
+      const keys = await (await deps.db).getAllKeys('daily');
+      await markUnsent([...new Set(keys.map(([day]) => day))].filter((day) => day >= oldest));
+    })().then(soon, report);
+  });
 
   function hold(): () => void {
     holders++;

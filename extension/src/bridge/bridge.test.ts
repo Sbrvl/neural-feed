@@ -484,6 +484,20 @@ describe('activity', () => {
     });
   });
 
+  it('sends the stored days again when a domain is excluded', async () => {
+    const host = new FakeHost();
+    const { bridge } = setup({ hosts: [host] });
+    await bridge.start();
+    expect(host.activity.get(DAY)?.sites).toHaveLength(1);
+    await saveTrackingSettings({ excludedDomains: ['secret.example', 'news.example'] });
+    await vi.waitFor(
+      () => {
+        expect(host.activity.get(DAY)?.sites).toEqual([]);
+      },
+      { timeout: PUSH_DEBOUNCE_MS + 2_000 },
+    );
+  });
+
   it('leaves out the sessions of an excluded platform', async () => {
     await saveTrackingSettings({ excludedDomains: ['secret.example', 'youtube.com'] });
     const { bridge, opened } = setup();
