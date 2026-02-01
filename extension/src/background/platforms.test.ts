@@ -146,6 +146,35 @@ describe('syncContentScripts', () => {
     });
   });
 
+  it('runs concurrent syncs one at a time, registering once', async () => {
+    origins = ['https://www.youtube.com/*'];
+    await Promise.all([syncContentScripts(), syncContentScripts(), syncContentScripts()]);
+    expect(fakeBrowser.scripting.registerContentScripts).toHaveBeenCalledOnce();
+    expect(registered.get(TRACKER_SCRIPT_ID)?.matches).toEqual(['https://www.youtube.com/*']);
+  });
+
+  it('updates when registration finds the script already registered', async () => {
+    origins = ['https://www.youtube.com/*'];
+    vi.mocked(fakeBrowser.scripting.getRegisteredContentScripts).mockResolvedValueOnce([] as never);
+    registered.set(TRACKER_SCRIPT_ID, {
+      id: TRACKER_SCRIPT_ID,
+      matches: ['https://x.com/*'],
+    } as Registration);
+    await syncContentScripts();
+    expect(fakeBrowser.scripting.updateContentScripts).toHaveBeenCalled();
+    expect(registered.get(TRACKER_SCRIPT_ID)?.matches).toEqual(['https://www.youtube.com/*']);
+  });
+
+  it('passes on other registration errors, and keeps syncing afterwards', async () => {
+    origins = ['https://www.youtube.com/*'];
+    vi.mocked(fakeBrowser.scripting.registerContentScripts).mockRejectedValueOnce(
+      new Error('bad file'),
+    );
+    await expect(syncContentScripts()).rejects.toThrow('bad file');
+    await syncContentScripts();
+    expect(registered.size).toBe(1);
+  });
+
   it('does nothing when there is nothing to register', async () => {
     await syncContentScripts();
     expect(fakeBrowser.scripting.registerContentScripts).not.toHaveBeenCalled();
