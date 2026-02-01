@@ -198,3 +198,6 @@ The owner asked whether NeuralFeed should be a Mac app instead of a Chrome exten
 
 ## D45. Performance budgets are tested
 The owner wants the system fast and optimal. Each budget in spec section 18 has an automated check, and baselines are stored in the repo. Exceeding a budget fails CI unless `docs/performance.md` records a reason.
+
+## D46. Lens data is deleted on upgrade without export
+IndexedDB version 4 deletes the v2 lens stores (`clips`, `uploads`) and the lens settings without offering an export first. *Why:* v2 was never published to the Chrome Web Store and the repository is private, so there are no published users whose history would be lost. *Rejected:* an export release before the deletion, which only matters with real users.
