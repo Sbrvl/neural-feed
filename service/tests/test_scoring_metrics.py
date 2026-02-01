@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from neuralfeed.scoring import (
     Atlas,
@@ -126,7 +127,7 @@ def test_salience_vs_control_rises_with_salience(atlas: Atlas) -> None:
         ({}, "balanced"),
     ],
 )
-def test_profile(atlas: Atlas, signals: dict[str, np.ndarray], expected: str) -> None:
+def test_profile(atlas: Atlas, signals: dict[str, NDArray[np.float64]], expected: str) -> None:
     preds = preds_from_networks(atlas, signals, N)
     assert score(preds, atlas, modality="audiovisual", step_s=1.0).profile == expected
 
