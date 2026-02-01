@@ -74,9 +74,11 @@ const shownItem = storage.defineItem<Pending[]>('session:nudgeShown', { fallback
 const cardsItem = storage.defineItem<Record<string, Pending>>('session:nudgeCards', {
   fallback: {},
 });
-const snoozedItem = storage.defineItem<Record<string, Pending>>('local:nudgeSnoozed', {
-  fallback: {},
-});
+/** Snoozed nudges by alarm name, with when each is due; alarms are rebuilt from it. */
+const snoozedItem = storage.defineItem<Record<string, Pending & { until: number }>>(
+  'local:nudgeSnoozed',
+  { fallback: {} },
+);
 
 export interface NudgeDeps {
   db: Promise<Database>;
@@ -148,8 +150,26 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
 
   async function snooze(pending: Pending) {
     const name = `${SNOOZE_ALARM}${pending.nudge.id}`;
-    await snoozedItem.setValue({ ...(await snoozedItem.getValue()), [name]: pending });
-    await browser.alarms.create(name, { when: deps.now() + SNOOZE_MS });
+    const until = deps.now() + SNOOZE_MS;
+    await snoozedItem.setValue({
+      ...(await snoozedItem.getValue()),
+      [name]: { ...pending, until },
+    });
+    await browser.alarms.create(name, { when: until });
+  }
+
+  /** Shows a snoozed nudge again: the user asked for it, so no rate limit, but quiet hours hold. */
+  async function deliverSnoozed(name: string) {
+    const snoozed = await snoozedItem.getValue();
+    const entry = snoozed[name];
+    await snoozedItem.setValue(
+      Object.fromEntries(Object.entries(snoozed).filter(([key]) => key !== name)),
+    );
+    if (entry === undefined) return;
+    const { nudge: shownNudge, card } = entry;
+    await updateState((state) =>
+      deliver(state, { nudge: { ...shownNudge, id: deps.newId() }, card }, false),
+    );
   }
 
   /** The active tab, when it is on `domain` and the card may be shown there (never LinkedIn, D25). */
@@ -337,7 +357,14 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
       );
     if (settings.weeklyReadout)
       wanted.set(WEEKLY_ALARM, nextOccurrence(WEEKLY_AT.days, WEEKLY_AT.time, now, zone));
-    const existing = (await browser.alarms.getAll()).filter(
+    const alarms = await browser.alarms.getAll();
+    // Alarms can be lost (an update, a restored profile); snoozes are rebuilt from storage.
+    for (const [name, { until }] of Object.entries(await snoozedItem.getValue())) {
+      if (alarms.some((alarm) => alarm.name === name)) continue;
+      if (until <= now) await deliverSnoozed(name);
+      else await browser.alarms.create(name, { when: until });
+    }
+    const existing = alarms.filter(
       (alarm) => alarm.name.startsWith(PREFIX) && !alarm.name.startsWith(SNOOZE_ALARM),
     );
     await Promise.all([
@@ -361,16 +388,7 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
   async function onAlarm(alarm: Browser.alarms.Alarm) {
     const late = deps.now() - alarm.scheduledTime > STALE_MS;
     if (alarm.name.startsWith(SNOOZE_ALARM)) {
-      const snoozed = await snoozedItem.getValue();
-      const pending = snoozed[alarm.name];
-      await snoozedItem.setValue(
-        Object.fromEntries(Object.entries(snoozed).filter(([name]) => name !== alarm.name)),
-      );
-      // The user asked for it: no rate limit, but quiet hours still hold.
-      if (pending !== undefined)
-        await updateState((state) =>
-          deliver(state, { ...pending, nudge: { ...pending.nudge, id: deps.newId() } }, false),
-        );
+      await deliverSnoozed(alarm.name);
       return;
     }
     if (alarm.name.startsWith(TIME_ALARM) && !late) {
@@ -424,6 +442,7 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
     run('schedule reminders', syncAlarms);
   };
   browser.runtime.onStartup.addListener(resync);
+  browser.runtime.onInstalled.addListener(resync);
   remindersItem.watch(resync);
   nudgeSettingsItem.watch(resync);
   goalsItem.watch(() => {
