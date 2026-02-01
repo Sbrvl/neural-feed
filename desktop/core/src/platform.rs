@@ -6,6 +6,8 @@ mod imp {
     use objc2::rc::autoreleasepool;
     use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 
+    use crate::focus::RunningApp;
+
     /// The frontmost app's bundle id. Reads no window titles and needs no permission.
     pub fn frontmost_bundle_id() -> Option<String> {
         autoreleasepool(|_| {
@@ -18,6 +20,42 @@ mod imp {
     /// span of the app the user came from.
     pub fn frontmost_is_this_app() -> bool {
         autoreleasepool(|_| NSRunningApplication::currentApplication().isActive())
+    }
+
+    /// Every running app with a bundle id, and whether it is hidden.
+    pub fn running_apps() -> Vec<RunningApp> {
+        autoreleasepool(|_| {
+            NSWorkspace::sharedWorkspace()
+                .runningApplications()
+                .iter()
+                .filter_map(|app| {
+                    let bundle_id = app.bundleIdentifier()?.to_string();
+                    Some(RunningApp {
+                        bundle_id,
+                        hidden: app.isHidden(),
+                    })
+                })
+                .collect()
+        })
+    }
+
+    /// Hides every running instance of these apps, like Cmd-H. Never quits them. Returns how
+    /// many were hidden.
+    pub fn hide_apps(bundle_ids: &[&str]) -> usize {
+        autoreleasepool(|_| {
+            NSWorkspace::sharedWorkspace()
+                .runningApplications()
+                .iter()
+                .filter(|app| {
+                    app.bundleIdentifier().is_some_and(|id| {
+                        bundle_ids
+                            .iter()
+                            .any(|b| b.eq_ignore_ascii_case(&id.to_string()))
+                    })
+                })
+                .filter(|app| app.hide())
+                .count()
+        })
     }
 
     #[link(name = "CoreGraphics", kind = "framework")]
@@ -46,8 +84,18 @@ mod imp {
         None
     }
 
+    use crate::focus::RunningApp;
+
     pub fn frontmost_is_this_app() -> bool {
         false
+    }
+
+    pub fn running_apps() -> Vec<RunningApp> {
+        Vec::new()
+    }
+
+    pub fn hide_apps(_bundle_ids: &[&str]) -> usize {
+        0
     }
 
     pub fn idle_seconds() -> f64 {
@@ -55,4 +103,4 @@ mod imp {
     }
 }
 
-pub use imp::{frontmost_bundle_id, frontmost_is_this_app, idle_seconds};
+pub use imp::{frontmost_bundle_id, frontmost_is_this_app, hide_apps, idle_seconds, running_apps};

@@ -6,6 +6,7 @@
 
 pub mod catalogue;
 pub mod error;
+pub mod focus;
 pub mod manifest;
 pub mod model;
 pub mod native;
