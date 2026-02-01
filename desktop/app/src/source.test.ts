@@ -260,7 +260,7 @@ describe('tauriSource', () => {
             siteRules: [],
             featureBlocks: {},
           })
-        : before?.(command, args),
+        : (before?.(command, args) as Promise<unknown>),
     );
     expect(await source.getSessions(range)).toEqual([]);
   });

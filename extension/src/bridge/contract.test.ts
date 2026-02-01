@@ -136,7 +136,6 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
       extensionVersion: '3.0.0',
       now: () => NOW,
       timeZone: () => Promise.resolve(TZ),
-      forgetLocal: () => Promise.resolve(),
     });
     // A site visited in Chrome, which reaches the app as a day's site total.
     await (
