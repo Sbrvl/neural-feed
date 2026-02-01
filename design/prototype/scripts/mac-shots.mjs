@@ -18,7 +18,7 @@ export const MAC = [
   ['mac-menubar', '/mac/menubar'],
   ['mac-notifications', '/mac/notifications'],
   ['mac-icon', '/mac/icon'],
-  ...[1, 2, 3, 4, 5, 6].map((n) => ['mac-welcome-' + n, '/mac/welcome/' + n]),
+  ...[1, 2, 3].map((n) => ['mac-welcome-' + n, '/mac/welcome/' + n]),
 ];
 
 await mkdir(out, { recursive: true });
