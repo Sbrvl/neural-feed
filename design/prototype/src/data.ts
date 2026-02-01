@@ -580,11 +580,15 @@ export const busiestDay = (daily: { focusBlocks: number; focusMinutes: number }[
   daily.reduce((b, d, i) => (d.focusBlocks > daily[b]!.focusBlocks || (d.focusBlocks === daily[b]!.focusBlocks && d.focusMinutes > daily[b]!.focusMinutes) ? i : b), 0);
 
 /** Everything the Week readout says about modes and focus, for one scope's days. */
-function weekReadout(days: Span[][], switchesByDay: number[], lastActive: number) {
+/** Last week and the weeks before it, as Chrome recorded them. The Mac scope derives its own (MAC_PAST). */
+const BROWSER_PAST = { lastFocusBlocks: 19, lastSwitchesPerHour: 11, earlier: EARLIER_WEEKS };
+type Past = typeof BROWSER_PAST;
+
+function weekReadout(days: Span[][], switchesByDay: number[], lastActive: number, past: Past = BROWSER_PAST) {
   const s = summarise(days.flat());
   const daily = days.map(summarise);
   const best = busiestDay(daily);
-  const trend = [...EARLIER_WEEKS.active, lastActive, s.active];
+  const trend = [...past.earlier.active, lastActive, s.active];
   const most = s.active >= Math.max(...trend.slice(0, -1));
   const longest = days.flatMap((d, day) => summarise(d).focus.map((f) => ({ f, day }))).sort((a, b) => len(b.f) - len(a.f))[0]!;
   return {
@@ -594,18 +598,18 @@ function weekReadout(days: Span[][], switchesByDay: number[], lastActive: number
     lastActive,
     // Blocks are found day by day: the merged timeline never joins across 04:00.
     focusBlocks: sum(daily.map((x) => x.focusBlocks)),
-    lastFocusBlocks: 19,
+    lastFocusBlocks: past.lastFocusBlocks,
     focusMinutes: sum(daily.map((x) => x.focusMinutes)),
     longestFocus: Math.max(...daily.map((x) => x.longestFocus)),
     longestFocusNote: `${modeLabel(longest.f.mode)} ${placeOf(longest.f)}, ${WEEKDAYS_LONG[longest.day]} from ${clockOf(longest.f.start)}`,
     bestDay: best,
     switchesByDay,
     switchesPerHour: Math.round(sum(switchesByDay) / switchesByDay.length),
-    lastSwitchesPerHour: 11,
+    lastSwitchesPerHour: past.lastSwitchesPerHour,
     trend,
     /** Says what the figure can't: the rank among the weeks there are, and the day that carried it. */
     sentence: `${most ? 'Your most active week of the 4 so far.' : 'Not your most active week of the 4.'} ${WEEKDAYS_LONG[best]} had the most focus: ${daily[best]!.focusBlocks} blocks, ${minutes(daily[best]!.focusMinutes)}.`,
-    firstWeek: { active: EARLIER_WEEKS.active[0]!, focusBlocks: EARLIER_WEEKS.focusBlocks, switchesPerHour: EARLIER_WEEKS.switchesPerHour, chosen: EARLIER_WEEKS.chosen },
+    firstWeek: { active: past.earlier.active[0]!, focusBlocks: past.earlier.focusBlocks, switchesPerHour: past.earlier.switchesPerHour, chosen: past.earlier.chosen },
   };
 }
 
@@ -933,8 +937,27 @@ function withApps(day: Span[], offset: number): Span[] {
 export const MAC_WEEK_DAYS: Span[][] = WEEK_DAYS.map((d, i) => withApps(d, i));
 const macSwitches = MAC_WEEK_DAYS.map((d, i) => withAppSwitches(BROWSER_SWITCHES[i]!, d.filter((s) => APP_NAMES.has(s.site)).length));
 const macActive = summarise(MAC_WEEK_DAYS.flat()).active;
+/**
+ * The Mac's own past weeks, never Chrome's figures copied: each Chrome figure is moved
+ * by how far the Mac's week differs from Chrome's this week (a shift for shares,
+ * a ratio for counts), so the two scopes keep the same story but not the same numbers.
+ */
+const macBlocks = sum(MAC_WEEK_DAYS.map((d) => summarise(d).focusBlocks));
+const blockRatio = macBlocks / DAYWEEK.focusBlocks;
+const switchRatio = sum(macSwitches) / sum(BROWSER_SWITCHES);
+const activeShift = macActive - DAYWEEK.active;
+const MAC_PAST: Past = {
+  lastFocusBlocks: Math.round(BROWSER_PAST.lastFocusBlocks * blockRatio),
+  lastSwitchesPerHour: Math.round(BROWSER_PAST.lastSwitchesPerHour * switchRatio),
+  earlier: {
+    active: EARLIER_WEEKS.active.map((a) => round2(a + activeShift)),
+    focusBlocks: Math.round(EARLIER_WEEKS.focusBlocks * blockRatio),
+    switchesPerHour: Math.round(EARLIER_WEEKS.switchesPerHour * switchRatio),
+    chosen: EARLIER_WEEKS.chosen, // feed-only: the same in both scopes
+  },
+};
 export const MAC_DAYWEEK = {
-  ...weekReadout(MAC_WEEK_DAYS, macSwitches, macActive - (DAYWEEK.active - DAYWEEK.lastActive)),
+  ...weekReadout(MAC_WEEK_DAYS, macSwitches, macActive - (DAYWEEK.active - DAYWEEK.lastActive), MAC_PAST),
   lastAttended: Math.round(summarise(MAC_WEEK_DAYS.flat()).total * 0.98),
 };
 
