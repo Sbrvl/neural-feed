@@ -18,8 +18,8 @@
     "@neuralfeed/core": "workspace:*"
   },
   "devDependencies": {
-    "@huggingface/transformers": "^3.8.1",
-    "@types/node": "^25.5.0",
+    "@huggingface/transformers": "^4.0.1",
+    "@types/node": "^25.5.2",
     "tsx": "^4.21.0",
     "typescript": "^6.0.2"
   }
