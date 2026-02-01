@@ -14,6 +14,9 @@
 //! - `summary {day, data}` -> `stored {stored: 1, frozen: 0}`: a raw-free summary of a day.
 //! - `config {sinceRevision?}` -> `config {revision, settings, siteRules, featureBlocks}`, or
 //!   `unchanged {revision}` when the extension already has it.
+//! - `putConfig {revision, settings, siteRules, featureBlocks}` -> `config {...}`: a config edited
+//!   in the extension, stored only when `revision` is higher than the app's (last writer wins by
+//!   revision; on a tie the app's copy stays). The answer is the config that won.
 //!
 //! App to extension: after the extension has asked for the config once, any newer revision is
 //! pushed as an extra `config` message after the next response.
@@ -72,6 +75,12 @@ pub enum Request {
     },
     Config {
         since_revision: Option<i64>,
+    },
+    #[serde(rename = "putConfig")]
+    PutConfig {
+        revision: i64,
+        #[serde(flatten)]
+        config: BrowserConfig,
     },
 }
 
@@ -219,7 +228,7 @@ impl Session {
             .unwrap_or_else(|problem| {
                 tracing::error!(%problem, "native request failed");
                 let code = match problem {
-                    Error::InvalidRollup(_) => ErrorCode::Invalid,
+                    Error::InvalidRollup(_) | Error::InvalidConfig(_) => ErrorCode::Invalid,
                     _ => ErrorCode::Internal,
                 };
                 error(code, problem.to_string())
@@ -270,6 +279,15 @@ impl Session {
                     Response::Unchanged { revision }
                 }
             },
+            Request::PutConfig { revision, .. } if revision < 1 => {
+                error(ErrorCode::Invalid, "a config revision starts at 1")
+            }
+            Request::PutConfig { revision, config } => {
+                config.validate()?;
+                let (revision, config) = store.put_browser_config(revision, &config)?;
+                self.sent_revision = Some(revision);
+                Response::Config { revision, config }
+            }
         })
     }
 
@@ -688,6 +706,37 @@ mod tests {
         })
         .unwrap();
         assert_eq!(wire, json!({"v": 1, "type": "unchanged", "revision": 2}));
+    }
+
+    #[test]
+    fn an_extension_edit_is_stored_by_revision_and_not_pushed_back() {
+        let mut store = Store::open_in_memory().unwrap();
+        let out = run(
+            &mut store,
+            &[
+                json!({"type": "config"}),
+                json!({"type": "putConfig", "revision": 1, "settings": {"bedtimeMinute": 1380},
+                       "siteRules": [{"id": "r1", "domain": "a.com", "kind": "block", "enabled": true, "createdAt": 1}],
+                       "featureBlocks": {"hide.youtube": true}}),
+                json!({"type": "putConfig", "revision": 5, "settings": {}, "siteRules": [{"domain": "a.com"}], "featureBlocks": {}}),
+                json!({"type": "putConfig", "revision": 1, "settings": {}, "siteRules": [], "featureBlocks": {}}),
+                json!({"type": "putConfig", "revision": 0, "settings": {}, "siteRules": [], "featureBlocks": {}}),
+                json!({"type": "pull"}),
+            ],
+        );
+        assert_eq!(out[0], json!({"v": 1, "type": "unchanged", "revision": 0}));
+        assert_eq!(out[1]["type"], "config");
+        assert_eq!(out[1]["revision"], 1);
+        assert_eq!(out[1]["siteRules"][0]["domain"], "a.com");
+        // A config the extension would refuse is refused here too, and nothing changes.
+        assert_eq!(out[2]["code"], "invalid");
+        // The tie lost: the answer is the stored copy, not the one sent.
+        assert_eq!(out[3]["revision"], 1);
+        assert_eq!(out[3]["featureBlocks"], json!({"hide.youtube": true}));
+        assert_eq!(out[4]["code"], "invalid");
+        // No push of the extension's own edit: the next answer is the pull's.
+        assert_eq!(out[5]["type"], "events");
+        assert_eq!(out.len(), 6);
     }
 
     #[test]
