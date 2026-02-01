@@ -12,9 +12,45 @@ describe('registrableDomain', () => {
     expect(registrableDomain('example.com')).toBe('example.com');
   });
 
+  it.each([
+    ['someone.github.io', 'someone.github.io'],
+    ['docs.someone.github.io', 'someone.github.io'],
+    ['my-app.vercel.app', 'my-app.vercel.app'],
+    ['shop.example.co.jp', 'example.co.jp'],
+    ['a.b.c.example.com.au', 'example.com.au'],
+    ['www.city.kawasaki.jp', 'city.kawasaki.jp'], // exception rule !city.kawasaki.jp
+    ['foo.bar.kawasaki.jp', 'foo.bar.kawasaki.jp'], // wildcard rule *.kawasaki.jp
+    ['xn--bcher-kva.de', 'xn--bcher-kva.de'],
+    ['www.example.xn--p1ai', 'example.xn--p1ai'], // IDN suffix, stored as punycode
+    ['www.example.unknowntld', 'example.unknowntld'], // default rule *
+  ])('follows the Public Suffix List: %s -> %s', (host, expected) => {
+    expect(registrableDomain(host)).toBe(expected);
+  });
+
   it('returns null for IPs, single labels and bare public suffixes', () => {
-    for (const host of ['192.168.1.10', '[::1]', 'localhost', 'co.uk', 'com', '', 'a..b'])
+    for (const host of [
+      '192.168.1.10',
+      '[::1]',
+      'localhost',
+      'co.uk',
+      'com',
+      '',
+      'a..b',
+      'github.io',
+      'bar.kawasaki.jp',
+      'bücher.de',
+    ])
       expect(registrableDomain(host)).toBeNull();
+  });
+
+  it('strips any subdomains above name + suffix', async () => {
+    const label = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,10}[a-z0-9])?$/);
+    const suffix = fc.constantFrom('com', 'org', 'co.uk', 'com.au', 'github.io', 'de');
+    await fc.assert(
+      fc.property(fc.array(label, { maxLength: 4 }), label, suffix, (subdomains, name, top) => {
+        expect(registrableDomain([...subdomains, name, top].join('.'))).toBe(`${name}.${top}`);
+      }),
+    );
   });
 
   it('is idempotent on generated hosts', async () => {
