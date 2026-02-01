@@ -61,6 +61,13 @@ describe('ClipRecorder', () => {
     expect(recorders.every((r) => r.state === 'inactive')).toBe(true);
   });
 
+  it('drops the clip in progress when asked to discard it', async () => {
+    const { recorder, clips } = setup();
+    recorder.begin('a');
+    await recorder.finish(true);
+    expect(clips).toEqual([]);
+  });
+
   it('skips recordings too small to hold video', async () => {
     const { recorder, clips } = setup(MIN_CLIP_BYTES - 1);
     recorder.begin('a');

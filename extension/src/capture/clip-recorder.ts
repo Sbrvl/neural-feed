@@ -17,7 +17,7 @@ export interface RecordedClip {
 }
 
 interface ActiveClip {
-  finish(): Promise<void>;
+  finish(discard: boolean): Promise<void>;
 }
 
 /** Records one MediaRecorder per clip on a single tab stream. */
@@ -50,12 +50,14 @@ export class ClipRecorder {
     const cap = setTimeout(() => void this.finish(), MAX_CLIP_MS);
     let finishing: Promise<void> | undefined;
     const clip: ActiveClip = {
-      finish: () =>
+      finish: (discard) =>
         (finishing ??= (async () => {
           clearTimeout(cap);
           if (recorder.state !== 'inactive') recorder.stop();
           const video = await stopped;
-          if (video.size >= MIN_CLIP_BYTES) await this.onClip({ clipId, video, recordedAt });
+          if (!discard && video.size >= MIN_CLIP_BYTES) {
+            await this.onClip({ clipId, video, recordedAt });
+          }
         })()),
     };
     this.active = clip;
@@ -69,10 +71,13 @@ export class ClipRecorder {
     await finishing;
   }
 
-  /** Closes the current clip, if any. Recording resumes only on the next split. */
-  async finish(): Promise<void> {
+  /**
+   * Closes the current clip, if any; `discard` drops it instead of handing it on. Recording
+   * resumes only on the next split.
+   */
+  async finish(discard = false): Promise<void> {
     const clip = this.active;
     this.active = null;
-    await clip?.finish();
+    await clip?.finish(discard);
   }
 }

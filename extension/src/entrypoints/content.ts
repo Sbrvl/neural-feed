@@ -1,4 +1,4 @@
-import { adapterFor } from '../adapters';
+import { adapterForHost } from '../adapters';
 import { onMessage, sendMessage } from '../protocol';
 
 const LEAVE_CHECK_MS = 1_000;
@@ -17,18 +17,19 @@ export default defineContentScript({
   ],
   runAt: 'document_idle',
   main(ctx) {
-    const adapter = adapterFor(location.href);
+    const adapter = adapterForHost(location.hostname);
     if (!adapter) return;
 
     onMessage('pagePing', () => adapter.matches(location.href));
     ctx.onInvalidated(
       adapter.observe(() => {
-        report('clipChanged');
+        if (adapter.matches(location.href)) report('clipChanged');
       }),
     );
 
-    // YouTube can leave /shorts/ without a page load; tell the background once when that happens.
-    let onSupportedPage = true;
+    // The sites move between pages without a page load; tell the background once when the tab
+    // leaves the pages that show clips, so the session stops.
+    let onSupportedPage = adapter.matches(location.href);
     ctx.setInterval(() => {
       const supported = adapter.matches(location.href);
       if (onSupportedPage && !supported) report('pageLeft');

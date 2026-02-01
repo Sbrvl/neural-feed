@@ -1,10 +1,16 @@
-import { defineAdapter, firstMatch, hostOf, playingVideo } from './define-adapter';
+import { defineAdapter, firstMatch, playingVideo } from './define-adapter';
 
 const CODE = /^\/(?:reels?|p)\/([A-Za-z0-9_-]+)/;
+/** Feed, reels, posts and explore. Messages, settings and the rest are never recorded. */
+const CLIP_PAGES = /^\/(?:$|reels?\/|p\/|explore\/)/;
 
 export const instagram = defineAdapter({
   platform: 'instagram',
-  matches: (url) => hostOf(url) === 'www.instagram.com',
+  hostname: 'www.instagram.com',
+  matches(url) {
+    const parsed = URL.parse(url);
+    return parsed?.hostname === 'www.instagram.com' && CLIP_PAGES.test(parsed.pathname);
+  },
   clipId(doc, loc) {
     const fromUrl = firstMatch(loc.pathname, CODE);
     if (fromUrl) return fromUrl;
