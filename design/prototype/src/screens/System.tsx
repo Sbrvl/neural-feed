@@ -65,13 +65,13 @@ export function SystemBoard() {
           <p className="t-body">Text on the page is read in memory on your device, matched to a topic, and dropped.</p>
           <p className="t-small">Shares of classified time. 14% couldn’t be classified.</p>
           <p className="t-label">Focus blocks</p>
-          <p className="t-num">09:48–11:40 · 1 h 52 min</p>
+          <p className="t-num">09:48–11:40 · 1 h 52 min</p>
         </div>
       </Spec>
 
       <Spec title="Number tile with delta">
         <div className="tiles tiles-4">
-          <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(DAYWEEK.focusBlocks)} delta={{ direction: 'up', amount: `${DAYWEEK.focusBlocks - DAYWEEK.lastFocusBlocks} blocks`, spoken: `${DAYWEEK.focusBlocks - DAYWEEK.lastFocusBlocks} blocks more than the week before` }} days={WEEK_DAYS.map((d) => summarise(d).focusBlocks)} format={(v) => String(v)} />
+          <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(DAYWEEK.focusBlocks)} delta={{ direction: 'up', amount: `${DAYWEEK.focusBlocks - DAYWEEK.lastFocusBlocks} blocks`, spoken: `${DAYWEEK.focusBlocks - DAYWEEK.lastFocusBlocks} blocks more than the week before` }} days={WEEK_DAYS.map((d) => summarise(d).focusBlocks)} format={(v) => String(v)} />
           <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(WEEK.afterBedtime)} delta={minutesDelta(WEEK.afterBedtime, WEEK.lastWeekAfterBedtime)} />
           <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(WEEK.chosen)} delta={shareDelta(WEEK.chosen, WEEK.lastWeekChosen)} />
           <Tile label="Active share" def={DEFINITIONS.active} value={percent(DAYWEEK.active)} delta={null} />
@@ -168,7 +168,7 @@ export function SystemBoard() {
           <Button onClick={() => toast({ text: 'Goal set', action: { label: 'Undo', run: () => undefined } })}>Show toast</Button>
           <Button onClick={() => setDialog(true)}>Open dialog</Button>
         </div>
-        <Notice title="Handles are kept for 30 days">They’re deleted with the rest of the raw events.</Notice>
+        <Notice title="Handles are kept for 30 days">They’re deleted with the rest of the raw events.</Notice>
         <Notice tone="attention" title="This week couldn’t be read" action={<Button icon="refresh">Try again</Button>}>
           Nothing was lost, and tracking continues.
         </Notice>
@@ -177,7 +177,7 @@ export function SystemBoard() {
           <Skeleton width={80} height={32} />
           <Skeleton width={200} height={20} />
         </div>
-        <EmptyState title="Nothing yet this week">Your first readout appears after 10 minutes on screen.</EmptyState>
+        <EmptyState title="Nothing yet this week">Your first readout appears after 10 minutes on screen.</EmptyState>
         </Spec>
 
       <Spec title="Logos">
@@ -215,7 +215,7 @@ export function SystemBoard() {
       <Spec title="Notifications and reminders">
         <div className="spec-row">
           <MacNotification title={NOTIFICATIONS.evening.title} body={NOTIFICATIONS.evening.body} time="21:00" />
-          <ReminderCard text="Is this still what you wanted?" when="after 20 min scrolling" />
+          <ReminderCard text="Is this still what you wanted?" when="after 20 min scrolling" />
         </div>
       </Spec>
 

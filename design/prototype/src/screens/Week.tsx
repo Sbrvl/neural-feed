@@ -202,7 +202,7 @@ function Readout({ monthMark = false, asOf }: { monthMark?: boolean; asOf?: stri
               <Icon name="arrowRight" size={14} />
             </a>
             <p className="feeds-focus-line">
-              {FOCUS_WEEK.blockedVisits} visits met a rule that week; you opened {FOCUS_WEEK.overrides} for 5 minutes.
+              {FOCUS_WEEK.blockedVisits} visits met a rule that week; you opened {FOCUS_WEEK.overrides} for 5 minutes.
             </p>
           </div>
         </section>
@@ -508,7 +508,7 @@ function FirstWeek() {
         </div>
         <div className="hero-side">
           <p id="first-sentence" className="hero-sentence">
-            {dayNames[best]} had the most focus so far: {daily[best]!.focusBlocks} blocks, {minutes(daily[best]!.focusMinutes)}. Comparisons start once a full week is in.
+            {dayNames[best]} had the most focus so far: {daily[best]!.focusBlocks} blocks, {minutes(daily[best]!.focusMinutes)}. Comparisons start once a full week is in.
           </p>
         </div>
       </section>
@@ -562,13 +562,13 @@ function EmptyWeek() {
         <div className="empty-week-card">
           <p className="goal-suggest-eyebrow">Recording · on this device</p>
           <h2 id="empty-title" className="empty-title">
-            Your first readout is 7 minutes away
+            Your first readout is 7 minutes away
           </h2>
           <div className="empty-progress" role="progressbar" aria-valuemin={0} aria-valuemax={10} aria-valuenow={3} aria-label="Minutes on screen so far">
             <span style={{ width: '30%' }} />
           </div>
           <p className="empty-body">
-            <strong className="num">3 of 10 min</strong> on screen so far. Browse as usual; Today fills in first, then this week.
+            <strong className="num">3 of 10 min</strong> on screen so far. Browse as usual; Today fills in first, then this week.
           </p>
           <div className="empty-action">
             <LinkButton href={href('/today')} variant="primary">

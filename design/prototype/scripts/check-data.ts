@@ -14,6 +14,8 @@ const check = (ok: boolean, what: string) => {
 };
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const len = (s: d.Span) => s.end - s.start;
+/** Figures use non-breaking spaces; checks read them as plain spaces. */
+const sp = (s: string) => s.replace(/\u00a0/g, ' ');
 const pct = (x: number) => Math.round(x * 100) + '%';
 const minutesOn = (days: d.Span[][], site: string) => sum(days.flat().filter((s) => s.site === site).map(len));
 
@@ -45,7 +47,7 @@ for (const p of d.PLATFORMS) {
 for (const c of d.CREATORS) check(c.minutes <= d.WEEK.feedMinutes, `Creators: ${c.handle} has more time than all feeds`);
 check(d.WEEK.lastWeekFeedMinutes === sum(d.PLATFORMS.map((p) => p.lastWeekMinutes)), 'Feeds: last week per platform does not add up to last week');
 const change = Math.abs(d.WEEK.feedMinutes - d.WEEK.lastWeekFeedMinutes);
-check(d.WEEK.sentence.startsWith(`${change} min`), `Feeds hero says "${d.WEEK.sentence}", the change is ${change} min`);
+check(sp(d.WEEK.sentence).startsWith(`${change} min`), `Feeds hero says "${d.WEEK.sentence}", the change is ${change} min`);
 check(d.WEEK.longestSession === Math.max(...d.DAILY.longestSession), 'Feeds: longest session differs from the daily longest');
 check(d.WEEK.afterBedtime === sum(d.DAILY.afterBedtime), 'Feeds: after-bedtime days do not add up');
 check(d.GOALS.find((g) => g.id === 'bedtime')!.current === d.WEEK.afterBedtime, 'Goals: after bedtime differs from the week');
@@ -173,7 +175,7 @@ for (const [scope, days, w, today] of [['browser', d.WEEK_DAYS, d.DAYWEEK, d.TOD
   const run = d.TIMER_RUN[scope];
   check(n.focusEnd.time === d.clockOf(run.start + run.length), `${scope}: the timer notification's time is not the end of the run`);
   const inRun = (site: string) => sum(today.filter((x) => x.site === site).map((x) => Math.max(0, Math.min(x.end, run.start + run.length) - Math.max(x.start, run.start))));
-  const quoted = [...n.focusEnd.body.matchAll(/(\d+) (?:min [a-z ]+ )?(?:in|on) ([\w.]+?)(?=[,.]\s|\.$|,|$)/g)].map((m) => [Number(m[1]), m[2]!] as const);
+  const quoted = [...sp(n.focusEnd.body).matchAll(/(\d+) (?:min [a-z ]+ )?(?:in|on) ([\w.]+?)(?=[,.]\s|\.$|,|$)/g)].map((m) => [Number(m[1]), m[2]!] as const);
   check(quoted.length > 0, `${scope}: the timer notification names no site`);
   for (const [m, site] of quoted) check(inRun(site) === m, `${scope}: the timer notification says ${m} min on ${site}, the log has ${inRun(site)}`);
   check(sum(quoted.map(([m]) => m)) === run.length || quoted.length === 1, `${scope}: the timer notification's minutes do not add up to the run`);
@@ -186,7 +188,7 @@ for (const [scope, w] of [['browser', d.THIS_WEEK], ['mac', d.MAC_THIS_WEEK]] as
 for (const [scope, w, days] of [['browser', d.DAYWEEK, d.WEEK_DAYS], ['mac', d.MAC_DAYWEEK, d.MAC_WEEK_DAYS]] as const) {
   const counts = days.map((x) => blocksOf(x).length);
   check(counts[w.bestDay] === Math.max(...counts), `${scope}: the Week sentence names a day that is not the tallest focus-blocks column`);
-  check(w.sentence.includes(`${counts[w.bestDay]} blocks`), `${scope}: the Week sentence's block count is not the column's`);
+  check(sp(w.sentence).includes(`${counts[w.bestDay]} blocks`), `${scope}: the Week sentence's block count is not the column's`);
 }
 // Every week has its own log: no day's row appears on two different dates, on the web or the Mac.
 const dated: [string, d.Span[]][] = [
@@ -209,10 +211,10 @@ for (const [scope, rows] of [['browser', dated], ['mac', macDated]] as const) {
   }
 }
 // ...and no two weeks' "most focus" sentences quote the same day figures.
-const mostFocus = (s: string) => s.match(/(\d+) blocks, ([^.]+)\./)?.slice(1).join(' ');
+const mostFocus = (s: string) => sp(s).match(/(\d+) blocks, ([^.]+)\./)?.slice(1).join(' ');
 const firstDaily = d.FIRST_WEEK_DAYS.map(d.summarise);
 const firstBest = d.busiestDay(firstDaily);
-const firstPhrase = `${firstDaily[firstBest]!.focusBlocks} ${minutes(firstDaily[firstBest]!.focusMinutes)}`;
+const firstPhrase = sp(`${firstDaily[firstBest]!.focusBlocks} ${minutes(firstDaily[firstBest]!.focusMinutes)}`);
 const thisDaily = d.THIS_WEEK.daily;
 const thisBest = d.busiestDay(thisDaily);
 check(firstBest + d.FIRST_WEEK_OFFSET === thisBest || firstPhrase !== mostFocus(d.THIS_WEEK.sentence), 'First week and this week quote the same most-focus day on different dates');
@@ -241,6 +243,13 @@ for (const page of ['screens/Feeds.tsx', 'screens/Sites.tsx']) {
   for (const m of text.matchAll(/this week|than last week|with last week/gi)) check(false, `${page} shows last week but says "${m[0]}"`);
 }
 check(!/this week|than last week/i.test(d.WEEK.sentence + d.SUGGESTED_GOAL.why + d.PLATFORMS.map((p) => p.insight.detail + p.detailSentence).join(' ')), 'A last-week sentence says "this week" or "than last week"');
+
+// Durations and counts never break across lines: a number and its unit are joined by a non-breaking space.
+for (const file of files(fileURLToPath(new URL('../src', import.meta.url))).filter((f) => /\.tsx?$/.test(f))) {
+  const text = readFileSync(file, 'utf8');
+  for (const m of text.matchAll(/(?:\d|\}) (?:h|min|s|blocks?|pts?|sessions?|posts?|sites?|switches|times|minutes|hours|days|weeks|feeds|creators|visits|seconds)(?![\w-])/g))
+    check(false, `${file.split('/src/')[1]}: "${m[0]}" needs a non-breaking space`);
+}
 
 if (failures.length) {
   console.error(`${failures.length} contradiction${failures.length === 1 ? '' : 's'}:\n` + failures.map((f) => '  ✗ ' + f).join('\n'));
