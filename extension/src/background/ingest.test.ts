@@ -1,23 +1,97 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { ingest } from './ingest';
+import { MAX_CLOCK_SKEW_MS, RAW_RETENTION_MS } from '../core/domain';
+import { ingest, IngestRejected, validateBatch } from './ingest';
+
+const NOW = 1_800_000_000_000;
+
+const page = (at = NOW - 1_000) =>
+  ({ type: 'page', id: `p-${at}`, state: 'feed', surfaceSource: 'suggested', at }) as const;
+
+const activity = (domain: string, at = NOW - 60_000) =>
+  ({
+    type: 'activity',
+    id: `a-${domain}`,
+    domain,
+    segments: [{ mode: 'other', startedAt: at, endedAt: at + 30_000 }],
+    keystrokeCount: 0,
+  }) as const;
+
+const batch = (scope: string, events: readonly unknown[], sentAt = NOW) => ({
+  id: 'batch-1',
+  scope,
+  sentAt,
+  events,
+});
 
 describe('ingest', () => {
-  it('accepts a valid batch and counts its events', () => {
-    const batch = {
-      id: 'batch-1',
-      scope: 'youtube',
-      sentAt: 2_000,
-      events: [
-        { type: 'page', id: 'p-1', state: 'feed', surfaceSource: 'suggested', at: 1_000 },
-        { type: 'page', id: 'p-2', state: 'hidden', surfaceSource: 'suggested', at: 1_500 },
-      ],
-    };
-    expect(ingest(batch)).toEqual({ accepted: 2 });
+  it('accepts a feed batch from its platform, mobile variants included', () => {
+    const feed = batch('youtube', [page(), activity('youtube.com')]);
+    expect(ingest(feed, 'https://www.youtube.com/shorts/abc', NOW)).toEqual({ accepted: 2 });
+    expect(ingest(feed, 'https://m.youtube.com/', NOW)).toEqual({ accepted: 2 });
   });
 
-  it('rejects anything else', () => {
-    expect(() => ingest({ scope: 'youtube', sentAt: 0, events: [] })).toThrow(ZodError);
-    expect(() => ingest('not a batch')).toThrow(ZodError);
+  it('accepts a web batch whose activity names the page registrable domain', () => {
+    const web = batch('web', [activity('bbc.co.uk')]);
+    expect(ingest(web, 'https://news.bbc.co.uk/article', NOW)).toEqual({ accepted: 1 });
+  });
+
+  it('rejects a youtube batch that claims activity on chase.com', () => {
+    const forged = batch('youtube', [activity('chase.com')]);
+    expect(() => ingest(forged, 'https://www.youtube.com/', NOW)).toThrow(IngestRejected);
+  });
+
+  it('rejects a platform batch sent from another site', () => {
+    const forged = batch('youtube', [page()]);
+    expect(() => ingest(forged, 'https://www.reddit.com/', NOW)).toThrow(IngestRejected);
+    expect(() => ingest(forged, 'https://youtube.com.evil.example/', NOW)).toThrow(IngestRejected);
+  });
+
+  it('rejects web activity naming another domain or a subdomain', () => {
+    expect(() =>
+      ingest(batch('web', [activity('chase.com')]), 'https://example.com/', NOW),
+    ).toThrow(IngestRejected);
+    expect(() =>
+      ingest(
+        batch('web', [activity('acme-secret-project.slack.com')]),
+        'https://acme-secret-project.slack.com/',
+        NOW,
+      ),
+    ).toThrow(IngestRejected);
+  });
+
+  it('rejects batches without a sending page or from an IP', () => {
+    const web = batch('web', [activity('example.com')]);
+    expect(() => ingest(web, undefined, NOW)).toThrow(IngestRejected);
+    expect(() => ingest(web, 'not a url', NOW)).toThrow(IngestRejected);
+    expect(() => ingest(web, 'http://192.168.1.10/', NOW)).toThrow(IngestRejected);
+  });
+
+  it('rejects times in the future or older than retention', () => {
+    const url = 'https://www.youtube.com/';
+    const ahead = NOW + MAX_CLOCK_SKEW_MS + 1;
+    expect(() => ingest(batch('youtube', [page(ahead)], ahead), url, NOW)).toThrow(IngestRejected);
+    expect(() => ingest(batch('youtube', [page(NOW)], ahead), url, NOW)).toThrow(IngestRejected);
+    const old = NOW - RAW_RETENTION_MS - 1;
+    expect(() => ingest(batch('youtube', [page(old)]), url, NOW)).toThrow(IngestRejected);
+    expect(ingest(batch('youtube', [page(NOW + MAX_CLOCK_SKEW_MS)]), url, NOW)).toEqual({
+      accepted: 1,
+    });
+  });
+
+  it('rejects malformed batches with a ZodError', () => {
+    const url = 'https://www.youtube.com/';
+    expect(() => ingest(batch('youtube', []), url, NOW)).toThrow(ZodError);
+    expect(() => ingest('not a batch', url, NOW)).toThrow(ZodError);
+  });
+
+  it('returns only parsed fields, never extra data from the page', () => {
+    const extra = {
+      ...batch('web', [{ ...activity('example.com'), url: 'https://example.com/secret' }]),
+      cookie: 'x',
+    };
+    const parsed = validateBatch(extra, 'https://example.com/', NOW);
+    expect(parsed).not.toHaveProperty('cookie');
+    expect(parsed.events[0]).not.toHaveProperty('url');
   });
 });
