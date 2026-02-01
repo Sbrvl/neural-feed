@@ -1,4 +1,4 @@
-import { ACTIVE_MODES, MODES, type Mode } from '@neuralfeed/core/constants';
+import { ACTIVE_MODES, MODES, type Category, type Mode } from '@neuralfeed/core/constants';
 
 export { MODES };
 
@@ -43,6 +43,7 @@ export interface DaySpan {
   mode: Mode;
   /** Registrable domain or desktop app name. */
   site: string;
+  category?: Category;
 }
 
 /** A span's length in ms; a malformed span (end before start) counts as nothing. */
