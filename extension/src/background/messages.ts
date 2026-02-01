@@ -57,7 +57,7 @@ export function registerMessages(controller: SessionController): void {
   });
   onMessage('ingest', ({ sender, data }) => {
     guard(sender, fromPage, 'ingest');
-    return ingest(data);
+    return ingest(data, sender.url, Date.now());
   });
 }
 
