@@ -10,9 +10,11 @@ use neuralfeed_desktop_core::catalogue::Catalogue;
 use neuralfeed_desktop_core::session::{self, Sample, Sessionizer};
 use neuralfeed_desktop_core::settings::Settings;
 use neuralfeed_desktop_core::store::Store;
-use neuralfeed_desktop_core::{now_ms, paths, platform};
+use neuralfeed_desktop_core::{focus, now_ms, paths, platform};
+use tauri::AppHandle;
 
 use crate::error::AppResult;
+use crate::notify;
 
 const TICK: Duration = Duration::from_secs(1);
 const PRUNE_EVERY_TICKS: u32 = 3_600;
@@ -47,11 +49,27 @@ impl Recorder {
     }
 
     /// Samples forever on the calling thread.
-    pub fn run(&self) {
+    pub fn run(&self, app: &AppHandle) {
         let mut ticks = 0u32;
+        let mut focusing = false;
         loop {
             if let Err(error) = self.tick() {
                 tracing::error!(%error, "recording a sample failed");
+            }
+            match self.enforce_focus() {
+                Ok(active) => {
+                    if focusing && !active {
+                        if let Err(error) = notify::send(
+                            app,
+                            "Focus session done",
+                            "Hidden apps are a click away again.",
+                        ) {
+                            tracing::warn!(%error, "could not announce the end of focus");
+                        }
+                    }
+                    focusing = active;
+                }
+                Err(error) => tracing::error!(%error, "enforcing focus failed"),
             }
             if ticks % PRUNE_EVERY_TICKS == 0 {
                 match self.prune() {
@@ -62,6 +80,25 @@ impl Recorder {
             ticks = ticks.wrapping_add(1);
             std::thread::sleep(TICK);
         }
+    }
+
+    /// Hides distraction apps while a Focus session runs. Returns whether one is running.
+    fn enforce_focus(&self) -> AppResult<bool> {
+        let now = now_ms();
+        let (until, distractions) = {
+            let settings = self.settings.lock()?;
+            (settings.focus_until, settings.distraction_set())
+        };
+        if !focus::is_active(until, now) {
+            return Ok(false);
+        }
+        let running = platform::running_apps();
+        let hide = focus::apps_to_hide(&running, &distractions, until, now);
+        if !hide.is_empty() {
+            let hidden = platform::hide_apps(&hide);
+            tracing::info!(hidden, "hid distraction apps during focus");
+        }
+        Ok(true)
     }
 
     fn prune(&self) -> AppResult<usize> {
