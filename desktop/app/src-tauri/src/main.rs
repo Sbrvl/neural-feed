@@ -3,6 +3,7 @@
 
 mod commands;
 mod error;
+mod notify;
 mod recorder;
 mod tray;
 
