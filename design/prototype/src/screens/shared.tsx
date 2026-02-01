@@ -13,7 +13,7 @@ export const DEFINITIONS = {
   focus: 'Stretches of 25 minutes or more creating, deep reading or learning, with gaps under 60 seconds.',
   switches: 'Changes between modes that last at least 30 seconds, per hour on screen.',
   chosen: 'Share of feed time spent on posts you didn’t follow or search for (suggested or sponsored).',
-  bedtime: 'Minutes on screen after the bedtime you set (23:00).',
+  bedtime: 'Feed time after the bedtime you set (23:00).',
   feedTime: 'Minutes a feed was on screen while you were active.',
   quickSkips: 'Share of feed posts you moved past within 3 seconds.',
   longest: 'Your longest continuous time in one feed.',
