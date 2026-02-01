@@ -16,7 +16,7 @@ import {
   RETRY_BASE_MS,
   type DesktopBridge,
 } from './bridge';
-import { configSyncItem } from './config';
+import { configConflictItem, configSyncItem } from './config';
 import { FakeHost } from './fake-host';
 import { MAX_PULL } from './messages';
 
@@ -526,17 +526,49 @@ describe('config', () => {
       return host;
     }
 
-    it('an app edit made while disconnected beats an older local edit', async () => {
+    it('a tie keeps both: a local edit to another rule goes on top as the next revision', async () => {
       const host = await agreeOn([RULE]);
       await rulesItem.setValue([]);
       host.closed = false;
       host.setConfig(wire([RULE, OTHER]));
       const { bridge } = setup({ hosts: [host] });
       await bridge.start();
-      await vi.waitFor(async () => {
-        expect(await rulesItem.getValue()).toEqual([RULE, OTHER]);
+      await vi.waitFor(() => {
+        expect(host.config?.revision).toBe(3);
       });
+      expect(host.config?.config.siteRules).toEqual([OTHER]);
+      expect(await rulesItem.getValue()).toEqual([OTHER]);
+      expect(await configConflictItem.getValue()).toBeNull();
+    });
+
+    it("a tie on the same rule takes the app's copy and notes it for the UI", async () => {
+      const host = await agreeOn([RULE]);
+      await rulesItem.setValue([{ ...RULE, enabled: false }]);
+      host.closed = false;
+      const theirs = { ...RULE, kind: 'limit', dailyMinutes: 10 } as const;
+      host.setConfig(wire([theirs, OTHER]));
+      const { bridge } = setup({ hosts: [host] });
+      await bridge.start();
+      await vi.waitFor(async () => {
+        expect(await configConflictItem.getValue()).toMatchObject({ subjects: ['r1'] });
+      });
+      expect(await rulesItem.getValue()).toEqual([theirs, OTHER]);
       expect(host.config?.revision).toBe(2);
+    });
+
+    it('an app copy two revisions ahead wins outright, and the lost edit is noted', async () => {
+      const host = await agreeOn([RULE]);
+      await rulesItem.setValue([RULE, OTHER]);
+      host.closed = false;
+      host.setConfig(wire([]));
+      host.setConfig(wire([]));
+      const { bridge } = setup({ hosts: [host] });
+      await bridge.start();
+      await vi.waitFor(async () => {
+        expect(await configConflictItem.getValue()).toMatchObject({ subjects: ['r2'] });
+      });
+      expect(await rulesItem.getValue()).toEqual([]);
+      expect(host.config?.revision).toBe(3);
     });
 
     it('a local edit made while disconnected wins when the app did not change', async () => {
