@@ -116,10 +116,10 @@ mod tests {
     }
 
     fn span(start: i64, end: i64, mode: Mode, acked: bool) -> RecordedSpan {
-        RecordedSpan {
-            event: DesktopAppEvent::new(Category::Work, mode, start, end).unwrap(),
+        RecordedSpan::new(
+            DesktopAppEvent::new(Category::Work, mode, start, end).unwrap(),
             acked,
-        }
+        )
     }
 
     #[test]

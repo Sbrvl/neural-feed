@@ -23,12 +23,18 @@ mod imp {
     use crate::system::SystemEvent;
 
     use crate::focus::RunningApp;
+    use crate::model::App;
 
-    /// The frontmost app's bundle id. Reads no window titles and needs no permission.
-    pub fn frontmost_bundle_id() -> Option<String> {
+    /// The frontmost app's bundle id and the name macOS shows for it. Reads no window titles
+    /// and needs no permission.
+    pub fn frontmost_app() -> Option<App> {
         autoreleasepool(|_| {
             let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
-            app.bundleIdentifier().map(|id| id.to_string())
+            let bundle_id = app.bundleIdentifier()?.to_string();
+            let name = app
+                .localizedName()
+                .map_or_else(|| bundle_id.clone(), |name| name.to_string());
+            Some(App { bundle_id, name })
         })
     }
 
@@ -216,7 +222,7 @@ mod imp {
 mod imp {
     // shortcut: no Windows or Linux sampling yet, so the companion records nothing there; add
     // GetForegroundWindow and GetLastInputInfo (Windows) when a Windows build ships.
-    pub fn frontmost_bundle_id() -> Option<String> {
+    pub fn frontmost_app() -> Option<crate::model::App> {
         None
     }
 
@@ -252,7 +258,7 @@ mod imp {
 }
 
 pub use imp::{
-    app_icon_png, display_sleep_prevented, frontmost_bundle_id, frontmost_is_this_app, hide_apps,
+    app_icon_png, display_sleep_prevented, frontmost_app, frontmost_is_this_app, hide_apps,
     idle_seconds, prevent_app_nap, running_apps, watch_system,
 };
 
@@ -263,7 +269,7 @@ mod tests {
     /// Smoke test: the system calls run and return without crashing; values depend on the machine.
     #[test]
     fn system_queries_run() {
-        let _ = frontmost_bundle_id();
+        let _ = frontmost_app();
         assert!(idle_seconds() >= 0.0);
         let _ = display_sleep_prevented();
         let _ = running_apps();

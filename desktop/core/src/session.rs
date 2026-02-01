@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use crate::catalogue::{AppClass, Catalogue};
-use crate::model::{Category, DesktopAppEvent, Mode};
+use crate::model::{App, Category, DesktopAppEvent, Mode};
 
 /// No input for longer than this means nobody is attending the screen.
 pub const IDLE_LIMIT_SECS: f64 = 60.0;
@@ -74,13 +74,17 @@ pub fn secs_to_ms(secs: f64) -> i64 {
     (secs * 1_000.0).round() as i64
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct OpenSpan {
     category: Category,
     mode: Mode,
+    app: Option<App>,
     started_at: i64,
     last_at: i64,
 }
+
+/// What keeps a span going: the same category, mode and app in front.
+type Key = (Category, Mode, Option<App>);
 
 /// The span being built from successive samples.
 #[derive(Debug, Default)]
@@ -89,19 +93,21 @@ pub struct Sessionizer {
 }
 
 impl Sessionizer {
-    /// Feeds what was attended at `at` (ms since the epoch). Returns the span that closed, if
-    /// one did. A span runs while the same category and mode stay in front.
+    /// Feeds what was attended at `at` (ms since the epoch), with the app in front. Returns the
+    /// span that closed, if one did. A span runs while the same app, category and mode stay in
+    /// front.
     pub fn observe(
         &mut self,
         at: i64,
         attention: Attention,
+        app: Option<App>,
         idle_ms: i64,
     ) -> Option<DesktopAppEvent> {
         let attended = match attention {
-            Attention::On(category, mode) => Some((category, mode)),
+            Attention::On(category, mode) => Some((category, mode, app)),
             Attention::Off | Attention::Idle(_) => None,
         };
-        let Some(mut open) = self.open else {
+        let Some(mut open) = self.open.take() else {
             self.open = attended.map(|key| Self::start(key, at));
             return None;
         };
@@ -118,9 +124,12 @@ impl Sessionizer {
                 at
             };
             self.open = attended.map(|key| Self::start(key, resumed));
-            return Self::close(open, open.last_at);
+            let ended_at = open.last_at;
+            return Self::close(open, ended_at);
         }
-        let same = attended == Some((open.category, open.mode));
+        let same = attended.as_ref().is_some_and(|(category, mode, app)| {
+            (*category, *mode) == (open.category, open.mode) && *app == open.app
+        });
         if same && at - open.started_at < MAX_SPAN_MS {
             open.last_at = at;
             self.open = Some(open);
@@ -136,27 +145,36 @@ impl Sessionizer {
 
     /// Closes the open span at its last sample, as on quit.
     pub fn flush(&mut self) -> Option<DesktopAppEvent> {
-        self.open
-            .take()
-            .and_then(|open| Self::close(open, open.last_at))
+        self.open.take().and_then(|open| {
+            let ended_at = open.last_at;
+            Self::close(open, ended_at)
+        })
     }
 
     /// The span still open, up to its last sample, for live totals.
     pub fn current(&self) -> Option<DesktopAppEvent> {
-        self.open.and_then(|open| Self::close(open, open.last_at))
+        self.open
+            .as_ref()
+            .and_then(|open| Self::close(open.clone(), open.last_at))
     }
 
-    fn start((category, mode): (Category, Mode), at: i64) -> OpenSpan {
+    fn start((category, mode, app): Key, at: i64) -> OpenSpan {
         OpenSpan {
             category,
             mode,
+            app,
             started_at: at,
             last_at: at,
         }
     }
 
     fn close(open: OpenSpan, ended_at: i64) -> Option<DesktopAppEvent> {
-        DesktopAppEvent::new(open.category, open.mode, open.started_at, ended_at)
+        DesktopAppEvent::new(open.category, open.mode, open.started_at, ended_at).map(|event| {
+            DesktopAppEvent {
+                app: open.app,
+                ..event
+            }
+        })
     }
 }
 
@@ -178,7 +196,7 @@ mod tests {
         let mut s = Sessionizer::default();
         let mut out: Vec<_> = samples
             .iter()
-            .filter_map(|&(at, a, idle)| s.observe(at, a, idle))
+            .filter_map(|&(at, a, idle)| s.observe(at, a, None, idle))
             .collect();
         out.extend(s.flush());
         out.into_iter()
@@ -190,6 +208,26 @@ mod tests {
     fn one_app_makes_one_span() {
         let samples: Vec<_> = (0..10).map(|i| (1_000 * i, WORK)).collect();
         assert_eq!(run(&samples), vec![(Mode::Create, 0, 9_000)]);
+    }
+
+    fn app(bundle_id: &str) -> Option<App> {
+        Some(App {
+            bundle_id: bundle_id.into(),
+            name: bundle_id.into(),
+        })
+    }
+
+    #[test]
+    fn another_app_in_the_same_category_and_mode_starts_a_span() {
+        let mut s = Sessionizer::default();
+        assert_eq!(s.observe(0, WORK, app("code"), 0), None);
+        assert_eq!(s.observe(1_000, WORK, app("code"), 0), None);
+        let closed = s.observe(2_000, WORK, app("xcode"), 0).unwrap();
+        assert_eq!((closed.started_at, closed.ended_at), (0, 2_000));
+        assert_eq!(closed.app, app("code"));
+        s.observe(3_000, WORK, app("xcode"), 0);
+        let open = s.current().unwrap();
+        assert_eq!((open.started_at, open.app), (2_000, app("xcode")));
     }
 
     #[test]
@@ -247,16 +285,16 @@ mod tests {
     #[test]
     fn current_reports_the_open_span() {
         let mut s = Sessionizer::default();
-        s.observe(0, WORK, 0);
-        s.observe(1_000, WORK, 0);
+        s.observe(0, WORK, None, 0);
+        s.observe(1_000, WORK, None, 0);
         let open = s.current().unwrap();
         assert_eq!(
             (open.mode, open.started_at, open.ended_at),
             (Mode::Create, 0, 1_000)
         );
-        s.observe(1_000, WORK, 0);
+        s.observe(1_000, WORK, None, 0);
         assert_eq!(s.current().map(|e| e.id), Some("desktop-0".to_owned()));
-        s.observe(2_000, OFF, 0);
+        s.observe(2_000, OFF, None, 0);
         assert_eq!(s.current(), None);
     }
 

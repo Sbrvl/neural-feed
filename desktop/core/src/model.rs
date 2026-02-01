@@ -68,6 +68,58 @@ pub enum Mode {
     Other,
 }
 
+/// A feed platform (`PLATFORMS` in the extension).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::IntoStaticStr,
+    strum::VariantArray,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum Platform {
+    Youtube,
+    Tiktok,
+    Instagram,
+    Linkedin,
+    X,
+    Reddit,
+}
+
+/// Why the user said they opened a feed (`INTENTIONS` in the extension).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::IntoStaticStr,
+    strum::VariantArray,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum Intention {
+    Check,
+    CatchUp,
+    PassTime,
+    Learn,
+}
+
+/// The app in front during a span: its bundle id and the name macOS shows for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct App {
+    pub bundle_id: String,
+    pub name: String,
+}
+
 /// The only event type the companion sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EventType {
@@ -89,6 +141,9 @@ pub struct DesktopAppEvent {
     pub started_at: i64,
     /// Milliseconds since the epoch, always after `started_at`.
     pub ended_at: i64,
+    /// Kept on this Mac for the window's app list; never sent to the extension.
+    #[serde(skip)]
+    pub app: Option<App>,
 }
 
 impl DesktopAppEvent {
@@ -102,6 +157,7 @@ impl DesktopAppEvent {
             mode,
             started_at,
             ended_at,
+            app: None,
         })
     }
 }
@@ -143,6 +199,14 @@ mod tests {
             names(Category::VARIANTS)
         );
         assert_eq!(ts_const_array(&constants, "MODES"), names(Mode::VARIANTS));
+        assert_eq!(
+            ts_const_array(&constants, "PLATFORMS"),
+            names(Platform::VARIANTS)
+        );
+        assert_eq!(
+            ts_const_array(&constants, "INTENTIONS"),
+            names(Intention::VARIANTS)
+        );
         let source = read("domain.ts");
         assert!(source.contains("export const DesktopAppEventSchema"));
         for field in [
@@ -212,6 +276,18 @@ mod tests {
         assert!(DesktopAppEvent::new(Category::Work, Mode::Create, 10, 10).is_none());
         assert!(DesktopAppEvent::new(Category::Work, Mode::Create, 10, 5).is_none());
         assert!(DesktopAppEvent::new(Category::Work, Mode::Create, -5, 5).is_none());
+    }
+
+    #[test]
+    fn the_app_stays_on_this_mac() {
+        let mut event = DesktopAppEvent::new(Category::Work, Mode::Create, 1, 2).unwrap();
+        event.app = Some(App {
+            bundle_id: "com.microsoft.VSCode".into(),
+            name: "Code".into(),
+        });
+        let json = serde_json::to_value(&event).unwrap();
+        assert!(json.get("app").is_none());
+        assert!(!json.to_string().contains("VSCode"));
     }
 
     #[test]
