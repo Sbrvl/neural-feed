@@ -324,33 +324,23 @@ function addVisits(
     const end = Math.min(to, at + Math.round(between(random, 60_000, 240_000)));
     const wall = end - at;
     const attended = source === 'desktop' ? wall : Math.round(wall * between(random, 0.95, 1));
-    const side =
-      mode === 'create' || mode === 'deep_read'
-        ? Math.round(attended * between(random, 0, 0.06))
-        : 0;
     const visit: Visit = {
       id: nextId(builder, 'v'),
       category: activity.category,
       day: dayKey(at, builder.timeZone),
       startedAt: at,
       endedAt: end,
-      segments: [{ mode, startedAt: at, endedAt: at + attended - side }],
+      segments: [{ mode, startedAt: at, endedAt: at + attended }],
       source,
     };
-    if (side > 0)
-      visit.segments.push({
-        mode: 'other',
-        startedAt: at + attended - side,
-        endedAt: at + attended,
-      });
     if ('domain' in activity) visit.domain = activity.domain;
     if ('wordBucket' in activity && activity.wordBucket !== undefined)
       visit.wordBucket = activity.wordBucket;
     if ('topic' in activity && activity.topic !== undefined) visit.topic = activity.topic;
     builder.visits.push(visit);
     at = end;
-    if (interruptible && at < to && random() < 0.2) {
-      const back = Math.min(to, at + Math.round(between(random, 15_000, 50_000)));
+    if (interruptible && at < to && random() < 0.4) {
+      const back = Math.min(to, at + Math.round(between(random, 30_000, 55_000)));
       addVisits(builder, INTERRUPTION, at, back, 'browser', false);
       at = back;
     }
