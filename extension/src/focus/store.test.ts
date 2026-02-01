@@ -193,6 +193,13 @@ describe('block page query', () => {
     '?d=reddit.com',
     '?d=https://reddit.com/r/all&r=block',
     '?d=reddit.com&r=limit&m=0',
+    '?d=reddit.com&r=limit&m=1441',
+    '?d=reddit.com&r=limit&m=2.5',
+    '?d=reddit.com&r=focus&u=0',
+    '?d=reddit.com&r=focus&u=soon',
+    '?d=reddit.com&r=schedule&u=9am',
+    '?d=reddit.com&r=other',
+    '?d=Reddit.com&r=block',
     '?f=feature.myspace.top',
   ])('names nothing for %s', (search) => {
     expect(parseBlockPage(search)).toBeNull();

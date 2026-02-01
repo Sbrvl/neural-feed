@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isDomain } from '@neuralfeed/core/constants';
 
 interface StoredItem<T> {
   getValue(): Promise<T>;
@@ -34,4 +35,23 @@ export function useNow(everyMs = 30_000): number {
     };
   }, [everyMs]);
   return now;
+}
+
+/**
+ * Whether a typed domain can take a rule: a domain name that is registrable, not a subdomain.
+ * The public suffix list behind the second check loads once a form needs it.
+ */
+export function useRuleDomainCheck(): (domain: string) => boolean {
+  const [registrable, setRegistrable] = useState<((domain: string) => boolean) | null>(null);
+  useEffect(() => {
+    import('@neuralfeed/core/hosts').then(
+      ({ isRegistrableDomain }) => {
+        setRegistrable(() => isRegistrableDomain);
+      },
+      (error: unknown) => {
+        console.error('NeuralFeed could not load the domain check', error);
+      },
+    );
+  }, []);
+  return (domain) => isDomain(domain) && registrable !== null && registrable(domain);
 }

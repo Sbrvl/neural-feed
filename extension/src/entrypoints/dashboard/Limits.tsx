@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PLATFORMS, type Platform } from '@neuralfeed/core/domain';
-import { PLATFORM_ORIGINS } from '@neuralfeed/core/constants';
+import { PLATFORM_ORIGINS, PLATFORMS, type Platform } from '@neuralfeed/core/constants';
 import { PLATFORM_LABELS } from '@neuralfeed/core/labels';
 import { addDays, dayKey } from '@neuralfeed/core/time';
 import {
@@ -16,30 +15,32 @@ import {
 } from '@neuralfeed/ui';
 import { GoalMeter } from '@neuralfeed/ui/charts';
 import { PageHeader, PLATFORM_DOMAINS, SectionHead, siteTimes } from '@neuralfeed/ui/dashboard';
-import { loadTrackingSettings } from '../../background/scopes';
-import { requestAccess } from '../../focus/access';
+import { readTrackingSettings } from '../../background/tracking-item';
 import { FEATURE_BLOCKS, HIDE_SWITCHES, type SwitchId } from '../../focus/hide';
-import { RuleDomainSchema, type Schedule, type SiteRule } from '../../focus/rules';
 import {
   FOCUS_SESSION_MINUTES,
   focusListItem,
   overrideCountsItem,
+  rulesItem,
+  sessionItem,
+  switchesItem,
+  type FocusSessionMinutes,
+} from '../../focus/items';
+import { requestAccess } from '../../focus/origins';
+import type { Schedule, SiteRule } from '../../focus/rules';
+import { liveUsage } from '../../focus/usage';
+import { useNow, useRuleDomainCheck, useStored } from './useStored';
+import {
   removeRule,
   saveRule,
-  sessionItem,
   setFocusList,
   setSwitch,
   startFocusSession,
   stopFocusSession,
-  switchesItem,
-  rulesItem,
-  type FocusSessionMinutes,
-} from '../../focus/store';
-import { liveUsage } from '../../focus/usage';
-import { useNow, useStored } from './useStored';
+} from './writes';
 
 const timeZone = async () =>
-  (await loadTrackingSettings()).timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  (await readTrackingSettings()).timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const DAY_SETS = {
   weekdays: { label: 'Weekdays', days: [1, 2, 3, 4, 5] },
@@ -413,6 +414,7 @@ function AddRule({
   const [inFocus, setInFocus] = useState(true);
   const [active, setActive] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const isRuleDomain = useRuleDomainCheck();
   // Suggestions: last week's sites, most used first.
   const sites = useData('rule-sites', async (source) => {
     const live = await source.getTodayLive();
@@ -420,7 +422,7 @@ function AddRule({
     return siteTimes([...spans.values()].flat()).filter((s) => s.site.includes('.'));
   });
   const typed = domain.trim().toLowerCase();
-  const valid = RuleDomainSchema.safeParse(typed).success;
+  const valid = isRuleDomain(typed);
   const matches =
     sites.status === 'ready' && typed
       ? sites.data.filter((s) => s.site.includes(typed) && s.site !== typed).slice(0, 6)
