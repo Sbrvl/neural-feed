@@ -56,7 +56,7 @@ describe('registerFocusTools', () => {
     ]);
     await vi.waitFor(() => {
       expect(dynamicRules.map((r) => r.action.redirect?.extensionPath)).toEqual([
-        '/blocked.html?d=reddit.com&r=block',
+        expect.stringMatching(/^\/blocked\.html\?d=reddit\.com&r=block&n=[\w-]{36}$/),
       ]);
     });
   });
@@ -100,7 +100,12 @@ describe('limits on open tabs', () => {
     await settled();
     expect(query).toHaveBeenLastCalledWith({ url: ['*://youtube.com/*', '*://*.youtube.com/*'] });
     expect(update.mock.calls.map(([id, props]) => [id, props.url])).toEqual([
-      [1, 'chrome-extension://test-extension-id/blocked.html?d=youtube.com&r=limit&m=20'],
+      [
+        1,
+        expect.stringMatching(
+          /^chrome-extension:\/\/test-extension-id\/blocked\.html\?d=youtube\.com&r=limit&m=20&n=[\w-]{36}$/,
+        ),
+      ],
     ]);
   });
 });
