@@ -34,33 +34,51 @@ export function pickFocal(extents: readonly VerticalExtent[], viewportHeight: nu
 }
 
 export interface ItemIndex {
-  /** The adapter's item elements, re-queried after the feed's children change. */
+  /** The adapter's item elements, re-queried after a feed container's children change. */
   elements(): readonly Element[];
   /** The element's item, extracted again whenever anything inside it changed (virtualised feeds reuse nodes). */
   extract(el: Element): ExtractedItem | null;
   dispose(): void;
 }
 
-/** Maps feed nodes to items, invalidating an entry whenever its node is mutated. */
+/**
+ * Maps feed nodes to items. Only the feeds' containers are observed, for added and removed nodes
+ * anywhere inside them (virtualised feeds reuse a node by replacing its content); the records
+ * are applied once per tick, when the tracker next asks for elements.
+ */
 export function createItemIndex(adapter: PlatformAdapter, doc: Document): ItemIndex {
   const extracted = new WeakMap<Element, ExtractedItem | null>();
-  let elements: readonly Element[] | null = null;
+  const observed = new WeakSet<Element>();
+  const pending: MutationRecord[] = [];
+  let elements: readonly Element[] = [];
 
-  const invalidate = (records: readonly MutationRecord[]) => {
-    for (const record of records) {
-      if (record.type === 'childList') elements = null;
-      for (let node: Node | null = record.target; node !== null; node = node.parentNode)
+  const observer = new MutationObserver((records) => {
+    pending.push(...records);
+  });
+
+  const applyPending = () => {
+    pending.push(...observer.takeRecords());
+    for (const record of pending.splice(0)) {
+      if (record.target instanceof Element && observed.has(record.target)) elements = [];
+      for (let node: Node | null = record.target; node !== null; node = node.parentNode) {
         if (node instanceof Element) extracted.delete(node);
+        if (node instanceof Element && observed.has(node)) break;
+      }
     }
   };
-  const observer = new MutationObserver(invalidate);
-  observer.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
 
   return {
     elements() {
-      // Apply mutations still waiting for the observer's callback, so a tick never reads a stale item.
-      invalidate(observer.takeRecords());
-      elements ??= adapter.items(doc);
+      applyPending();
+      // Re-query when the feed is empty, changed, or was swapped out of the page.
+      if (elements.length === 0 || elements[0]?.isConnected !== true) {
+        elements = adapter.items(doc);
+        for (const container of new Set(elements.map((el) => el.parentElement))) {
+          if (container === null || observed.has(container)) continue;
+          observed.add(container);
+          observer.observe(container, { childList: true, subtree: true });
+        }
+      }
       return elements;
     },
     extract(el) {
