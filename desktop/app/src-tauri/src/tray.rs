@@ -23,7 +23,10 @@ pub fn run() -> AppResult<()> {
     let app = tauri::Builder::default()
         // Two recorders would count every second twice.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            show_panel(app)
+            // Opening the app again, from Finder or Spotlight, brings up its window.
+            if let Err(error) = open_window(app, "today") {
+                tracing::warn!(%error, "could not open the window");
+            }
         }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
