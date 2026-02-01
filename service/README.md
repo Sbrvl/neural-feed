@@ -18,6 +18,18 @@ ffmpeg -f lavfi -i testsrc=size=320x240:rate=15 -f lavfi -i sine=frequency=440 -
 curl -F clip=@clip.webm -F clip_id=demo-1 localhost:8000/v1/analyze
 ```
 
+## Real backend (TRIBE v2)
+
+Needs an NVIDIA GPU (24 GB or more in practice), the optional dependencies and a Hugging Face token from an account that accepted the [Llama 3.2 license](https://huggingface.co/meta-llama/Llama-3.2-3B):
+
+```bash
+uv sync --extra tribe
+BACKEND=tribe API_KEY=$(openssl rand -hex 32) HF_TOKEN=hf_... \
+  uv run uvicorn --factory neuralfeed.main:build_app --port 8000 --no-access-log
+```
+
+tribev2 is pinned to one upstream commit in `pyproject.toml`. Runtime adjustments to it live in [`tribe_compat.py`](src/neuralfeed/tribe_compat.py), each linked to its upstream issue, and are applied when the backend starts. The model loads on the first clip, which takes minutes. TRIBE v2 is CC BY-NC 4.0: a deployment that runs it must be non-commercial.
+
 ## API (contract v1)
 
 | Method | Path | Auth | Returns |
@@ -44,6 +56,9 @@ Environment variables, validated at startup ([`settings.py`](src/neuralfeed/sett
 | `QUEUE_SIZE` | 4 | Clips waiting for the worker before 503 |
 | `CACHE_TTL_S` / `CACHE_MAX_ENTRIES` | 3600 / 256 | Result cache keyed by clip id and bytes |
 | `ATLAS_DIR` | `/tmp/neuralfeed-atlas` | Where the projected atlas is cached |
+| `HF_TOKEN` | none | Hugging Face token; required for `BACKEND=tribe` (the text extractor uses gated Llama 3.2 weights) |
+| `TRIBE_CACHE_DIR` | `/tmp/neuralfeed-tribe` | Feature cache for the real model |
+| `TRIBE_TRANSCRIBE` | false | Run WhisperX transcription (needs `uvx` and network at request time) |
 | `LOG_LEVEL` | `INFO` | JSON logs with a request id; clip content and URLs are never logged |
 | `DEBUG` | false | Serves `/docs` and `/openapi.json` |
 
