@@ -4,6 +4,8 @@ import { expectStableKeys, pageAt } from '../test-dom';
 import { linkedinAdapter as linkedin } from '.';
 import classic from './fixtures/classic.html?raw';
 import following from './fixtures/following.html?raw';
+import activity from './fixtures/activity.html?raw';
+import foryouFr from './fixtures/foryou-fr.html?raw';
 import foryou from './fixtures/foryou.html?raw';
 
 const SITE = 'https://www.linkedin.com';
@@ -11,6 +13,8 @@ const PAGES = {
   foryou: [`${SITE}/feed/foryou/`, foryou],
   following: [`${SITE}/feed/following/`, following],
   classic: [`${SITE}/feed/`, classic],
+  activity: [`${SITE}/feed/foryou/`, activity],
+  french: [`${SITE}/feed/foryou/`, foryouFr],
 } as const;
 
 function load(page: keyof typeof PAGES): Element[] {
@@ -83,6 +87,41 @@ describe('linkedin feed adapter', () => {
     expect(load('following').map((el) => linkedin.extract(el))).toEqual([
       expect.objectContaining({ source: 'followed', format: 'link' }),
       expect.objectContaining({ source: 'sponsored', text: undefined }),
+    ]);
+  });
+
+  it('counts posts shown through network activity or offering Connect as suggested', () => {
+    expect(load('activity').map((el) => linkedin.extract(el))).toEqual([
+      {
+        key: 'linkedin:update-card-focusActivity1',
+        format: 'text',
+        source: 'suggested',
+        mediaMs: undefined,
+        author: 'in/sam-writer',
+        text: 'Why I stopped outlining my novels.',
+      },
+      expect.objectContaining({ source: 'suggested', author: 'company/example-robotics' }),
+      expect.objectContaining({ source: 'suggested', author: 'in/lee-stranger' }),
+      expect.objectContaining({ source: 'followed', author: 'in/ada-example' }),
+    ]);
+  });
+
+  it('reads French labels, and gives unknown for a language the tables lack', () => {
+    expect(load('french').map((el) => linkedin.extract(el))).toEqual([
+      expect.objectContaining({ source: 'followed', author: 'in/ada-example' }),
+      expect.objectContaining({ source: 'suggested' }),
+      expect.objectContaining({ source: 'sponsored' }),
+      expect.objectContaining({ source: 'suggested', author: 'in/sam-writer' }),
+    ]);
+    const [url, html] = PAGES.foryou;
+    const japanese = linkedin.items(pageAt(url, html.replace('lang="en"', 'lang="ja"')));
+    expect(japanese.map((el) => linkedin.extract(el)?.source)).toEqual([
+      undefined,
+      undefined,
+      'unknown',
+      'unknown',
+      'unknown',
+      'unknown',
     ]);
   });
 

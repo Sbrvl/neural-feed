@@ -3,8 +3,9 @@ import { PLATFORM_ORIGINS, platformForHost } from '../../core/hosts';
 import type { PlatformAdapter } from '../types';
 import {
   capture,
+  findPhrase,
+  hasButton,
   hasExpandedToggle,
-  hasFollowButton,
   hasLabel,
   itemKey,
   longestText,
@@ -13,12 +14,14 @@ import {
   videoFormat,
   videoMs,
 } from '../dom';
+import { labelsFor, type Labels } from '../labels';
 
 /** The feed and its tabs (/feed/foryou/, /feed/following/, /feed/topics/), not single posts. */
 const FEED_PAGES = /^\/feed(?:\/(?!update\/)[\w-]+)?\/?$/;
 /**
- * The server-driven feed (Dec 2026) lists posts as listitems with a componentkey; the older feed
- * marks them with an activity URN.
+ * The server-driven feed (Dec 2026) lists posts as listitems with a componentkey, which stays the
+ * same when the list virtualises the post away and back; the older feed marks them with an
+ * activity URN.
  */
 const ITEM = '[data-testid="mainFeed"] [role="listitem"], [data-urn^="urn:li:activity:"]';
 const AUTHOR = /^(?:https:\/\/www\.linkedin\.com)?\/((?:in|company|showcase)\/[^/?#]+)/;
@@ -29,14 +32,29 @@ function postId(el: Element): string | null {
   return el.getAttribute('componentkey') || el.getAttribute('data-urn') || null;
 }
 
-/** The composer and "New posts" pill are listitems too, but they have no author. */
-function author(el: Element): string | null {
+/**
+ * The header LinkedIn puts above a post it shows because someone in your network reacted to it
+ * ("Ada commented on this"), or null. Read only in the page's language.
+ */
+function activityHeader(el: Element, labels: Labels | null): Element | null {
+  return labels ? findPhrase(el, labels.activity, 'end') : null;
+}
+
+/**
+ * The post's actor: the first profile link after the activity header, whose own link is the
+ * connection who reacted. The composer and "New posts" pill have no author and aren't posts.
+ */
+function author(el: Element, header: Element | null): string | null {
   for (const link of el.querySelectorAll('a[href]')) {
+    if (header && (header.contains(link) || !follows(header, link))) continue;
     const handle = capture(link.getAttribute('href'), AUTHOR);
     if (handle) return handle;
   }
   return null;
 }
+
+const follows = (before: Node, after: Node) =>
+  (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 function format(el: Element, mediaMs: number | undefined): Format {
   if (el.querySelector('video')) return videoFormat(mediaMs);
@@ -50,12 +68,16 @@ function format(el: Element, mediaMs: number | undefined): Format {
 }
 
 /**
- * Promoted posts are sponsored; a Follow button or a Suggested label means you don't follow the
- * author; any other post with an author comes from your network.
+ * Promoted posts are sponsored. A post shown because of a connection's activity, or offering to
+ * Follow or Connect with its author, or labelled Suggested, comes from outside your network; any
+ * other post with an author comes from it. Unknown languages can't be read.
  */
-function itemSource(el: Element): Source {
-  if (hasLabel(el, ['Promoted', 'Sponsored'])) return 'sponsored';
-  if (hasFollowButton(el) || hasLabel(el, ['Suggested'])) return 'suggested';
+function itemSource(el: Element, labels: Labels | null, header: Element | null): Source {
+  if (!labels) return 'unknown';
+  if (hasLabel(el, labels.sponsored)) return 'sponsored';
+  if (header) return 'suggested';
+  if (hasButton(el, [...labels.follow, ...labels.connect])) return 'suggested';
+  if (hasLabel(el, labels.suggested)) return 'suggested';
   return 'followed';
 }
 
@@ -75,10 +97,12 @@ export const linkedinAdapter: PlatformAdapter = {
   items: (root) => outermost(root.querySelectorAll(ITEM), ITEM),
   extract(el) {
     const id = postId(el);
-    const handle = author(el);
+    const labels = labelsFor(el);
+    const header = activityHeader(el, labels);
+    const handle = author(el, header);
     if (id === null || handle === null) return null;
     const mediaMs = videoMs(el.querySelector('video'));
-    const own = itemSource(el);
+    const own = itemSource(el, labels, header);
     // The Following tab only shows people you follow, whatever the post shows.
     const surface = pageSource(el, surfaceSource);
     return {
