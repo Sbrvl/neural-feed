@@ -26,6 +26,8 @@ export interface FeatureBlock extends SwitchBase {
   message: string;
   /** Opened after "Open for 5 minutes"; a fixed page, never the URL that was blocked. */
   home: string;
+  /** Parts of the site the block leaves open, linked from the block page. */
+  stillOpen: readonly { label: string; url: string }[];
   /** Pages sent to the block page; features that live inside other pages are hidden only. */
   urlRegex?: string;
 }
@@ -88,6 +90,10 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'Reels',
     message: 'Reels are off. Your messages and posts still work.',
     home: 'https://www.instagram.com/reels/',
+    stillOpen: [
+      { label: 'Messages', url: 'https://www.instagram.com/direct/inbox/' },
+      { label: 'Home', url: 'https://www.instagram.com/' },
+    ],
     urlRegex: `^https://www\\.instagram\\.com/reels/${QUERY}`,
   },
   {
@@ -98,6 +104,10 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'Explore',
     message: 'Explore is off. Your messages and posts still work.',
     home: 'https://www.instagram.com/explore/',
+    stillOpen: [
+      { label: 'Messages', url: 'https://www.instagram.com/direct/inbox/' },
+      { label: 'Home', url: 'https://www.instagram.com/' },
+    ],
     urlRegex: `^https://www\\.instagram\\.com/explore/${QUERY}`,
   },
   {
@@ -108,6 +118,11 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'Shorts',
     message: 'Shorts are off. Search, subscriptions and videos still work.',
     home: 'https://www.youtube.com/shorts/',
+    stillOpen: [
+      { label: 'Subscriptions', url: 'https://www.youtube.com/feed/subscriptions' },
+      { label: 'Watch later', url: 'https://www.youtube.com/playlist?list=WL' },
+      { label: 'History', url: 'https://www.youtube.com/feed/history' },
+    ],
     urlRegex: '^https://(?:www|m)\\.youtube\\.com/shorts(?:/.*)?$',
   },
   {
@@ -118,6 +133,11 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'Home feed',
     message: 'The YouTube home feed is off. Search and subscriptions still work.',
     home: 'https://www.youtube.com/',
+    stillOpen: [
+      { label: 'Subscriptions', url: 'https://www.youtube.com/feed/subscriptions' },
+      { label: 'Watch later', url: 'https://www.youtube.com/playlist?list=WL' },
+      { label: 'History', url: 'https://www.youtube.com/feed/history' },
+    ],
     urlRegex: `^https://(?:www|m)\\.youtube\\.com/${QUERY}`,
   },
   {
@@ -129,6 +149,7 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'Comments',
     message: 'Comments are off. Videos still work.',
     home: 'https://www.youtube.com/',
+    stillOpen: [],
   },
   {
     id: 'feature.tiktok.foryou',
@@ -138,6 +159,10 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'For You',
     message: 'For You is off. Following and messages still work.',
     home: 'https://www.tiktok.com/foryou',
+    stillOpen: [
+      { label: 'Following', url: 'https://www.tiktok.com/following' },
+      { label: 'Messages', url: 'https://www.tiktok.com/messages' },
+    ],
     urlRegex: `^https://www\\.tiktok\\.com/(?:foryou)?${QUERY}`,
   },
   {
@@ -149,6 +174,10 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'For you',
     message: 'For you is off. Following still works.',
     home: 'https://x.com/home',
+    stillOpen: [
+      { label: 'Messages', url: 'https://x.com/messages' },
+      { label: 'Notifications', url: 'https://x.com/notifications' },
+    ],
   },
   {
     id: 'feature.x.explore',
@@ -158,6 +187,11 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'Explore',
     message: 'Explore is off. Your timeline and messages still work.',
     home: 'https://x.com/explore',
+    stillOpen: [
+      { label: 'Home', url: 'https://x.com/home' },
+      { label: 'Messages', url: 'https://x.com/messages' },
+      { label: 'Notifications', url: 'https://x.com/notifications' },
+    ],
     urlRegex: '^https://x\\.com/explore(?:[/?].*)?$',
   },
   {
@@ -168,6 +202,10 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'Popular',
     message: 'Popular is off. Your communities still work.',
     home: 'https://www.reddit.com/r/popular/',
+    stillOpen: [
+      { label: 'Home', url: 'https://www.reddit.com/' },
+      { label: 'Inbox', url: 'https://www.reddit.com/message/inbox/' },
+    ],
     urlRegex: '^https://(?:www|old)\\.reddit\\.com/r/popular(?:[/?].*)?$',
   },
   {
@@ -178,6 +216,10 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'r/all',
     message: 'r/all is off. Your communities still work.',
     home: 'https://www.reddit.com/r/all/',
+    stillOpen: [
+      { label: 'Home', url: 'https://www.reddit.com/' },
+      { label: 'Inbox', url: 'https://www.reddit.com/message/inbox/' },
+    ],
     urlRegex: '^https://(?:www|old)\\.reddit\\.com/r/all(?:[/?].*)?$',
   },
   {
@@ -189,6 +231,12 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'Feed',
     message: 'The LinkedIn feed is off. Messages, jobs and profiles still work.',
     home: 'https://www.linkedin.com/feed/',
+    stillOpen: [
+      { label: 'Messages', url: 'https://www.linkedin.com/messaging/' },
+      { label: 'Notifications', url: 'https://www.linkedin.com/notifications/' },
+      { label: 'My network', url: 'https://www.linkedin.com/mynetwork/' },
+      { label: 'Jobs', url: 'https://www.linkedin.com/jobs/' },
+    ],
     // Signed in, the feed is served at the root and under /feed/ with its For you and Following tabs.
     urlRegex: `^https://www\\.linkedin\\.com/(?:feed(?:/(?:foryou|following))?/?)?${QUERY}`,
   },
