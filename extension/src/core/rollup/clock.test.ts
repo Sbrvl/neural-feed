@@ -2,7 +2,9 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { hourOfDay, minuteOfDay } from '../time';
 import {
-  assertMinuteOfDay,
+  assertBedtimeMinute,
+  BedtimeMinuteSchema,
+  EARLIEST_BEDTIME_MINUTE,
   DEFAULT_BEDTIME_MINUTE,
   isAfterBedtime,
   localSlices,
@@ -97,15 +99,19 @@ describe('isAfterBedtime', () => {
   });
 });
 
-describe('assertMinuteOfDay', () => {
-  it('accepts 0 to 1439 and rejects anything else', () => {
-    expect(() => {
-      assertMinuteOfDay(0);
-      assertMinuteOfDay(1_439);
-    }).not.toThrow();
-    for (const bad of [-1, 1_440, 1.5, Number.NaN])
+describe('bedtimes', () => {
+  it('accept 18:00 to 03:59 and refuse 04:00 to 17:59', () => {
+    for (const ok of [EARLIEST_BEDTIME_MINUTE, 23 * 60, 1_439, 0, ROLLOVER_MINUTE - 1]) {
+      expect(BedtimeMinuteSchema.safeParse(ok).success).toBe(true);
       expect(() => {
-        assertMinuteOfDay(bad);
+        assertBedtimeMinute(ok);
+      }).not.toThrow();
+    }
+    for (const bad of [ROLLOVER_MINUTE, 12 * 60, EARLIEST_BEDTIME_MINUTE - 1, -1, 1_440, 1.5]) {
+      expect(BedtimeMinuteSchema.safeParse(bad).success).toBe(false);
+      expect(() => {
+        assertBedtimeMinute(bad);
       }).toThrow(RangeError);
+    }
   });
 });
