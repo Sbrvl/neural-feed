@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { dayKey } from '../core/time';
 import { registerFocusTools } from './background';
 import { rulesItem } from './store';
+import { liveUsage } from './usage';
 
 type Rule = chrome.declarativeNetRequest.Rule;
 
@@ -57,5 +59,48 @@ describe('registerFocusTools', () => {
         '/blocked.html?d=reddit.com&r=block',
       ]);
     });
+  });
+});
+
+describe('limits on open tabs', () => {
+  it('sends an open tab to the block page once live usage reaches the budget', async () => {
+    const now = Date.now();
+    const day = dayKey(now, Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const query = vi.fn(() =>
+      Promise.resolve([
+        { id: 1, url: 'https://www.youtube.com/watch?v=abc' },
+        { id: 2, url: 'https://example.com/' },
+      ] as chrome.tabs.Tab[]),
+    );
+    const update = vi.fn<(id: number, props: { url?: string }) => Promise<undefined>>(() =>
+      Promise.resolve(undefined),
+    );
+    Object.assign(fakeBrowser.tabs, { query, update });
+    await rulesItem.setValue([
+      {
+        id: 'l',
+        domain: 'youtube.com',
+        kind: 'limit',
+        dailyMinutes: 20,
+        enabled: true,
+        createdAt: 0,
+      },
+    ]);
+    // Until tracking (#25) lands, ingest's reports are stood in for through the same interface.
+    await liveUsage.addAttendedMs('youtube.com', day, 19 * 60_000);
+    const settled = registerFocusTools({ usage: liveUsage });
+    await settled();
+    expect(update).not.toHaveBeenCalled();
+    await liveUsage.addAttendedMs('youtube.com', day, 60_000);
+    await fakeBrowser.alarms.onAlarm.trigger({
+      name: 'focus-sync',
+      scheduledTime: now,
+      persistAcrossSessions: false,
+    });
+    await settled();
+    expect(query).toHaveBeenLastCalledWith({ url: ['*://youtube.com/*', '*://*.youtube.com/*'] });
+    expect(update.mock.calls.map(([id, props]) => [id, props.url])).toEqual([
+      [1, 'chrome-extension://test-extension-id/blocked.html?d=youtube.com&r=limit&m=20'],
+    ]);
   });
 });

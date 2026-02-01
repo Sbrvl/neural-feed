@@ -42,6 +42,34 @@ export function domainsNeedingUsage(state: FocusState): string[] {
   return limitDomains(state.rules);
 }
 
+/** The sites blocked right now, each with the block page path naming its rule. */
+export function blockedSites(
+  state: FocusState,
+  now: number,
+  timeZone: string,
+  usage: ReadonlyMap<string, number>,
+): { domain: string; path: string }[] {
+  const active = state.session && now < state.session.endsAt ? state.session : null;
+  const domains = unique([
+    ...state.rules.filter((r) => r.enabled).map((r) => r.domain),
+    ...(active?.domains ?? []),
+  ]);
+  return domains.flatMap((domain) => {
+    const decision = isBlocked(
+      domain,
+      now,
+      state.rules,
+      usage.get(domain) ?? 0,
+      state.overrides,
+      active,
+      timeZone,
+    );
+    return decision.blocked
+      ? [{ domain, path: blockPagePath({ type: 'site', domain, reason: decision.reason }) }]
+      : [];
+  });
+}
+
 /**
  * The dynamic rules for the current state: redirects for blocked domains (with the reason in
  * the query, never the URL), hide and feature redirects, and allow rules for active overrides.
@@ -52,31 +80,11 @@ export function desiredRules(
   timeZone: string,
   usage: ReadonlyMap<string, number>,
 ): RuleSpec[] {
-  const active = state.session && now < state.session.endsAt ? state.session : null;
-  const domains = unique([
-    ...state.rules.filter((r) => r.enabled).map((r) => r.domain),
-    ...(active?.domains ?? []),
-  ]);
-  const site = domains.flatMap((domain): RuleSpec[] => {
-    const decision = isBlocked(
-      domain,
-      now,
-      state.rules,
-      usage.get(domain) ?? 0,
-      state.overrides,
-      active,
-      timeZone,
-    );
-    if (!decision.blocked) return [];
-    const path = blockPagePath({ type: 'site', domain, reason: decision.reason });
-    return [
-      {
-        priority: PRIORITY.site,
-        action: { type: 'redirect', redirect: { extensionPath: path } },
-        condition: { requestDomains: [domain], resourceTypes: MAIN_FRAME() },
-      },
-    ];
-  });
+  const site = blockedSites(state, now, timeZone, usage).map(({ domain, path }): RuleSpec => ({
+    priority: PRIORITY.site,
+    action: { type: 'redirect', redirect: { extensionPath: path } },
+    condition: { requestDomains: [domain], resourceTypes: MAIN_FRAME() },
+  }));
   const switches = SWITCHES.flatMap((s): RuleSpec[] => {
     if (!state.switches.includes(s.id)) return [];
     if (s.type === 'hide' && s.redirect)
