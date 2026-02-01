@@ -448,6 +448,85 @@ describe('goals', () => {
     ]);
   });
 
+  /** A reminder shown at T0, so the 10-minute gap runs until T0 + 10 min. */
+  async function reminderShownAtT0(hooks: ReturnType<typeof start>) {
+    await saveReminder({
+      kind: 'interval',
+      id: 'i',
+      text: 'Look away',
+      enabled: true,
+      everyMinutes: 30,
+    });
+    hooks.attended([span(0, 30, 'create', 'github.com')]);
+    await hooks.settled();
+    expect(shown).toHaveLength(1);
+  }
+
+  it('retries a crossing the rate limit held back, later the same day', async () => {
+    await setGoalNudges(true);
+    await seedYoutube(TODAY, 50);
+    const hooks = start();
+    await reminderShownAtT0(hooks);
+    await budget(45);
+    clock = T0 + 2 * MIN;
+    hooks.rollupsRebuilt([TODAY]);
+    await hooks.settled();
+    expect(shown).toHaveLength(1);
+    const retry = await fakeBrowser.alarms.get('nudges:goals');
+    expect(retry?.scheduledTime).toBe(T0 + 10 * MIN);
+    clock = T0 + 10 * MIN;
+    await alarm('nudges:goals');
+    await hooks.settled();
+    expect(shown.map((n) => n.title)).toEqual(['Reminder', '50 min on YouTube today. Keep going?']);
+  });
+
+  it('shows a limit warning step inside the 10-minute gap', async () => {
+    await setGoalNudges(true);
+    await rulesItem.setValue([
+      {
+        id: 'r',
+        domain: 'youtube.com',
+        kind: 'limit',
+        dailyMinutes: 60,
+        enabled: true,
+        createdAt: 0,
+      },
+    ]);
+    await seedYoutube(TODAY, 50);
+    const hooks = start();
+    await reminderShownAtT0(hooks);
+    await budget(45);
+    clock = T0 + 2 * MIN;
+    hooks.rollupsRebuilt([TODAY]);
+    await hooks.settled();
+    expect(shown.map((n) => n.title)).toEqual([
+      'Reminder',
+      '50 min on youtube.com so far. Keep going?',
+    ]);
+  });
+
+  it('holds a limit warning step through quiet hours and retries when they end', async () => {
+    await setGoalNudges(true);
+    await setQuietHours({ start: '09:00', end: '11:00' });
+    await rulesItem.setValue([
+      {
+        id: 'r',
+        domain: 'youtube.com',
+        kind: 'limit',
+        dailyMinutes: 60,
+        enabled: true,
+        createdAt: 0,
+      },
+    ]);
+    await seedYoutube(TODAY, 50);
+    await budget(45);
+    const hooks = start();
+    hooks.rollupsRebuilt([TODAY]);
+    await hooks.settled();
+    expect(shown).toEqual([]);
+    expect((await fakeBrowser.alarms.get('nudges:goals'))?.scheduledTime).toBe(T0 + 60 * MIN);
+  });
+
   it('says nothing when the limit blocks first', async () => {
     await setGoalNudges(true);
     await rulesItem.setValue([
