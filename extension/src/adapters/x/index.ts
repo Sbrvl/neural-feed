@@ -1,4 +1,5 @@
 import type { Format, Source } from '../../core/domain';
+import { PLATFORM_ORIGINS, platformForHost } from '../../core/hosts';
 import type { PlatformAdapter } from '../types';
 import {
   capture,
@@ -12,7 +13,6 @@ import {
   videoMs,
 } from '../dom';
 
-const HOST = 'x.com';
 const FEED_PAGES = /^\/(?:home|search|[\w]+\/status\/\d+)\/?$/;
 const POST = 'article[data-testid="tweet"]';
 const STATUS = /\/status\/(\d+)/;
@@ -75,8 +75,8 @@ function sourceIn(doc: Document, url: URL): Source {
 
 export const xAdapter: PlatformAdapter = {
   platform: 'x',
-  origins: ['https://x.com/*'],
-  isFeedPage: (url) => url.hostname === HOST && FEED_PAGES.test(url.pathname),
+  origins: PLATFORM_ORIGINS.x,
+  isFeedPage: (url) => platformForHost(url.hostname) === 'x' && FEED_PAGES.test(url.pathname),
   surfaceSource: (url) => sourceIn(document, url),
   items: (root) => outermost(root.querySelectorAll(POST), POST),
   extract(el) {

@@ -1,4 +1,5 @@
 import type { Format, Source } from '../../core/domain';
+import { PLATFORM_ORIGINS, platformForHost } from '../../core/hosts';
 import type { PlatformAdapter } from '../types';
 import {
   capture,
@@ -13,7 +14,6 @@ import {
   videoMs,
 } from '../dom';
 
-const HOST = 'www.tiktok.com';
 const FEED_PAGES = /^\/(?:$|foryou\/?$|following\/?$|explore\/?$|@[^/]+\/(?:video|photo)\/\d+)/;
 /** Feed cards, Explore grid tiles and the video page player. */
 const ITEM = [
@@ -64,8 +64,8 @@ function surfaceSource(url: URL): Source {
 
 export const tiktokAdapter: PlatformAdapter = {
   platform: 'tiktok',
-  origins: ['https://www.tiktok.com/*'],
-  isFeedPage: (url) => url.hostname === HOST && FEED_PAGES.test(url.pathname),
+  origins: PLATFORM_ORIGINS.tiktok,
+  isFeedPage: (url) => platformForHost(url.hostname) === 'tiktok' && FEED_PAGES.test(url.pathname),
   surfaceSource,
   items: (root) => outermost(root.querySelectorAll(ITEM), ITEM),
   extract(el) {
