@@ -139,6 +139,11 @@ for (const [scope, w] of [['browser', d.DAYWEEK], ['mac', d.MAC_DAYWEEK]] as con
   if (n.goal.body.includes('reached 40% this week')) check((scope === 'mac' ? d.MAC_THIS_WEEK : d.THIS_WEEK).active >= 0.4, `${scope}: the goal-met notification is not true`);
 }
 check(d.MAC_DAYWEEK.switchesByDay.join() !== d.DAYWEEK.switchesByDay.join(), 'Mac: the switches sparkline is the browser one');
+// The Mac's past weeks are its own: no week-before or earlier figure may be Chrome's copied over.
+for (const k of ['lastActive', 'lastFocusBlocks', 'lastSwitchesPerHour', 'lastAttended'] as const) check(d.MAC_DAYWEEK[k] !== d.DAYWEEK[k], `Mac: ${k} is Chrome's figure`);
+check(d.MAC_DAYWEEK.trend.slice(0, -1).every((v, i) => v !== d.DAYWEEK.trend[i]), "Mac: the trend's earlier weeks are Chrome's");
+for (const k of ['active', 'focusBlocks', 'switchesPerHour'] as const) check(d.MAC_DAYWEEK.firstWeek[k] !== d.DAYWEEK.firstWeek[k], `Mac: first week ${k} is Chrome's figure`);
+for (const k of ['lastActive', 'lastFocusBlocks', 'lastSwitchesPerHour'] as const) check(d.MAC_THIS_WEEK[k] !== d.THIS_WEEK[k], `Mac: this week's ${k} is Chrome's figure`);
 check(sum(d.DESKTOP_APPS.map((a) => a.minutes)) === d.MAC_DAYWEEK.attended - d.DAYWEEK.attended, 'Mac: app minutes do not add up to the Mac week less Chrome');
 check(d.MAC_TODAY.browser + d.MAC_TODAY.apps === d.MAC_TODAY.total, 'Mac: Chrome plus apps is not the day');
 
