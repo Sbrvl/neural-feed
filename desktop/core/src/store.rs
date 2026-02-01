@@ -326,6 +326,17 @@ impl Store {
         Ok((revision, serde_json::from_str(&text)?))
     }
 
+    /// Forgets everything the browser sent and the shared config, in one transaction, after the
+    /// user deleted everything in the extension. The app's own events are its records and stay.
+    pub fn wipe_browser(&mut self) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute_batch(
+            "DELETE FROM rollups; DELETE FROM summaries; DELETE FROM browser_config;",
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// The browser config and its revision, if the app has set one.
     pub fn browser_config(&self) -> Result<Option<(i64, BrowserConfig)>> {
         let row = self
