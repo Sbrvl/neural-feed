@@ -175,13 +175,13 @@ export function Popup({
         <section className="popup-first" aria-label="First readout">
           <p className="metric-label">Your first readout</p>
           <p className="popup-first-figure">
-            <span className="num">3 of 10 min</span>
+            <span className="num">3 of 10 min</span>
           </p>
           <div className="empty-progress" aria-hidden="true">
             <span style={{ width: "32%" }} />
           </div>
           <p className="popup-sub">
-            Browse as usual. Today fills in after 10 minutes on screen.
+            Browse as usual. Today fills in after 10 minutes on screen.
           </p>
         </section>
       ) : (
@@ -284,7 +284,7 @@ export function Popup({
                   </svg>
                 </span>
                 <p className="focus-running-text">
-                  <strong className="num">50 min left</strong>
+                  <strong className="num">50 min left</strong>
                   <span>started now, until {clockOf(TODAY_NOW + 50)}</span>
                 </p>
                 <Button

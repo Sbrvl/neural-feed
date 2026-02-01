@@ -23,7 +23,7 @@ export const isFeedDrill = (s: string): s is FeedDrill => DRILLS.some((d) => d.i
 export function FeedsView() {
   return (
     <div className="page">
-      <PageHeader eyebrow={`Last week · Week ${WEEK.number} · 6 feeds`} title="Feeds" sub="What the feeds put in front of you, and who chose it." actions={<WeekActions />} />
+      <PageHeader eyebrow={`Last week · Week ${WEEK.number} · 6 feeds`} title="Feeds" sub="What the feeds put in front of you, and who chose it." actions={<WeekActions />} />
 
       <section className="hero hero-feeds" aria-label="Feed numbers">
         <div className="hero-figure">
@@ -121,7 +121,7 @@ function InsightCard({ p }: { p: Platform }) {
           </span>
         ) : (
           <span className="insight-meta num">
-            {p.posts} posts · {p.sessions} {p.sessions === 1 ? 'session' : 'sessions'}
+            {p.posts} posts · {p.sessions} {p.sessions === 1 ? 'session' : 'sessions'}
           </span>
         )}
         <a className="more-link" href={href('/feeds/' + p.id)} aria-label={p.name + ' details'}>
@@ -232,7 +232,7 @@ export function PlatformDetail({ id }: { id: string }) {
         <Tile label="Feed time" def={DEFINITIONS.feedTime} value={minutes(p.minutes)} delta={minutesDelta(p.minutes, p.lastWeekMinutes)} />
         <Tile label="Quick skips" def={DEFINITIONS.quickSkips} value={percent(p.quickSkips)} />
         <Tile label="Posts on screen" def="Posts that were the focal item for at least 1 second." value={String(p.posts)} />
-        <Tile label="Sessions" def="Continuous time in this feed, with gaps under 5 minutes." value={String(p.sessions)} />
+        <Tile label="Sessions" def="Continuous time in this feed, with gaps under 5 minutes." value={String(p.sessions)} />
       </section>
       <div className="drill-grid">
         <div className="panel">
@@ -242,10 +242,10 @@ export function PlatformDetail({ id }: { id: string }) {
         <div className="panel">
           <h2 className="panel-title">Creators</h2>
           <p className="prose">
-            {p.topCreators.length} creators made {percent(half / p.minutes)} of your {p.name} time.
+            {p.topCreators.length} creators made {percent(half / p.minutes)} of your {p.name} time.
           </p>
           <BarList
-            label={`Top ${p.name} creators`}
+            label={`Top ${p.name} creators`}
             format={(v) => v + ' min'}
             rows={p.topCreators.map(([h, m]) => ({ key: h, label: <span className="mono-handle">{h}</span>, value: m }))}
           />
@@ -267,7 +267,7 @@ export function FeedDrillView({ id }: { id: FeedDrill }) {
         <Icon name="chevronRight" size={14} />
         <span aria-current="page">{current.label}</span>
       </nav>
-      <PageHeader title={current.label} sub={`${WEEK.longLabel}, 6 feeds.`} />
+      <PageHeader title={current.label} sub={`${WEEK.longLabel}, 6 feeds.`} />
       <div className="drill-tabs">
         <Segmented label="Feed drill-down" value={id} onChange={(v) => navigate('/feeds/' + v)} options={DRILLS.map((x) => ({ value: x.id, label: x.label }))} />
       </div>
@@ -289,7 +289,7 @@ function CreatorsDrill() {
         </div>
         <div className="hero-side">
           <p className="hero-sentence">
-            of your feed time went to 5 creators. The rest was spread across {OTHER_CREATOR_COUNT.toLocaleString('en-GB')} others.
+            of your feed time went to 5 creators. The rest was spread across {OTHER_CREATOR_COUNT.toLocaleString('en-GB')} others.
           </p>
         </div>
       </section>
@@ -310,7 +310,7 @@ function CreatorsDrill() {
             }))}
           />
       </div>
-      <Notice title="Handles are kept for 30 days">They’re stored only to work out this list, and are deleted with the rest of the raw events. Weekly totals stay.</Notice>
+      <Notice title="Handles are kept for 30 days">They’re stored only to work out this list, and are deleted with the rest of the raw events. Weekly totals stay.</Notice>
     </div>
   );
 }
@@ -380,9 +380,9 @@ function HoursDrill() {
                   key={h}
                   className={`heat-cell${m === 0 ? ' is-zero' : ''}${h >= BEDTIME_INDEX ? ' is-late' : ''}`}
                   style={{ '--v': m / max } as React.CSSProperties}
-                  title={`${DAYS[d]} ${hourLabel(h)}: ${m} min`}
+                  title={`${DAYS[d]} ${hourLabel(h)}: ${m} min`}
                 >
-                  <span className="visually-hidden">{m} min</span>
+                  <span className="visually-hidden">{m} min</span>
                 </span>
               ))}
             </div>
@@ -394,7 +394,7 @@ function HoursDrill() {
           <span className="heat-ramp" />
           <span>1</span>
           <span aria-hidden="true">to</span>
-          <span>{max} min in an hour</span>
+          <span>{max} min in an hour</span>
           <span className="heat-late-key">
             <span className="heat-late-swatch" /> After bedtime
           </span>
@@ -468,7 +468,7 @@ function SessionsDrill() {
           </tbody>
         </table>
       </div>
-      <p className="panel-foot">The 15 longest of {WEEK.sessions} sessions. A session ends after 5 minutes away from the feed.</p>
+      <p className="panel-foot">The 15 longest of {WEEK.sessions} sessions. A session ends after 5 minutes away from the feed.</p>
       <Button variant="quiet" icon="download" onClick={() => toast({ text: 'Saved neuralfeed-sessions-week-50.csv' })}>
         Export sessions as CSV
       </Button>

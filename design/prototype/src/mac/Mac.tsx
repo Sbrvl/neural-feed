@@ -53,7 +53,7 @@ function MenuBar({ open }: { open: boolean }) {
 }
 
 /**
- * The menu bar extra: an 18 pt template image, so one colour that macOS tints for light, dark and
+ * The menu bar extra: an 18 pt template image, so one colour that macOS tints for light, dark and
  * highlighted menu bars. Eight solid segments round a centre dot; today's active share fills them
  * clockwise from 12 and the rest stay as faint outlines. Square-ended blocks and a dot don't read as a
  * spinner the way a thin arc does.
@@ -195,7 +195,7 @@ export function MenuBarBoard() {
   );
 }
 
-/** "7 h 51" for the panel's one line: the unit is clear from the hours. */
+/** "7 h 51" for the panel's one line: the unit is clear from the hours. */
 const short = (m: number) => minutes(m).replace(/ min$/, '');
 const hiddenApps = DESKTOP_APPS.filter((a) => a.rule === 'hide').map((a) => a.name);
 
@@ -230,7 +230,7 @@ export function MenuBarPanel({ focus = false, paused = false }: { focus?: boolea
         {running ? (
           <>
             <p className="menupanel-running">
-              <strong className="num">50 min left</strong>
+              <strong className="num">50 min left</strong>
               <span>{hiddenApps.slice(0, 2).join(', ')} and {hiddenApps.length - 2} more hidden</span>
             </p>
             <Button size="sm" variant="quiet" onClick={() => setRunning(false)}>
@@ -277,7 +277,7 @@ export function MacNotificationsBoard() {
     <MacDesktop>
       <div className="mac-notes">
         {/* Newest first, all before 18:40; the 21:00 wrap-up is shown as a preview in first run. */}
-        <MacNotification title="Reminder" body="60 min on screen: time for a break?" time="18:12" source="app" actions={REMINDER_ACTIONS} />
+        <MacNotification title="Reminder" body="60 min on screen: time for a break?" time="18:12" source="app" actions={REMINDER_ACTIONS} />
         <MacNotification source="app" title={notes.goal.title} body={notes.goal.body} time="16:02" />
         <MacNotification source="app" title={notes.focusEnd.title} body={notes.focusEnd.body} time={notes.focusEnd.time} />
         <MacNotification source="app" title={notes.weekly.title} body={notes.weekly.body} time="Sunday" />

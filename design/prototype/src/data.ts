@@ -39,8 +39,8 @@ export type Mode = 'create' | 'deep-read' | 'learn' | 'scroll' | 'watch' | 'comm
 
 export const MODES: { id: Mode; label: string; active: boolean; def: string }[] = [
   { id: 'create', label: 'Create', active: true, def: 'Typing or editing in a page. Only the count of keystrokes is kept, never what you typed.' },
-  { id: 'deep-read', label: 'Deep read', active: true, def: 'A long text page on screen for 2 minutes or more, scrolled at a reading pace.' },
-  { id: 'learn', label: 'Learn', active: true, def: 'Courses, reference and documentation sites, on screen for 30 seconds or more.' },
+  { id: 'deep-read', label: 'Deep read', active: true, def: 'A long text page on screen for 2 minutes or more, scrolled at a reading pace.' },
+  { id: 'learn', label: 'Learn', active: true, def: 'Courses, reference and documentation sites, on screen for 30 seconds or more.' },
   { id: 'scroll', label: 'Scroll', active: false, def: 'Feeds: the 6 platforms, plus other infinite-scroll pages.' },
   { id: 'watch', label: 'Watch', active: false, def: 'A video playing in the tab you were on.' },
   { id: 'communicate', label: 'Communicate', active: false, def: 'Mail, chat and meetings.' },
@@ -173,8 +173,8 @@ export interface Stretch extends Span {
 
 /**
  * The merged timeline, as the core builds it before detectFocusBlocks: neighbouring spans in the same
- * mode join when less than 60 s separates them, whichever site or app they are on. Times are whole
- * minutes, so "under 60 s" is a gap of 0.
+ * mode join when less than 60 s separates them, whichever site or app they are on. Times are whole
+ * minutes, so "under 60 s" is a gap of 0.
  */
 export function stretches(spans: Span[]): Stretch[] {
   const out: (Stretch & { by: Map<string, number> })[] = [];
@@ -195,7 +195,7 @@ const isApp = (site: string) => !site.includes('.');
 export const placeOf = (st: Pick<Stretch, 'sites'>): string => st.sites.map((s) => (isApp(s) ? 'in ' : 'on ') + s).join(' and ');
 
 /**
- * Focus block: 25 minutes or more in an active mode on the merged timeline (spec section 14, D39).
+ * Focus block: 25 minutes or more in an active mode on the merged timeline (spec section 14, D39).
  * Only active modes count, so a long scroll is not called focus; see docs/design/system.md.
  */
 export function summarise(spans: Span[]) {
@@ -227,7 +227,7 @@ const PLATFORM_FACTS: PlatformFacts[] = [
   {
     id: 'youtube', name: 'YouTube', host: 'youtube.com', lastWeekMinutes: 318,
     sponsored: 0.04, quickSkips: 0.33,
-    insight: { detail: 'Mostly suggested beside the video before. Thursday’s 1 h 30 min evening was the longest session.' },
+    insight: { detail: 'Mostly suggested beside the video before. Thursday’s 1 h 30 min evening was the longest session.' },
     detailSentence: 'With Shorts hidden it was long videos, and most were suggested beside the one before.',
     formats: [['Long video', 0.91], ['Live', 0.09]],
     topCreators: [['@lena.builds', 22], ['@tacticsboard', 17], ['@slowroads', 9], ['@pantrylab', 7]],
@@ -257,8 +257,8 @@ const PLATFORM_FACTS: PlatformFacts[] = [
   {
     id: 'linkedin', name: 'LinkedIn', host: 'linkedin.com', lastWeekMinutes: 49,
     sponsored: 0.12, quickSkips: 0.52,
-    insight: { detail: '4 creators made two thirds of it.' },
-    detailSentence: 'You moved past 52% of posts within 3 seconds, mostly text posts.',
+    insight: { detail: '4 creators made two thirds of it.' },
+    detailSentence: 'You moved past 52% of posts within 3 seconds, mostly text posts.',
     formats: [['Text', 0.48], ['Image', 0.21], ['Document', 0.17], ['Short video', 0.14]],
     topCreators: [['@priya.writes', 12], ['@ops.daniel', 7], ['@hiringwithjo', 6], ['@growthnotes', 4]],
     permission: 'on',
@@ -476,7 +476,7 @@ export const TODAY = {
   byPlatform: PLATFORMS.map((p): [PlatformId, number] => [p.id, todayOn(p.id)])
     .filter(([, m]) => m > 0)
     .sort((a, b) => b[1] - a[1]),
-  /** Mode changes lasting at least 30 s, per hour on screen (the core's rule). */
+  /** Mode changes lasting at least 30 s, per hour on screen (the core's rule). */
   switchesPerHour: 8,
   /** The tab in front at 18:40: the LinkedIn visit that started at 18:20. */
   activeTab: 'linkedin' as PlatformId,
@@ -494,7 +494,7 @@ const seeded = (seed: number) => () => {
 };
 /**
  * A new day in the habits of an old one: every stretch and gap is stretched or shrunk (lengths 70–125%,
- * gaps 50–150%) and the day starts up to 20 min earlier or later. Back-to-back spans stay back to back.
+ * gaps 50–150%) and the day starts up to 20 min earlier or later. Back-to-back spans stay back to back.
  */
 function varyDay(day: Span[], seed: number): Span[] {
   const rnd = seeded(seed);
@@ -530,7 +530,7 @@ const outsideHours = (day: Span[], host: string, from: number, to: number): Span
 
 /**
  * Monday to Friday: new days in the habits of last week's (each one weekday on), under the rules that held
- * this week: TikTok limited to 30 min a day from 14 Dec, Reddit paused since 11 Dec, x.com and LinkedIn
+ * this week: TikTok limited to 30 min a day from 14 Dec, Reddit paused since 11 Dec, x.com and LinkedIn
  * scheduled on weekdays. Saturday is today; Sunday hasn't happened.
  */
 export const CURRENT_WEEK_DAYS: Span[][] = [
@@ -604,7 +604,7 @@ function weekReadout(days: Span[][], switchesByDay: number[], lastActive: number
     lastSwitchesPerHour: 11,
     trend,
     /** Says what the figure can't: the rank among the weeks there are, and the day that carried it. */
-    sentence: `${most ? 'Your most active week of the 4 so far.' : 'Not your most active week of the 4.'} ${WEEKDAYS_LONG[best]} had the most focus: ${daily[best]!.focusBlocks} blocks, ${minutes(daily[best]!.focusMinutes)}.`,
+    sentence: `${most ? 'Your most active week of the 4 so far.' : 'Not your most active week of the 4.'} ${WEEKDAYS_LONG[best]} had the most focus: ${daily[best]!.focusBlocks} blocks, ${minutes(daily[best]!.focusMinutes)}.`,
     firstWeek: { active: EARLIER_WEEKS.active[0]!, focusBlocks: EARLIER_WEEKS.focusBlocks, switchesPerHour: EARLIER_WEEKS.switchesPerHour, chosen: EARLIER_WEEKS.chosen },
   };
 }
@@ -616,7 +616,7 @@ export const DAYWEEK = { ...weekReadout(WEEK_DAYS, BROWSER_SWITCHES, activeOf(LA
 export const GOALS: Goal[] = [
   { id: 'active', label: 'Active share', scope: 'at least 40% a week', target: 40, current: Math.round(DAYWEEK.active * 100), unit: '%', direction: 'over', period: 'last week' },
   { id: 'focus', label: 'Focus blocks', scope: '2 a day', target: 2, current: summarise(TODAY_SPANS).focusBlocks, unit: 'blocks', direction: 'over', period: 'today' },
-  { id: 'bedtime', label: 'After bedtime', scope: 'feed time, up to 60 min a week', target: 60, current: WEEK.afterBedtime, unit: 'min', direction: 'under', period: 'last week' },
+  { id: 'bedtime', label: 'After bedtime', scope: 'feed time, up to 60 min a week', target: 60, current: WEEK.afterBedtime, unit: 'min', direction: 'under', period: 'last week' },
 ];
 
 /**
@@ -633,7 +633,7 @@ export const GOAL_NUDGE = (() => {
         const at = Math.max(s.start, BEDTIME) + (goal.target - used);
         return {
           title: `That’s ${goal.target === 60 ? 'an hour' : minutes(goal.target)} of feed time after bedtime this week. Keep going?`,
-          body: `Your goal is up to ${goal.target} minutes of feed time after bedtime a week.`,
+          body: `Your goal is up to ${goal.target} minutes of feed time after bedtime a week.`,
           when: `${WEEKDAYS_LONG[day]} ${DATES[day]}, ${clockOf(at)}, on ${s.site}`,
           site: s.site,
           day,
@@ -645,7 +645,7 @@ export const GOAL_NUDGE = (() => {
   throw new Error('The after-bedtime goal was never crossed in Week 50');
 })();
 
-/** The scroll nudge comes 20 min into one feed visit (Settings: "after 20 minutes"). Both samples are visits from today. */
+/** The scroll nudge comes 20 min into one feed visit (Settings: "after 20 minutes"). Both samples are visits from today. */
 export const SCROLL_NUDGE_AFTER = 20;
 const nudgeOn = (host: string) => {
   const s = TODAY_SPANS.find((x) => x.site === host && len(x) >= SCROLL_NUDGE_AFTER)!;
@@ -724,7 +724,7 @@ export interface SiteRule {
   days?: string;
   from?: string;
   to?: string;
-  /** Times "Open for 5 minutes" was used this week. */
+  /** Times "Open for 5 minutes" was used this week. */
   overrides: number;
   inFocusSessions: boolean;
   usedToday?: number;
@@ -743,11 +743,11 @@ export const SITE_RULES: SiteRule[] = [
 ];
 
 export const ruleSummary = (r: SiteRule): string =>
-  r.kind === 'block' ? 'Always blocked' : r.kind === 'limit' ? `${r.minutes} min a day${r.warnAt ? `, a nudge at ${r.warnAt}` : ''}` : `${r.days}, ${r.from}–${r.to}`;
+  r.kind === 'block' ? 'Always blocked' : r.kind === 'limit' ? `${r.minutes} min a day${r.warnAt ? `, a nudge at ${r.warnAt}` : ''}` : `${r.days}, ${r.from}–${r.to}`;
 
 /**
  * One goal you could try: the feed with the most time last week that no goal or limit covers yet, capped
- * at the 10 minutes a day below its average. Never one you already have.
+ * at the 10 minutes a day below its average. Never one you already have.
  */
 export const SUGGESTED_GOAL = (() => {
   const covered = (p: Platform) => GOALS.some((g) => g.label === p.name) || SITE_RULES.some((r) => r.domain === p.host);
@@ -760,8 +760,8 @@ export const SUGGESTED_GOAL = (() => {
     site: p.host,
     perDay,
     cap,
-    title: `Keep ${p.name} under ${cap} min a day`,
-    why: `It averaged ${perDay} min a day that week. The longest visit was ${minutes(len(top.s))}, ${WEEKDAYS_LONG[top.day]} from ${clockOf(top.s.start)}.`,
+    title: `Keep ${p.name} under ${cap} min a day`,
+    why: `It averaged ${perDay} min a day that week. The longest visit was ${minutes(len(top.s))}, ${WEEKDAYS_LONG[top.day]} from ${clockOf(top.s.start)}.`,
   };
 })();
 
@@ -815,7 +815,7 @@ export const PLATFORM_CONTROLS: Record<PlatformId, { features: PlatformControl[]
   },
 };
 
-/* Reminders (D42): user-defined, one line, at most one every 10 minutes. */
+/* Reminders (D42): user-defined, one line, at most one every 10 minutes. */
 /** What the focus timer does, said the same way in the popup, Limits and the menu bar: the sites it blocks and the features that stay hidden. */
 export const TIMER_SCOPE = (() => {
   const sites = SITE_RULES.filter((r) => r.inFocusSessions).length;
@@ -823,15 +823,15 @@ export const TIMER_SCOPE = (() => {
     c.features.filter((f) => f.on).map((f) => (f.label === 'For you' ? platformById(p)!.name + ' For you' : f.label)),
   );
   const list = features.length > 1 ? features.slice(0, -1).join(', ') + ' and ' + features.at(-1) : features[0] ?? '';
-  return { sites, features, text: `Blocks ${sites} sites${list ? ', ' + list : ''}` };
+  return { sites, features, text: `Blocks ${sites} sites${list ? ', ' + list : ''}` };
 })();
 
 export type ReminderKind = 'time' | 'interval' | 'behaviour';
 export interface Reminder { id: string; kind: ReminderKind; when: string; text: string; on: boolean; via: string }
 export const REMINDERS: Reminder[] = [
   { id: 'm1', kind: 'time', when: '14:00 weekdays', text: 'What is the plan for the afternoon?', on: true, via: 'Notification' },
-  { id: 'm2', kind: 'interval', when: '60 min on screen', text: 'Time for a break?', on: true, via: 'Notification' },
-  { id: 'm3', kind: 'behaviour', when: 'After 20 min scrolling', text: 'Is this still what you wanted?', on: true, via: 'Card on the page' },
+  { id: 'm2', kind: 'interval', when: '60 min on screen', text: 'Time for a break?', on: true, via: 'Notification' },
+  { id: 'm3', kind: 'behaviour', when: 'After 20 min scrolling', text: 'Is this still what you wanted?', on: true, via: 'Card on the page' },
   { id: 'm4', kind: 'behaviour', when: 'On opening linkedin.com', text: 'Still on the task you opened this for?', on: false, via: 'Notification' },
 ];
 
@@ -848,7 +848,7 @@ export const FOCUS_EFFECTS = [
   {
     id: 'shorts',
     platform: 'youtube' as PlatformId,
-    sentence: `YouTube time was ${Math.round((1 - youtubeAfter / YOUTUBE_BEFORE_SHORTS) * 100)}% lower in the 2 weeks after you hid Shorts than in the 2 weeks before.`,
+    sentence: `YouTube time was ${Math.round((1 - youtubeAfter / YOUTUBE_BEFORE_SHORTS) * 100)}% lower in the 2 weeks after you hid Shorts than in the 2 weeks before.`,
     before: YOUTUBE_BEFORE_SHORTS,
     after: youtubeAfter,
     since: '30 Nov',
@@ -856,7 +856,7 @@ export const FOCUS_EFFECTS = [
   {
     id: 'x-schedule',
     platform: 'x' as PlatformId,
-    sentence: 'Weekday morning switches were 8 an hour in the 2 weeks after the x.com schedule, against 12 in the 2 weeks before.',
+    sentence: 'Weekday morning switches were 8 an hour in the 2 weeks after the x.com schedule, against 12 in the 2 weeks before.',
     before: 12,
     after: 8,
     since: '30 Nov',
@@ -876,9 +876,9 @@ export const FOCUS_SESSION_LENGTHS = [25, 50, 90] as const;
 
 /** What unlocks on each day of the first week. Expectations set in onboarding, shown on Today. */
 export const FIRST_WEEK_ARC = [
-  { day: 1, title: 'Live count', body: 'The toolbar icon counts your first 10 minutes.' },
+  { day: 1, title: 'Live count', body: 'The toolbar icon counts your first 10 minutes.' },
   { day: 2, title: 'First Today readout', body: 'A full day, sorted into modes.' },
-  { day: 3, title: 'First focus blocks', body: 'Which stretches ran 25 minutes or more.' },
+  { day: 3, title: 'First focus blocks', body: 'Which stretches ran 25 minutes or more.' },
   { day: 5, title: 'First feed insight', body: 'How much of each feed was chosen for you.' },
   { day: 7, title: 'First week readout', body: 'Seven days side by side, with one goal you could try.' },
 ];
@@ -916,7 +916,7 @@ const APP_CYCLE: [Mode, string][] = [
   ['deep-read', 'Notion'], ['communicate', 'Discord'], ['other', 'Spotify'], ['communicate', 'WhatsApp'],
 ];
 const APP_NAMES = new Set(APP_CYCLE.map(([, name]) => name));
-/** Fills gaps of 10 min or more between 08:00 and 23:00 with app time, up to 40 min each. Deterministic, so every screen agrees. */
+/** Fills gaps of 10 min or more between 08:00 and 23:00 with app time, up to 40 min each. Deterministic, so every screen agrees. */
 function withApps(day: Span[], offset: number): Span[] {
   const out = [...day];
   const sorted = [...day].sort((a, b) => a.start - b.start);
@@ -969,7 +969,7 @@ function weekSoFar(days: Span[][], switches: number[], lastDays: Span[][], lastS
     feedMinutes: sum(feeds.map(len)),
     afterBedtime: afterBedtime(feeds),
     lastAfterBedtime: afterBedtime(lastFeeds),
-    sentence: `${best === days.length - 1 ? 'Today' : WEEKDAYS_LONG[best]} had the most focus so far: ${daily[best]!.focusBlocks} blocks, ${minutes(daily[best]!.focusMinutes)}. The full readout comes on Sunday evening.`,
+    sentence: `${best === days.length - 1 ? 'Today' : WEEKDAYS_LONG[best]} had the most focus so far: ${daily[best]!.focusBlocks} blocks, ${minutes(daily[best]!.focusMinutes)}. The full readout comes on Sunday evening.`,
   };
 }
 export const THIS_WEEK = weekSoFar(CURRENT_WEEK_DAYS, CURRENT_SWITCHES, WEEK_DAYS.slice(0, 6), BROWSER_SWITCHES.slice(0, 6));
@@ -1018,15 +1018,15 @@ export function windowOf(spans: Span[], from: number, to: number) {
   return [...by].map(([site, v]) => ({ site, ...v }));
 }
 
-/** "50 min: 40 in Xcode, 10 on figma.com, all creating." Read straight off the log. */
+/** "50 min: 40 in Xcode, 10 on figma.com, all creating." Read straight off the log. */
 function timerSummary(spans: Span[], run: { start: number; length: number }) {
   const parts = windowOf(spans, run.start, run.start + run.length);
   const modes = new Set(parts.map((p) => p.mode));
   const where = parts.map((p) => `${p.minutes} ${isApp(p.site) ? 'in' : 'on'} ${p.site}`);
   const body =
     parts.length === 1
-      ? `${run.length} min ${modeVerb[parts[0]!.mode]} ${isApp(parts[0]!.site) ? 'in' : 'on'} ${parts[0]!.site}.`
-      : `${run.length} min: ${where.join(', ')}${modes.size === 1 ? `, all ${modeVerb[parts[0]!.mode]}` : ''}.`;
+      ? `${run.length} min ${modeVerb[parts[0]!.mode]} ${isApp(parts[0]!.site) ? 'in' : 'on'} ${parts[0]!.site}.`
+      : `${run.length} min: ${where.join(', ')}${modes.size === 1 ? `, all ${modeVerb[parts[0]!.mode]}` : ''}.`;
   return { time: clockOf(run.start + run.length), title: 'Focus timer ended', body };
 }
 

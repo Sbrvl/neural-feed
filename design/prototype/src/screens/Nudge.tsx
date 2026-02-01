@@ -10,14 +10,14 @@ export function NudgeBoard() {
   return (
     <div className="board">
       <div className="board-head">
-        <p className="eyebrow">Nudges · opt-in · at most one every 15 minutes</p>
+        <p className="eyebrow">Nudges · opt-in · at most one every 15 minutes</p>
         <h1 className="board-title">Asking, not scolding</h1>
       </div>
       <div className="board-row board-row-nudge">
         <figure className="board-item board-item-wide">
           <FakeFeed>
             <NudgeCard
-              title={`${SCROLL_NUDGE_AFTER} minutes so far. Keep going?`}
+              title={`${SCROLL_NUDGE_AFTER} minutes so far. Keep going?`}
               body={`${percent(SCROLL_NUDGES.tiktok.chosen)} of it was chosen for you.`}
             />
           </FakeFeed>
@@ -78,7 +78,7 @@ function NudgeCard({ title, body, static: isStatic }: { title: string; body: str
         </motion.aside>
       ) : (
         <motion.p key="after" className="nudge-after" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          {state === 'kept' ? 'Card dismissed. Next one in 15 minutes at the earliest.' : 'Noted. Closing the tab is up to you.'}{' '}
+          {state === 'kept' ? 'Card dismissed. Next one in 15 minutes at the earliest.' : 'Noted. Closing the tab is up to you.'}{' '}
           <button type="button" className="text-btn" onClick={() => setState('open')}>
             Show again
           </button>
@@ -119,7 +119,7 @@ function FakeFeed({ children }: { children: React.ReactNode }) {
 
 function SystemNotification() {
   return (
-    <div className="sysnote" role="img" aria-label={`System notification: ${SCROLL_NUDGE_AFTER} minutes on LinkedIn so far. Keep going?`}>
+    <div className="sysnote" role="img" aria-label={`System notification: ${SCROLL_NUDGE_AFTER} minutes on LinkedIn so far. Keep going?`}>
       <span className="sysnote-icon">
         <Mark size={28} />
       </span>
@@ -127,7 +127,7 @@ function SystemNotification() {
         <p className="sysnote-app">
           NeuralFeed <span>now</span>
         </p>
-        <p className="sysnote-title">{SCROLL_NUDGE_AFTER} minutes on LinkedIn so far</p>
+        <p className="sysnote-title">{SCROLL_NUDGE_AFTER} minutes on LinkedIn so far</p>
         <p className="sysnote-body">Keep going? {percent(SCROLL_NUDGES.linkedin.chosen)} of it was chosen for you.</p>
       </div>
     </div>

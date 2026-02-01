@@ -188,7 +188,7 @@ export function useTween(value: number, ms = 200): number {
   return shown;
 }
 
-/** A figure with its unit set smaller, e.g. 6 h 52 min. */
+/** A figure with its unit set smaller, e.g. 6 h 52 min. */
 export function Figure({ value, size = 'figure', label }: { value: string; size?: 'display' | 'figure' | 'title' | 'popup'; label?: string }) {
   const parts = value.split(/(\d+(?:\.\d+)?)/).filter(Boolean);
   return (
