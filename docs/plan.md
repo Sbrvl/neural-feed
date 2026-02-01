@@ -1,5 +1,7 @@
 # Plan
 
+> Superseded by the [NeuralFeed 3 spec](superpowers/specs/2026-12-19-attention-diet-design.md); kept as the record of the v2 plan.
+
 Goal: turn NeuralFeed into a public, privacy-first extension with an honest, documented method and a service anyone can run with their own keys. Evidence: `docs/research.md`. Reasoning: `docs/decisions.md`. Blockers that need the maintainer: `docs/blockers.md`.
 
 ## Target layout
