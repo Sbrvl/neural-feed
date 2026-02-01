@@ -82,9 +82,9 @@ async function updateSettings(change: Partial<NudgeSettings>): Promise<void> {
 }
 
 /** The evening wrap-up's local time, such as `21:00`, or null to turn it off. */
-export const setWrapUpTime = (time: string | null) =>
+export const setWrapUpTime = async (time: string | null) =>
   updateSettings({ wrapUpAt: time === null ? null : LocalTimeSchema.parse(time) });
 export const setWeeklyReadout = (on: boolean) => updateSettings({ weeklyReadout: on });
 export const setGoalNudges = (on: boolean) => updateSettings({ goalNudges: on });
-export const setQuietHours = (quiet: QuietHours | null) =>
+export const setQuietHours = async (quiet: QuietHours | null) =>
   updateSettings({ quietHours: quiet === null ? null : QuietHoursSchema.parse(quiet) });
