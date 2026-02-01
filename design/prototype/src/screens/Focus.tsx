@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { SITE_RULES, SITES, PLATFORMS, PLATFORM_CONTROLS, FOCUS_EFFECTS, FOCUS_WEEK, EFFECT_NOTE, ruleSummary, type SiteRule, type RuleKind, type PlatformId } from '../data';
+import { SITE_RULES, SITES, PLATFORMS, PLATFORM_CONTROLS, FOCUS_EFFECTS, FOCUS_WEEK, EFFECT_NOTE, FOCUS_SESSION_LENGTHS, TIMER_SCOPE, TODAY_NOW, clockOf, ruleSummary, type SiteRule, type RuleKind, type PlatformId } from '../data';
 import { minutes } from '../format';
 import { href, isCapture } from '../router';
 import { Icon, Mark } from '../icons';
@@ -64,6 +64,8 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
       </section>
 
       {apps}
+
+      <FocusTimer apps={Boolean(apps)} />
 
       <section className="section" aria-labelledby="rules-title">
         <SectionHead
@@ -316,6 +318,40 @@ const PAUSE_MS = 5000;
  * What a blocked navigation lands on. Calm, never shaming (D40): it names the rule, asks for one
  * breath, then offers both ways out as equals.
  */
+/** The focus timer, here as in the popup and the menu bar: one length, Start, and what it covers. */
+function FocusTimer({ apps }: { apps: boolean }) {
+  const [len, setLen] = useState('50');
+  const [running, setRunning] = useState(false);
+  return (
+    <section className="section" aria-labelledby="timer-title">
+      <SectionHead
+        id="timer-title"
+        title="Focus timer"
+        sub={`${TIMER_SCOPE.text}${apps ? ', and hides the apps set to Hide below' : ''}. It ends on its own; End now is always there.`}
+      />
+      <div className="panel timer-panel">
+        {running ? (
+          <>
+            <p className="timer-running">
+              <strong className="num">{len} min left</strong> <span className="muted">until {clockOf(TODAY_NOW + Number(len))}</span>
+            </p>
+            <Button variant="secondary" onClick={() => setRunning(false)}>
+              End now
+            </Button>
+          </>
+        ) : (
+          <>
+            <Segmented label="Focus length" value={len} onChange={setLen} options={FOCUS_SESSION_LENGTHS.map((m) => ({ value: String(m), label: m + ' min' }))} />
+            <Button variant="primary" onClick={() => setRunning(true)}>
+              Start timer
+            </Button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /** Digits, always: "Opened 1 time last week." */
 const openedLine = (n: number) => `Opened ${n} ${n === 1 ? 'time' : 'times'} last week.`;
 

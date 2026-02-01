@@ -33,7 +33,7 @@ export function SitesView() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Week 50 · 7 – 13 Dec" title="Sites" sub="Where your time on screen went, by site and mode. Only the domain is kept: never addresses, page titles or text." actions={<WeekActions />} />
+      <PageHeader eyebrow="Last week · Week 50 · 7 – 13 Dec" title="Sites" sub="Where your time on screen went, by site and mode. Only the domain is kept: never addresses, page titles or text." actions={<WeekActions />} />
 
       <div className="sites-layout">
         <section className="panel panel-flush" aria-labelledby="sites-table-title">
