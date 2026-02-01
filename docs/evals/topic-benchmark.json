@@ -1,0 +1,97 @@
+{
+  "dataset": "a66b6337",
+  "node": "v26.0.0",
+  "rows": [
+    {
+      "name": "potion-base-8M",
+      "runtime": "TypeScript, int8",
+      "dim": 256,
+      "accuracy": 0.6369047619047619,
+      "macroF1": 0.6789153623422146,
+      "topicalTop1": 0.7256944444444444,
+      "threshold": 0.2063861694869906,
+      "bytes": 7592741,
+      "gzipBytes": 6595373,
+      "loadMs": 17.693875000000048,
+      "latencyMs": 0.03919014062500005
+    },
+    {
+      "name": "potion-base-8M, first 192 dims",
+      "runtime": "TypeScript, int8",
+      "dim": 192,
+      "accuracy": 0.6279761904761905,
+      "macroF1": 0.6728766876198742,
+      "topicalTop1": 0.7256944444444444,
+      "threshold": 0.21695869456561026,
+      "bytes": 5789925,
+      "gzipBytes": 5119157,
+      "loadMs": 12.908040999999912,
+      "latencyMs": 0.033828523437500105
+    },
+    {
+      "name": "potion-base-4M",
+      "runtime": "TypeScript, int8",
+      "dim": 128,
+      "accuracy": 0.5892857142857143,
+      "macroF1": 0.638826128460911,
+      "topicalTop1": 0.6770833333333334,
+      "threshold": 0.26657400271538745,
+      "bytes": 3987109,
+      "gzipBytes": 3562132,
+      "loadMs": 8.370249999999942,
+      "latencyMs": 0.026702473958333348
+    },
+    {
+      "name": "potion-base-2M",
+      "runtime": "TypeScript, int8",
+      "dim": 64,
+      "accuracy": 0.5,
+      "macroF1": 0.5395526904189815,
+      "topicalTop1": 0.5659722222222222,
+      "threshold": 0.30088325089042606,
+      "bytes": 2184293,
+      "gzipBytes": 1921103,
+      "loadMs": 6.986957999999959,
+      "latencyMs": 0.027121130208333472
+    },
+    {
+      "name": "potion-multilingual-128M",
+      "runtime": "Python model2vec, float32",
+      "dim": 256,
+      "accuracy": 0.6458333333333334,
+      "macroF1": 0.6889587978764179,
+      "topicalTop1": 0.7152777777777778,
+      "threshold": 0.22621922893110719,
+      "bytes": 512361560,
+      "gzipBytes": null,
+      "loadMs": null,
+      "latencyMs": null
+    },
+    {
+      "name": "all-MiniLM-L6-v2",
+      "runtime": "transformers.js (ONNX, fp32)",
+      "dim": 384,
+      "accuracy": 0.7648809523809523,
+      "macroF1": 0.7810532406493341,
+      "topicalTop1": 0.8055555555555556,
+      "threshold": 0.22857360154115275,
+      "bytes": 90387606,
+      "gzipBytes": null,
+      "loadMs": 122.64933299999939,
+      "latencyMs": 3.219923683159722
+    },
+    {
+      "name": "all-MiniLM-L6-v2, int8",
+      "runtime": "transformers.js (ONNX, q8)",
+      "dim": 384,
+      "accuracy": 0.7738095238095238,
+      "macroF1": 0.7860884431635481,
+      "topicalTop1": 0.8159722222222222,
+      "threshold": 0.21382665353999836,
+      "bytes": 22972370,
+      "gzipBytes": null,
+      "loadMs": 65.17129099999875,
+      "latencyMs": 3.4776536102430544
+    }
+  ]
+}
