@@ -4,7 +4,7 @@ Each decision was put to five independent reviewers (staff engineer, product des
 
 ## D1. No absolute "brain rot" score
 
-**Pick:** the headline number is a descriptive ratio of the model's output, relative to the user's own feed: *predicted sensory-network share vs your usual* (e.g. "+18% vs your usual"), computed against the median of the last 50 clips. Sensory share is (visual + somatomotor) / (sum of the seven Schaefer-2018 networks), using the 200-parcel, 7-network atlas projected to fsaverage5 with nilearn `vol_to_surf`. It describes the model's prediction; it is not shown to track anything about the viewer. Until 10 clips exist the UI shows "Calibrating · 4 of 10", never a number. The phrase "brain rot" appears only once, in the README's motivation, as a cultural reference.
+**Pick:** the headline number is a descriptive ratio of the model's output, relative to the user's own feed: *predicted sensory-network share vs your usual* (e.g. "+18% vs your usual"), computed against the median of the last 50 clips. Sensory share is (visual + somatomotor) / (sum of the seven Schaefer-2018 networks), using the 200-parcel, 7-network atlas in its native fsaverage5 form (CBIG annotation files). It describes the model's prediction; it is not shown to track anything about the viewer. Until 10 clips exist the UI shows "Calibrating · 4 of 10", never a number. The phrase "brain rot" appears only once, in the README's motivation, as a cultural reference.
 
 **Known confound:** arXiv 2607.01400 found TRIBE's signal no better than loudness or motion baselines, so sensory share may largely track on-screen motion and audio energy. `docs/evals.md` therefore includes a baseline eval that correlates sensory share with simple motion and loudness features on fixed clips and reports it; the UI and docs state the confound.
 
@@ -40,7 +40,9 @@ Each decision was put to five independent reviewers (staff engineer, product des
 
 ## D6. Scoring as a versioned, pure package
 
-**Pick:** `neuralfeed_scoring` is pure NumPy with the atlas passed in as a label array, so tests use a synthetic atlas and need no downloads. `SCORING_VERSION` (semver) ships in every response. Legacy aliases (`brain_rot`, `reward`, `hijack_index`, `health_score`...) are removed: there are no external clients and the extension is rewritten in the same series. Regression tests pin outputs for fixed seeded inputs; any change to them requires a version bump.
+**Pick:** `neuralfeed.scoring` (a module of the `neuralfeed` package) is pure NumPy with the atlas passed in as a label array, so tests use a synthetic atlas and need no downloads. The real atlas labels ship with the package; nibabel is needed only to rebuild them. `SCORING_VERSION` (semver) ships in every response. Legacy aliases (`brain_rot`, `reward`, `hijack_index`, `health_score`...) are removed: there are no external clients and the extension is rewritten in the same series. Regression tests pin outputs for fixed seeded inputs; any change to them requires a version bump.
+
+**Amendment (review of PR #7):** the contract has five metrics, not seven. `sensory_dominance` and `fragmentation` were exact complements of two others and are dropped; the rest are named for their arithmetic (`dmn_control_correlation`, `control_vs_sensory`, `dmn_control_balance`, `cognitive_variability_share`, `salience_vs_control`) because `coordination`, `dynamism` and `salience_capture` described a viewer. All shares are scale-free.
 
 ## D7. Data stays on the device; the server keeps nothing on disk
 
