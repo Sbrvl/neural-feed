@@ -2,6 +2,7 @@ import { createPackagedTopicClassifier } from '../classifier';
 import { onMessage } from '../protocol';
 import type { Database } from '../storage/db';
 import { liveUsage } from '../focus/usage';
+import type { NudgeHooks } from '../nudges/background';
 import { scheduleRetention } from './alarms';
 import { bundledCategories } from './categories';
 import { createIngest } from './ingest';
@@ -13,7 +14,10 @@ import { watchPlatforms } from './platforms';
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Wires NeuralFeed 3 tracking into the background: ingest, content-script registration, retention. */
-export function startTracking(db: Promise<Database>): void {
+export function startTracking(
+  db: Promise<Database>,
+  nudges: Pick<NudgeHooks, 'attended' | 'rollupsRebuilt'>,
+): void {
   const rollups = createRollupScheduler({
     db,
     settings: async () => {
@@ -22,6 +26,9 @@ export function startTracking(db: Promise<Database>): void {
       return { timeZone: settings.timeZone ?? timeZone(), bedtimeMinute: settings.bedtimeMinute };
     },
     now: () => Date.now(),
+    rebuilt: (days) => {
+      nudges.rollupsRebuilt(days);
+    },
   });
   const ingest = createIngest({
     db,
@@ -33,7 +40,12 @@ export function startTracking(db: Promise<Database>): void {
     categories: bundledCategories,
     rollups,
     // The live totals the focus tools' daily limits read (#27).
-    attended: liveUsage,
+    attended: {
+      async addAttended(batchId, spans, source) {
+        await liveUsage.addAttended(batchId, spans);
+        nudges.attended(spans, source);
+      },
+    },
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
     timeZone,
