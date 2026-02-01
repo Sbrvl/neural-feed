@@ -115,6 +115,7 @@ export function Tile({
   highlight,
   tag,
   to,
+  context,
 }: {
   label: string;
   def: string;
@@ -128,6 +129,8 @@ export function Tile({
   tag?: string;
   /** Where the tile's drill-down lives; the label becomes a link to it. */
   to?: string;
+  /** What the delta compares with, when it is not the week before. */
+  context?: string;
 }) {
   return (
     <div className="tile">
@@ -147,7 +150,7 @@ export function Tile({
         {tag && <span className="metric-tag">{tag}</span>}
       </p>
       <Figure value={value} label={valueLabel} />
-      {delta !== undefined && <DeltaTag delta={delta} />}
+      {delta !== undefined && <DeltaTag delta={delta} context={context} />}
       {days && format && <DayColumns values={days} format={format} highlight={highlight} />}
       {note && <p className="tile-note">{note}</p>}
     </div>
