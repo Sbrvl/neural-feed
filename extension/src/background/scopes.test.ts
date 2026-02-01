@@ -5,6 +5,7 @@ import {
   isExcluded,
   isPaused,
   loadTrackingSettings,
+  syncTimeZone,
   trackingSettings,
   type TrackingSettings,
 } from './scopes';
@@ -48,6 +49,17 @@ describe('tracking settings', () => {
       pausedUntil: 5,
     });
     expect(await loadTrackingSettings()).toMatchObject({ bedtimeMinute: 23 * 60, pausedUntil: 5 });
+  });
+
+  it('records the zone at first run and adopts a changed one with a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(syncTimeZone('Europe/Paris')).resolves.toBe('Europe/Paris');
+    expect((await loadTrackingSettings()).timeZone).toBe('Europe/Paris');
+    await syncTimeZone('Europe/Paris');
+    expect(warn).not.toHaveBeenCalled();
+    await syncTimeZone('America/New_York');
+    expect((await loadTrackingSettings()).timeZone).toBe('America/New_York');
+    expect(warn).toHaveBeenCalledOnce();
   });
 
   it('excludes listed domains and sensitive categories', () => {
