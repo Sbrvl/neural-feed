@@ -140,7 +140,9 @@ def test_backend_patches_at_init_and_loads_lazily(
 
     first = backend.predict(tmp_path / "clip.mp4", "audiovisual")
     backend.predict(tmp_path / "clip.mp4", "audiovisual")
-    assert upstream.model.loads == [{"repo": "facebook/tribev2", "cache_folder": str(tmp_path / "features")}]
+    assert upstream.model.loads == [
+        {"repo": "facebook/tribev2", "cache_folder": str(tmp_path / "features")}
+    ]
     assert first.values.dtype == np.float32
     assert first.values.shape == (7, FSAVERAGE5_VERTICES)
     assert first.step_s == pytest.approx(1.49)
