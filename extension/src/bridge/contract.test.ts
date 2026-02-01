@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { performance } from 'node:perf_hooks';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ import { createRollupScheduler } from '../background/rollups';
 import { rulesItem } from '../focus/store';
 import { openDatabase } from '../storage/db';
 import { createDesktopBridge, desktopConnected } from './bridge';
+import { configConflictItem, configSyncItem } from './config';
 import type { NativePort } from './connection';
 
 /**
@@ -28,7 +30,24 @@ const FIXTURE = JSON.parse(
 const TZ = 'UTC';
 const NOW = 1_766_150_422_000 + 3_600_000;
 const DAY = dayKey(NOW, TZ);
-const RULE = { id: 'r1', domain: 'reddit.com', kind: 'block', enabled: true, createdAt: 1 };
+const RULE = {
+  id: 'r1',
+  domain: 'reddit.com',
+  kind: 'block',
+  enabled: true,
+  createdAt: 1,
+} as const;
+const OTHER = { id: 'r2', domain: 'x.com', kind: 'block', enabled: true, createdAt: 2 } as const;
+const MINE = {
+  id: 'r3',
+  domain: 'tiktok.com',
+  kind: 'block',
+  enabled: true,
+  createdAt: 3,
+} as const;
+
+/** How long each host process lived, spawn to exit, in milliseconds. */
+const lifetimes: number[] = [];
 
 /** Chrome's side of native messaging: frames of a 32-bit native-order length, then JSON. */
 function hostPort(host: string, env: Record<string, string>): NativePort {
@@ -36,6 +55,7 @@ function hostPort(host: string, env: Record<string, string>): NativePort {
     env,
     stdio: ['pipe', 'pipe', 'ignore'],
   });
+  const spawned = performance.now();
   const messages: ((message: unknown) => void)[] = [];
   const exits: (() => void)[] = [];
   let buffer = Buffer.alloc(0);
@@ -50,6 +70,7 @@ function hostPort(host: string, env: Record<string, string>): NativePort {
     }
   });
   child.on('exit', () => {
+    lifetimes.push(performance.now() - spawned);
     for (const listener of exits) listener();
   });
   return {
@@ -81,8 +102,9 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
     'com.neuralfeed.desktop',
     'neuralfeed.sqlite3',
   );
+  // On stdin: a query can be larger than the command line allows.
   const sql = (query: string) =>
-    execFileSync('sqlite3', [store, query], { encoding: 'utf8' }).trim();
+    execFileSync('sqlite3', [store], { encoding: 'utf8', input: query }).trim();
 
   beforeAll(() => {
     fakeBrowser.reset();
@@ -117,7 +139,6 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
     });
     await bridge.start();
     expect(await desktopConnected.getValue()).toBe(true);
-
     expect(await (await db).count('visits')).toBe(FIXTURE.length);
     expect(sql('SELECT COUNT(*) FROM events WHERE acked_at IS NULL')).toBe('0');
     // An empty app takes the extension's config as revision 1.
@@ -125,8 +146,12 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
       expect(sql('SELECT revision FROM browser_config')).toBe('1');
     });
 
+    // Each session ends with the host process: nothing stays running between them.
+    await vi.waitFor(() => {
+      expect(lifetimes).toHaveLength(1);
+    });
     await rollups.flush();
-    await bridge.sync();
+    await bridge.start();
     expect(sql(`SELECT scope || ':' || closed FROM rollups WHERE day = '${DAY}'`)).toBe(
       'desktop:0',
     );
@@ -136,14 +161,45 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
     expect(stored.attendedMs).toBe(FIXTURE.reduce((sum, e) => sum + e.endedAt - e.startedAt, 0));
     expect(sql(`SELECT COUNT(*) FROM summaries WHERE day = '${DAY}'`)).toBe('1');
 
-    // An edit in the app reaches the extension after the host's next answer.
-    const config = JSON.stringify({ settings: {}, siteRules: [RULE], featureBlocks: {} });
-    sql(`UPDATE browser_config SET revision = revision + 1, config = '${config}'`);
-    await bridge.sync();
-    await vi.waitFor(async () => {
-      expect(await rulesItem.getValue()).toEqual([RULE]);
-    });
+    // An edit in the app over 1 MB comes in chunks and is applied in the next session.
+    const appEdit = (rules: unknown[], settings = {}) => {
+      const config = JSON.stringify({ settings, siteRules: rules, featureBlocks: {} });
+      sql(`UPDATE browser_config SET revision = revision + 1, config = '${config}'`);
+    };
+    appEdit([RULE], { note: 'x'.repeat(1_200_000) });
+    await bridge.start();
+    expect(await rulesItem.getValue()).toEqual([RULE]);
+    expect(await configSyncItem.getValue()).toMatchObject({ revision: 2 });
 
+    // A tie: both sides edit revision 2 between sessions. The app's edit lands and the local
+    // one goes on top as revision 4.
+    appEdit([RULE, OTHER]);
+    await rulesItem.setValue([RULE, MINE]);
+    await bridge.start();
+    const rules = (revision: string) => {
+      expect(sql('SELECT revision FROM browser_config')).toBe(revision);
+      return (
+        JSON.parse(sql('SELECT config FROM browser_config')) as { siteRules: { id: string }[] }
+      ).siteRules.map((rule) => rule.id);
+    };
+    expect(rules('4')).toEqual(['r1', 'r2', 'r3']);
+    expect(await rulesItem.getValue()).toEqual([RULE, OTHER, MINE]);
+    expect(await configConflictItem.getValue()).toBeNull();
+
+    // The app is reset: a new store with a new id and no config gets the extension's.
+    const oldStore = sql("SELECT value FROM meta WHERE key = 'store_id'");
+    rmSync(store);
+    await bridge.start();
+    const newStore = sql("SELECT value FROM meta WHERE key = 'store_id'");
+    expect(newStore).not.toBe(oldStore);
+    expect(rules('1')).toEqual(['r1', 'r2', 'r3']);
+    expect(await configSyncItem.getValue()).toMatchObject({ revision: 1, storeId: newStore });
+
+    // One host process per session, each gone within seconds.
+    await vi.waitFor(() => {
+      expect(lifetimes).toHaveLength(5);
+    });
+    expect(Math.max(...lifetimes)).toBeLessThan(5_000);
     await bridge.stop();
     (await db).close();
   });
