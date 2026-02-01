@@ -1,0 +1,94 @@
+# Decisions
+
+Each decision was put to five independent reviewers (staff engineer, product designer, security reviewer, recruiter reading the repo, skeptical heavy-scrolling user) with `docs/research.md` as shared evidence. Where they disagreed, the reasoning for the pick is given. Format: decision, pick, why, rejected options.
+
+## D1. No absolute "brain rot" score
+
+**Pick:** the headline number is a descriptive ratio of the model's output, relative to the user's own feed: *predicted sensory-network share vs your usual* (e.g. "+18% vs your usual"), computed against the median of the last 50 clips. Sensory share is (visual + somatomotor) / (sum of the seven Schaefer-2018 networks), using the 200-parcel, 7-network atlas projected to fsaverage5 with nilearn `vol_to_surf`. It describes the model's prediction; it is not shown to track anything about the viewer. Until 10 clips exist the UI shows "Calibrating · 4 of 10", never a number. The phrase "brain rot" appears only once, in the README's motivation, as a cultural reference.
+
+**Known confound:** arXiv 2607.01400 found TRIBE's signal no better than loudness or motion baselines, so sensory share may largely track on-screen motion and audio energy. `docs/evals.md` therefore includes a baseline eval that correlates sensory share with simple motion and loudness features on fixed clips and reports it; the UI and docs state the confound.
+
+**Why:** absolute TRIBE outputs are not meaningful and the signal does not predict viewing behaviour (arXiv 2607.01400; tribe-social pilot). All five reviewers rejected a 0-10 rot score; the recruiter called it a tab-closer, the skeptic said they would screenshot it as a joke. Sensory share (visual + somatomotor as a share of total network magnitude) is the most literal cortical quantity and needs no reverse inference.
+
+**Rejected:** keep 0-10 (indefensible); "Reflective vs Sensory" balance (labelling DMN as "reflective" is reverse inference); no number at all (the brief asks for one glance, one number).
+
+## D2. Capture: an explicit session, visibly recording
+
+**Pick:** the user starts a session from the popup or `Alt+Shift+R`. Clips are segmented automatically while it runs. Recording shows in three places (badge dot with clip count, Chrome's capture indicator, popup strip with timer). The session auto-stops after 20 minutes, when the tab leaves an allowlisted origin, or when the tab closes. Tab audio is routed back so the user still hears it.
+
+**Why:** tabCapture requires a gesture anyway; Chrome Web Store wants prominent disclosure; the lowest-risk reading of platform terms is user-started, one tab, transient. The security reviewer found today's capture keeps running if the tab navigates to another site: auto-stop fixes that.
+
+**Rejected:** a click per clip (kills the product, all reviewers); silent continuous capture (consent and ToS risk).
+
+## D3. Demo mode by default; servers are opt-in
+
+**Pick:** first run defaults to demo mode, which needs no network: bundled sample results drive the real UI. "Use a server" takes a URL and key, requests host permission for that one origin at runtime, and tests the connection. The maintainer's hosted Space is not a silent default.
+
+**Why:** security (no silent data processor, no GPU abuse), skeptic ("let me see it work before I trust it"), product (instant first value).
+
+## D4. "Fully local" means your own machine, honestly
+
+**Pick:** the service has two backends behind one interface: `tribe` (real model, NVIDIA GPU with 24 GB+ in practice) and `mock` (deterministic synthetic predictions run through the real scoring code). `docker compose up` starts the mock backend on localhost; `docker compose --profile gpu up` runs the real model. The extension then talks only to localhost.
+
+**Why:** TRIBE v2 cannot run in the browser or on CPU at usable speed. Claiming otherwise would be false.
+
+## D5. One image, any container host
+
+**Pick:** a FastAPI app factory holds all logic and one Dockerfile serves it. The same image runs locally (`docker compose`), on any GPU container host, or as a Hugging Face **Docker** Space (mock backend on free CPU hardware for a public demo; real backend only on paid GPU hardware). Upstream fixes are isolated in one `tribe_compat` module, each linked to its upstream issue, with tribev2 pinned to a commit.
+
+**Rejected:** a Gradio wrapper for ZeroGPU. ZeroGPU requires the Gradio SDK, upstream issue #24 reports TRIBE failing on ZeroGPU, and CI cannot test it. It moves to the roadmap. (Review of PR #1.)
+
+## D6. Scoring as a versioned, pure package
+
+**Pick:** `neuralfeed_scoring` is pure NumPy with the atlas passed in as a label array, so tests use a synthetic atlas and need no downloads. `SCORING_VERSION` (semver) ships in every response. Legacy aliases (`brain_rot`, `reward`, `hijack_index`, `health_score`...) are removed: there are no external clients and the extension is rewritten in the same series. Regression tests pin outputs for fixed seeded inputs; any change to them requires a version bump.
+
+## D7. Data stays on the device; the server keeps nothing on disk
+
+**Pick:** results live in IndexedDB (history outgrows the 10 MB `storage.local` quota); settings and session state in `chrome.storage`. The server writes each clip to a private temp dir, deletes it in `finally`, and never logs clip content or URLs. Server-generated HTML (`viewer_html`) is removed from the API; the server returns numbers only.
+
+## D8. Content-hash cache: scoped to the request that made it
+
+**Pick:** in-memory LRU of *scores only*, keyed by SHA-256 of (`clip_id` ‖ clip bytes), 1 h TTL, bounded size. `clip_id` is a random UUID the extension generates per clip, so only the client that uploaded a clip can hit its entry. Its job is to make retries (for example after a timeout once inference already ran) return the stored result instead of running the GPU twice.
+
+**Why:** the brief asked for content-hash caching. Reviewers showed that a cache keyed by bytes alone (even with a deployment-wide secret) lets one user learn, by response time, that another user uploaded the same clip. Binding the key to the client's random clip id removes that, and hashing the bytes still guarantees a retry with different content is not served a stale result. (Review of PR #1.)
+
+## D9. Throughput: a bounded queue, not fake batching
+
+**Pick:** one GPU worker drains a bounded asyncio queue; when full, the API returns 503 with `Retry-After`. The extension keeps its own persisted queue with exponential backoff and retries only on 429/503/network errors, never on 4xx.
+
+**Why:** TRIBE processes one clip timeline per call; cross-request batching would need upstream changes and would not help a single-GPU deployment. Saying "batching" without it would be dishonest.
+
+## D10. Auth, limits and hardening
+
+- One shared key per deployment, `Authorization: Bearer`, compared with `hmac.compare_digest`. The service refuses to start without a key unless the backend is `mock`.
+- CORS restricted to configured `chrome-extension://` origins (documented as not being auth).
+- Upload cap 25 MB enforced while streaming; WebM magic bytes checked; ffprobe duration ≤ 90 s (upstream #85).
+- ffmpeg runs with `-nostdin -protocol_whitelist file`, a timeout, and a per-request temp dir.
+- Rate limit per client with `limits` in memory; generic 500s with a request id; `/docs` off in production.
+- Extension: message sender checks, no `innerHTML` with server data, response validated with zod before storage.
+
+## D11. Extension stack
+
+**Pick:** WXT + TypeScript strict + React for popup, onboarding and dashboard, `@webext-core/messaging` for a typed message protocol, `@wxt-dev/storage` for settings, zod at trust boundaries, Vitest with WXT's fake browser.
+
+**Why React over Preact or vanilla:** one mental model across three surfaces, and it is the stack the maintainer works in; the ~45 KB cost is irrelevant for locally loaded extension pages. Plasmo is unmaintained; plain Vite means hand-rolling the manifest.
+
+## D12. Per-platform adapters
+
+**Pick:** one adapter per platform (Instagram, TikTok, YouTube Shorts) implementing `detectClipChange` and `clipId`, each with DOM-fixture tests. Selectors live only in adapters, so a site change is a one-file fix.
+
+## D13. What we deliberately do not add
+
+PostgreSQL/pgvector, LangGraph/Agents SDK, Langfuse/LangSmith and an MCP server were all considered. There is no LLM step, no multi-user server state and no retrieval, so each would be decoration. Structured JSON logs (structlog) with request ids cover observability. An MCP tool that lets an assistant query *local* history is on the roadmap, not in code. "Evals" for this project are the scoring regression suite and fixed-input thresholds (see `docs/evals.md`).
+
+## D14. Licensing
+
+**Pick:** MIT for this repository's code. `NOTICE` states that TRIBE v2 is CC BY-NC 4.0, that its text features use Llama 3.2 ("Built with Llama"), and that any deployment running the model must therefore be non-commercial. Weights are never redistributed: they download at runtime, the real backend needs the operator's own `HF_TOKEN` with the Llama 3.2 license accepted, and no published image contains them. `tribe_compat` contains only original code (runtime patches that call upstream objects); if it ever copies upstream code, that file must carry a CC BY-NC header. The README carries the citation.
+
+## D15. Naming and tone
+
+Keep "NeuralFeed" (one spelling everywhere). Copy follows the Linear Method: short declarative sentences, no invented terms, no hype. Every result carries "Model estimate, not a measurement."
+
+## D16. Design system
+
+Inter (UI) and JetBrains Mono (values), bundled locally — no Google Fonts request, which would contradict the privacy promise. One accent (indigo `#4D5BCE` / dark `#8C97F0`); red only means "recording". Warm-neutral light palette, near-black dark palette, 4 px spacing grid, radii 6/10, motion 150-250 ms `cubic-bezier(0.2, 0, 0, 1)`, `prefers-reduced-motion` respected. Boards: Muji (palette, restraint), Pentagram (type scale), Linear (popup density, shortcuts), Notion (dashboard sections), Duolingo (three-step onboarding pacing), Apple (calm count-up and panel motion).
