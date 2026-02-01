@@ -50,6 +50,12 @@ export const DWELL_BUCKET_EDGES_MS = [
   0, 1_000, 2_000, 3_000, 5_000, 10_000, 20_000, 30_000, 60_000, 120_000, 300_000,
 ] as const;
 
+/** A lowercase domain name, ASCII or punycode; DomainSchema in domain.ts is built on it. */
+export const DOMAIN_PATTERN =
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
+export const isDomain = (value: string): boolean =>
+  value.length <= 253 && DOMAIN_PATTERN.test(value);
+
 export const PLATFORMS = ['youtube', 'tiktok', 'instagram', 'linkedin', 'x', 'reddit'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
