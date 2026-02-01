@@ -62,7 +62,7 @@ export function SettingsView() {
             <CompanionCard />
           </Group>
 
-          <Group id="goals" title="Goals" sub="Progress shows in the popup. Crossing a goal asks, it never blocks.">
+          <Group id="goals" title="Goals" sub="Crossing a goal asks; it never blocks. A site with a daily limit has its nudge step there, in Limits, instead of a goal.">
             <ul className="goals">
               {GOALS.map((g) => (
                 <li key={g.id} className="goal-row">

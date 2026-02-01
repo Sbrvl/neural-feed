@@ -147,7 +147,7 @@ export const TODAY_SPANS: Span[] = [
   span('10:05', '11:48', 'create', 'github.com'), span('11:48', '12:05', 'communicate', 'mail.google.com'), feed('12:30', '12:51', 'scroll', 'tiktok.com', 131, 0.95, 'pass-time'),
   span('13:10', '13:58', 'learn', 'developer.mozilla.org'), feed('14:02', '14:40', 'watch', 'youtube.com', 9, 0.6), span('15:20', '16:35', 'create', 'figma.com'),
   feed('16:35', '16:50', 'scroll', 'x.com', 118, 0.28), span('17:05', '17:40', 'deep-read', 'stratechery.com'), span('17:45', '18:20', 'other', 'amazon.co.uk'),
-  feed('18:22', '18:40', 'scroll', 'linkedin.com', 104, 0.61, 'check'),
+  feed('18:20', '18:40', 'scroll', 'linkedin.com', 116, 0.61, 'check'),
 ];
 
 /** A typical Saturday: the median of the last four, drawn faintly behind today. */
@@ -475,7 +475,7 @@ export const TODAY = {
     .sort((a, b) => b[1] - a[1]),
   /** Mode changes lasting at least 30 s, per hour on screen (the core's rule). */
   switchesPerHour: 8,
-  /** The tab in front at 18:40: the LinkedIn visit that started at 18:22. */
+  /** The tab in front at 18:40: the LinkedIn visit that started at 18:20. */
   activeTab: 'linkedin' as PlatformId,
   afterBedtime: afterBedtime(TODAY_SPANS),
 };
@@ -552,9 +552,42 @@ export const DAYWEEK = { ...weekReadout(WEEK_DAYS, BROWSER_SWITCHES, activeOf(LA
 export const GOALS: Goal[] = [
   { id: 'active', label: 'Active share', scope: 'at least 40% a week', target: 40, current: Math.round(DAYWEEK.active * 100), unit: '%', direction: 'over', period: 'last week' },
   { id: 'focus', label: 'Focus blocks', scope: 'two a day', target: 2, current: summarise(TODAY_SPANS).focusBlocks, unit: 'blocks', direction: 'over', period: 'today' },
-  { id: 'tiktok-daily', label: 'TikTok', scope: 'up to 30 min a day', target: 30, current: todayOn('tiktok'), unit: 'min', direction: 'under', period: 'today' },
   { id: 'bedtime', label: 'After bedtime', scope: 'up to 60 min a week', target: 60, current: WEEK.afterBedtime, unit: 'min', direction: 'under', period: 'last week' },
 ];
+
+/**
+ * The goal-crossed nudge sample: the after-bedtime goal, which no limit covers, crossed during Week 50.
+ * Found by walking the week's feed time after 23:00 until it passes the goal.
+ */
+export const GOAL_NUDGE = (() => {
+  const goal = GOALS.find((g) => g.id === 'bedtime')!;
+  let used = 0;
+  for (const [day, spans] of WEEK_FEEDS.entries())
+    for (const s of spans) {
+      const late = afterBedtime([s]);
+      if (used + late >= goal.target) {
+        const at = Math.max(s.start, BEDTIME) + (goal.target - used);
+        return {
+          title: `That’s ${goal.target === 60 ? 'an hour' : minutes(goal.target)} after bedtime this week. Keep going?`,
+          body: `Your goal is up to ${goal.target} minutes a week.`,
+          when: `${WEEKDAYS_LONG[day]} ${DATES[day]}, ${clockOf(at)}, on ${s.site}`,
+          site: s.site,
+          day,
+          at,
+        };
+      }
+      used += late;
+    }
+  throw new Error('The after-bedtime goal was never crossed in Week 50');
+})();
+
+/** The scroll nudge comes 20 min into one feed visit (Settings: "after 20 minutes"). Both samples are visits from today. */
+export const SCROLL_NUDGE_AFTER = 20;
+const nudgeOn = (host: string) => {
+  const s = TODAY_SPANS.find((x) => x.site === host && len(x) >= SCROLL_NUDGE_AFTER)!;
+  return { site: host, at: s.start + SCROLL_NUDGE_AFTER, time: clockOf(s.start + SCROLL_NUDGE_AFTER), chosen: s.chosen! };
+};
+export const SCROLL_NUDGES = { tiktok: nudgeOn('tiktok.com'), linkedin: nudgeOn('linkedin.com') };
 
 const latest = WEEK_FEEDS.flatMap((d, day) => d.map((s) => ({ s, day, late: afterBedtime([s]) }))).sort((a, b) => b.late - a.late)[0]!;
 export const SUGGESTED_GOAL = {
@@ -637,20 +670,22 @@ export interface SiteRule {
   overrides: number;
   inFocusSessions: boolean;
   usedToday?: number;
+  /** Limit: a nudge comes first, at this many minutes. It takes the place of a goal on the same site, so one thing never brings both a nudge and a block. */
+  warnAt?: number;
   /** When the rule was made; the week shown obeys every rule made before it. */
   since: string;
 }
 
 
 export const SITE_RULES: SiteRule[] = [
-  { id: 'r1', domain: 'tiktok.com', kind: 'limit', minutes: 30, overrides: 1, inFocusSessions: true, usedToday: todayOn('tiktok'), since: '14 Dec' },
+  { id: 'r1', domain: 'tiktok.com', kind: 'limit', minutes: 30, overrides: 1, inFocusSessions: true, usedToday: todayOn('tiktok'), warnAt: 20, since: '14 Dec' },
   { id: 'r2', domain: 'x.com', kind: 'schedule', days: 'Weekdays', from: '09:00', to: '12:00', overrides: 2, inFocusSessions: true, since: '30 Nov' },
   { id: 'r3', domain: 'linkedin.com', kind: 'schedule', days: 'Weekdays', from: '09:00', to: '17:00', overrides: 0, inFocusSessions: true, since: '30 Nov' },
   { id: 'r4', domain: 'news.ycombinator.com', kind: 'block', overrides: 0, inFocusSessions: true, since: '18 Nov' },
 ];
 
 export const ruleSummary = (r: SiteRule): string =>
-  r.kind === 'block' ? 'Always blocked' : r.kind === 'limit' ? `${r.minutes} min a day` : `${r.days}, ${r.from}–${r.to}`;
+  r.kind === 'block' ? 'Always blocked' : r.kind === 'limit' ? `${r.minutes} min a day${r.warnAt ? `, a nudge at ${r.warnAt}` : ''}` : `${r.days}, ${r.from}–${r.to}`;
 
 export interface PlatformControl { id: string; label: string; note?: string; on: boolean }
 /**
