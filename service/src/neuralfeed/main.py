@@ -8,11 +8,12 @@ from neuralfeed.api import create_app
 from neuralfeed.backends import InferenceBackend, MockBackend
 from neuralfeed.logs import configure_logging
 from neuralfeed.settings import Settings
-from neuralfeed.tribe import TribeBackend
 
 
 def build_backend(settings: Settings) -> InferenceBackend:
     if settings.backend == "tribe":
+        from neuralfeed.tribe import TribeBackend  # noqa: PLC0415 - needs the tribe extra
+
         return TribeBackend(settings.tribe_cache_dir, transcribe=settings.tribe_transcribe)
     return MockBackend()
 
