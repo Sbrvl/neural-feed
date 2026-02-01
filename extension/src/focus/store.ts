@@ -127,6 +127,49 @@ export async function setSwitch(id: SwitchId, on: boolean, now = Date.now()): Pr
   await recordChange(id, on, now);
 }
 
+/**
+ * Replaces the rules, switches and focus list at once, as a config from the Mac app does: one
+ * write per store, and the turned on and off records the single edits would have made.
+ */
+export async function replaceFocusConfig(
+  target: {
+    rules: readonly SiteRule[];
+    switches: readonly SwitchId[];
+    focusList: readonly string[];
+  },
+  now = Date.now(),
+): Promise<void> {
+  const rules = SiteRulesSchema.parse(target.rules);
+  const focusList = [...new Set(z.array(RuleDomainSchema).parse(target.focusList))];
+  const [oldRules, oldSwitches, changes] = await Promise.all([
+    rulesItem.getValue(),
+    switchesItem.getValue(),
+    changesItem.getValue(),
+  ]);
+  const on = (list: readonly SiteRule[]) =>
+    new Set(list.filter((rule) => rule.enabled).map(ruleSubject));
+  const diff = (before: Set<string>, after: Set<string>) => [
+    ...[...before]
+      .filter((s) => !after.has(s))
+      .map((subject) => ({ subject, enabled: false, at: now })),
+    ...[...after]
+      .filter((s) => !before.has(s))
+      .map((subject) => ({ subject, enabled: true, at: now })),
+  ];
+  const recorded = [
+    ...diff(on(oldRules), on(rules)),
+    ...diff(new Set(oldSwitches), new Set(target.switches)),
+  ];
+  await Promise.all([
+    rulesItem.setValue(rules),
+    switchesItem.setValue([...target.switches]),
+    focusListItem.setValue(focusList),
+    ...(recorded.length > 0
+      ? [changesItem.setValue([...changes, ...recorded].slice(-MAX_CHANGES))]
+      : []),
+  ]);
+}
+
 export async function setFocusList(domains: readonly string[]): Promise<void> {
   await focusListItem.setValue([...new Set(z.array(RuleDomainSchema).parse(domains))]);
 }
