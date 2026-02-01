@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Notice } from './Notice';
 import { checkServer } from './server-connection';
 
 interface ServerFieldsProps {
@@ -13,6 +14,11 @@ type TestState =
 /** Server URL, API key and a connection test with clear success and error states. */
 export function ServerFields({ serverUrl, apiKey, onChange }: ServerFieldsProps) {
   const [test, setTest] = useState<TestState>({ kind: 'idle' });
+  // A result describes the values it tested; editing them makes it stale.
+  const change = (patch: { serverUrl?: string; apiKey?: string }) => {
+    setTest({ kind: 'idle' });
+    onChange(patch);
+  };
   const runTest = () => {
     setTest({ kind: 'testing' });
     void checkServer({ serverUrl, apiKey }).then((check) => {
@@ -20,7 +26,7 @@ export function ServerFields({ serverUrl, apiKey, onChange }: ServerFieldsProps)
         kind: 'done',
         ok: check.ok,
         message: check.ok
-          ? `Server reachable: ${check.info.backend} backend, scoring ${check.info.scoring_version}. The key is checked on the first upload.`
+          ? `Connected: ${check.info.backend} backend, scoring ${check.info.scoring_version}. ${check.apiKey ? 'Key accepted.' : 'No key needed.'}`
           : check.message,
       });
     });
@@ -35,19 +41,21 @@ export function ServerFields({ serverUrl, apiKey, onChange }: ServerFieldsProps)
           value={serverUrl}
           placeholder="http://localhost:8000"
           onChange={(event) => {
-            onChange({ serverUrl: event.target.value });
+            change({ serverUrl: event.target.value });
           }}
         />
       </label>
       <label className="field">
-        API key
+        <span>
+          API key <span className="field-hint">(leave empty if your server has none)</span>
+        </span>
         <input
           className="input"
           type="password"
           autoComplete="off"
           value={apiKey}
           onChange={(event) => {
-            onChange({ apiKey: event.target.value });
+            change({ apiKey: event.target.value });
           }}
         />
       </label>
@@ -60,11 +68,7 @@ export function ServerFields({ serverUrl, apiKey, onChange }: ServerFieldsProps)
         >
           {test.kind === 'testing' ? 'Testing…' : 'Test connection'}
         </button>
-        {test.kind === 'done' && (
-          <p className={test.ok ? 'notice notice-success' : 'notice notice-error'} role="status">
-            {test.message}
-          </p>
-        )}
+        {test.kind === 'done' && <Notice ok={test.ok}>{test.message}</Notice>}
       </div>
     </div>
   );
