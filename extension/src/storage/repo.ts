@@ -19,7 +19,16 @@ import { addDays, dayKey, dayStart, type DayKey } from '../core/time';
 import type { Database } from './db';
 
 /** Every store one ingest transaction writes. */
-export const INGEST_STORES = ['items', 'impressions', 'sessions', 'visits', 'daily'] as const;
+export const INGEST_STORES = [
+  'batches',
+  'items',
+  'impressions',
+  'sessions',
+  'visits',
+  'daily',
+] as const;
+/** Batch ids are remembered this long; a content script resends a batch within seconds. */
+export const SEEN_BATCH_TTL_MS = 86_400_000;
 
 type Schema = Database extends IDBPDatabase<infer S> ? S : never;
 export type IngestTransaction = IDBPTransaction<
@@ -54,6 +63,8 @@ export interface PreparedActivity {
 
 /** A validated batch with its text already classified and dropped (D22). */
 export interface PreparedBatch {
+  /** The page's batch id: a batch already written is skipped whole. */
+  id: string;
   scope: BatchScope;
   items: FeedItem[];
   impressions: ImpressionEvent[];
@@ -61,6 +72,7 @@ export interface PreparedBatch {
 }
 
 export interface RepoDeps {
+  now: number;
   timeZone: string;
   newId(): string;
   refreshRollups: RollupRefresher;
@@ -193,8 +205,23 @@ export async function writeBatch(
   db: Database,
   batch: PreparedBatch,
   deps: RepoDeps,
-): Promise<void> {
+): Promise<{ stored: boolean }> {
   const tx = db.transaction([...INGEST_STORES], 'readwrite');
+  // Checked and recorded in the same transaction as the writes, so a batch is written exactly once.
+  const seen = tx.objectStore('batches');
+  if ((await seen.getKey(batch.id)) !== undefined) {
+    await tx.done;
+    return { stored: false };
+  }
+  await seen.add({ id: batch.id, receivedAt: deps.now });
+  const expired = IDBKeyRange.upperBound(deps.now - SEEN_BATCH_TTL_MS, true);
+  for (
+    let cursor = await seen.index('byReceivedAt').openCursor(expired);
+    cursor !== null;
+    cursor = await cursor.continue()
+  )
+    await cursor.delete();
+
   const keys = new Map<string, RollupKey>();
   const touch = (day: DayKey) => keys.set(day, { day, scope: batch.scope });
   const sessions = batch.scope === 'web' ? null : new SessionCursor(tx, batch.scope, deps);
@@ -269,4 +296,5 @@ export async function writeBatch(
   }
   await deps.refreshRollups(tx, [...keys.values()]);
   await tx.done;
+  return { stored: true };
 }
