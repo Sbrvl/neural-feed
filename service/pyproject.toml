@@ -6,15 +6,21 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "fastapi>=0.115",
+    "limits>=4.0",
     "numpy>=2.0",
     "pydantic>=2.10",
+    "pydantic-settings>=2.8",
+    "python-multipart>=0.0.20",
     "structlog>=24.4",
+    "uvicorn[standard]>=0.34",
 ]
 
 [dependency-groups]
 # Only needed to rebuild the packaged atlas file from the CBIG annotations.
 atlas = ["nibabel>=5.3"]
 dev = [
+    "httpx>=0.28",
     "mypy>=1.15",
     "pytest>=8.3",
     "ruff>=0.11",
