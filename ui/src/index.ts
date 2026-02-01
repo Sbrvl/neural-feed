@@ -25,6 +25,7 @@ export {
   type Direction,
 } from './format';
 export { applyTheme, useResolvedTheme, useTheme, type ThemePreference } from './theme';
+export { THEME_CACHE_KEY } from './theme-boot';
 export {
   DataSourceProvider,
   useData,

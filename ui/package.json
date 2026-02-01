@@ -9,6 +9,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./theme-boot": "./src/theme-boot.ts",
     "./charts": "./src/charts/index.ts",
     "./styles.css": "./src/styles/index.css"
   },
