@@ -42,3 +42,4 @@ jobs:
           name: neuralfeed-extension
           path: extension/.output/*.zip
           if-no-files-found: error
+          include-hidden-files: true
