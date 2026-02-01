@@ -7,8 +7,9 @@ whenever a platform changes its layout.
 
 The adapters in `extension/src/adapters/<platform>/` are tested against synthetic fixtures. The
 smoke snippet runs the same code on the page you have open, so you can check that the live
-layout still matches. It only reads the page and prints counts, keys, sources and formats. It
-never prints post text (only its length) and never changes the page.
+layout still matches. It only reads the page and prints counts, keys, sources and formats, author handles as hashes
+and post text as a length. It never prints post text, handles or the URL, and never changes the
+page.
 
 1. Build the snippet:
 
@@ -33,6 +34,11 @@ What to look for everywhere:
 - `withAuthor` and `withText` are close to the identified count.
 - Scroll, open "see more" on a post, run the snippet again: that sample shows `expanded: true`.
 - The same post keeps the same key when you run the snippet twice.
+
+Labels (Sponsored, Suggested, Follow, LinkedIn's "… likes this" headers) are read from per-language
+tables for en, fr, de, es, pt, it and nl in `extension/src/adapters/labels.ts`. On a page in another
+language, items whose source depends on a label show `unknown`. If you use one of the covered
+languages other than English, check that sponsored and suggested items are still recognised.
 
 Record what you saw in the platform's row of the PR or issue that asked for the check.
 

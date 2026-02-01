@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { hashHandle } from '../core/domain';
 import { FEED_ADAPTERS, feedAdapterFor } from './feed';
 import home from './linkedin/fixtures/foryou.html?raw';
 import { smokeReport } from './smoke';
@@ -39,12 +40,13 @@ describe('smokeReport', () => {
       key: 'linkedin:expandedK1aZ9fakeKeyNetwork',
       source: 'followed',
       format: 'text',
-      author: 'in/ada-example',
+      authorHash: hashHandle('linkedin', 'in/ada-example'),
       mediaMs: undefined,
       textChars: 69,
       expanded: false,
     });
     expect(JSON.stringify(report)).not.toContain('offline mode');
+    expect(JSON.stringify(report)).not.toContain('ada-example');
   });
 
   it('reports nothing on sites without an adapter', () => {
