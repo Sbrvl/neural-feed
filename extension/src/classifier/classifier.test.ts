@@ -6,7 +6,7 @@ import { TopicIdSchema } from '../core/domain';
 import { TOPIC_IDS, UNCLASSIFIED } from '../core/taxonomy';
 import { createTopicClassifier, parseClassifierAssets, type ClassifierAssets } from './classifier';
 import reference from './fixtures/reference.json';
-import { isEnglish, type LanguageDetection } from './language';
+import { isConfidentlyNotEnglish, type LanguageDetection } from './language';
 import { dot, MODEL_FORMAT_VERSION, normalize, parseEmbeddingMatrix } from './model';
 import { nearestTopic } from './topics';
 import { normalizeBert, splitWords } from './wordpiece';
@@ -27,7 +27,10 @@ const { embedder, centroids } = parseClassifierAssets(assets);
 const vocab = (assets.tokenizer as { vocab: string[] }).vocab;
 
 const english: LanguageDetection = { languages: [{ language: 'en', percentage: 97 }] };
-const french: LanguageDetection = { languages: [{ language: 'fr', percentage: 90 }] };
+const french: LanguageDetection = {
+  isReliable: true,
+  languages: [{ language: 'fr', percentage: 90 }],
+};
 
 describe('parity with the Python model2vec reference', () => {
   it('has 50 tokenizer strings and 20 embedding strings', () => {
@@ -142,23 +145,44 @@ describe('parseEmbeddingMatrix', () => {
   });
 });
 
-describe('isEnglish', () => {
-  it.each<[LanguageDetection, boolean]>([
-    [english, true],
-    [{ languages: [{ language: 'en-GB', percentage: 60 }] }, true],
-    [french, false],
+describe('isConfidentlyNotEnglish', () => {
+  it.each<[string, LanguageDetection, boolean]>([
+    ['English', english, false],
+    ['a regional English', { languages: [{ language: 'en-GB', percentage: 60 }] }, false],
+    ['nothing detected', { isReliable: false, languages: [] }, false],
     [
+      'undetermined',
+      { isReliable: false, languages: [{ language: 'und', percentage: 100 }] },
+      false,
+    ],
+    [
+      'an unreliable guess',
+      { isReliable: false, languages: [{ language: 'fr', percentage: 55 }] },
+      false,
+    ],
+    [
+      'a reliable French answer',
+      { isReliable: true, languages: [{ language: 'fr', percentage: 60 }] },
+      true,
+    ],
+    [
+      'a high-share German answer',
+      { isReliable: false, languages: [{ language: 'de', percentage: 90 }] },
+      true,
+    ],
+    [
+      'mostly German beside some English',
       {
+        isReliable: true,
         languages: [
           { language: 'en', percentage: 30 },
           { language: 'de', percentage: 70 },
         ],
       },
-      false,
+      true,
     ],
-    [{ languages: [] }, false],
-  ])('%j is English: %s', (detection, expected) => {
-    expect(isEnglish(detection)).toBe(expected);
+  ])('%s -> %s', (_, detection, expected) => {
+    expect(isConfidentlyNotEnglish(detection)).toBe(expected);
   });
 });
 
@@ -191,6 +215,20 @@ describe('createTopicClassifier', () => {
     expect(first).toMatchObject({ topic: 'sports', model: centroids.model });
     expect(second.topic).toBe('food_drink');
     expect(loadAssets).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, LanguageDetection]>([
+    ['nothing', { isReliable: false, languages: [] }],
+    ['und', { isReliable: false, languages: [{ language: 'und', percentage: 100 }] }],
+    [
+      'an unreliable Spanish guess',
+      { isReliable: false, languages: [{ language: 'es', percentage: 50 }] },
+    ],
+  ])('classifies a tweet-length text when CLD reports %s', async (_, detection) => {
+    const { classifier } = make(detection);
+    expect((await classifier.classify('new pb on deadlifts today 🏋️ #gymtok')).topic).not.toBe(
+      UNCLASSIFIED,
+    );
   });
 
   it('leaves other languages and empty text unclassified', async () => {
