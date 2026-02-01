@@ -8,7 +8,7 @@
 import { performance } from 'node:perf_hooks';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { TOPICS } from '../../extension/src/core/taxonomy.ts';
+import { TOPICS } from '@neuralfeed/core/taxonomy';
 import { MODEL_DIR, MODEL_FILE, TOKENIZER_FILE } from './build-model.ts';
 import { LABELS, loadDataset } from './dataset.ts';
 import { predictTopic } from '../../extension/src/classifier/topics.ts';

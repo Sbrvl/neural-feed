@@ -55,7 +55,7 @@ in the same format; its entries win:
 }
 ```
 
-Categories and modes are the extension's (`extension/src/core/domain.ts`); a test fails if they
+Categories and modes are the shared core's (`packages/core/src/domain.ts`); a test fails if they
 drift apart. Restart the app after editing the file. If the file has a mistake, the app uses the
 bundled list and the panel says so ("apps.json has an error at line N; using defaults"). The
 same goes for `settings.json`, whose broken copy is kept as `settings.json.invalid`.

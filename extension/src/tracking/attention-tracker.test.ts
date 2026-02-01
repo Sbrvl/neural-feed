@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import * as fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ContentEventSchema, MIN_IMPRESSION_MS, type ContentEvent } from '../core/domain';
+import { ContentEventSchema, MIN_IMPRESSION_MS, type ContentEvent } from '@neuralfeed/core/domain';
 import { ACTIVITY_EVERY_MS, MAX_TICK_CREDIT_MS, MEASURE_AFTER_MS } from './attention-tracker';
 import { TYPING_MIN_KEYSTROKES } from './activity';
 import type { CategoryLookup } from './domains';

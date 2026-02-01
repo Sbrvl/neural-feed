@@ -1,5 +1,5 @@
-import type { Format, Source } from '../../core/domain';
-import { PLATFORM_ORIGINS, platformForHost } from '../../core/hosts';
+import type { Format, Source } from '@neuralfeed/core/domain';
+import { PLATFORM_ORIGINS, platformForHost } from '@neuralfeed/core/hosts';
 import type { PlatformAdapter } from '../types';
 import {
   capture,
