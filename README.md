@@ -154,7 +154,7 @@ Each number is a tested pure function in `packages/core` and returns no value, r
 - **Performance budgets, measured.** The Mac app with its window closed uses 0.05% CPU (budget 0.3%) and 74 to 77 MB of memory (budget 80 MB). The shared UI package is 64.8 kB gzipped, after dropping a 45 kB animation library for CSS. Numbers and methods: [docs/performance.md](docs/performance.md).
 - **Strict types everywhere**: TypeScript `strict` in every package, zod schemas on every message and stored record, and `clippy -D warnings` on the Rust.
 - **A pure core.** `packages/core` cannot import browser, storage, UI or Node APIs; its ESLint config and `tsconfig` enforce it, so the same metrics run in the extension and the Mac app.
-- **Zero network calls**, by design and by grep: no `fetch`, XHR or WebSocket in shipped code, and no HTTP client in the Rust.
+- **Zero network calls**, by design and by grep: the only `fetch` loads the topic model bundled in the extension package, so no request leaves the machine. No XHR or WebSocket in shipped code, and no HTTP client in the Rust.
 - **48 recorded decisions** in [docs/decisions.md](docs/decisions.md), each with the alternatives and why, including the ones that were reversed.
 
 ## Quickstart
