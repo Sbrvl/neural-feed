@@ -48,20 +48,9 @@ export const MATERIAL_CHANGE: Readonly<Record<MetricUnit, number>> = {
   count: 0.5,
   per_hour: 1,
 };
-/**
- * Today is compared on rates and shares only: totals such as feed time grow through the day, so
- * a morning would always look low against whole days.
- */
-export const TODAY_METRICS: readonly MetricId[] = [
-  'active_share',
-  'switches_per_hour',
-  'chosen_for_you',
-  'quick_skips',
-];
-
 const PASSIVE_MODES: readonly Mode[] = ['scroll', 'watch', 'communicate'];
 
-export type Period = 'today' | 'this week';
+export type Period = 'that day' | 'this week';
 export type ComparedWith = 'usual' | 'last week';
 
 export interface SentenceContext {
@@ -184,10 +173,10 @@ function finish(
   const totals = sumRollups(current);
   if (picked === null) {
     const next =
-      period === 'today'
+      period === 'that day'
         ? 'Comparisons start after a week of data.'
         : 'Comparisons start next week.';
-    const lead = period === 'today' ? 'Today so far' : 'This week so far';
+    const lead = period === 'that day' ? 'That day' : 'This week so far';
     return {
       state: 'first_week',
       sentence: `${lead}: ${summary(totals, values)}. ${next}`,
@@ -212,34 +201,62 @@ function finish(
   return { state: 'moved', sentence, movers, method };
 }
 
-const EMPTY: Readonly<Record<Period, string>> = {
+const EMPTY = {
   today: 'Nothing recorded yet today.',
+  day: 'Nothing was recorded that day.',
   'this week': 'Nothing recorded yet this week.',
 };
 
 export interface TodayInput {
-  /** Today's rollups, every scope. */
+  /** Today's rollups so far, every scope. */
   today: readonly DailyRollup[];
+  /** True when any earlier day has data, which decides between first_week and steady. */
+  hasHistory: boolean;
+}
+
+/**
+ * The Today readout, while the day is still running: a live summary and no comparison. Every
+ * number in a rollup builds up through the day in its own rhythm (work in the morning, feeds in
+ * the evening), and the rollups keep only attended time per hour, not modes or sources per hour,
+ * so no fair comparison with whole earlier days exists until the day closes; then `dayReadout`
+ * compares it.
+ */
+export function todayReadout({ today, hasHistory }: TodayInput): Readout {
+  if (!today.some(hasData))
+    return { state: 'empty', sentence: EMPTY.today, movers: [], method: null };
+  const next = hasHistory
+    ? 'It is compared with your usual once the day ends.'
+    : 'Comparisons start after a week of data.';
+  return {
+    state: hasHistory ? 'steady' : 'first_week',
+    sentence: `Today so far: ${summary(sumRollups(today), computeMetrics({ rollups: today }))}. ${next}`,
+    movers: [],
+    method: null,
+  };
+}
+
+export interface DayInput {
+  /** A day that has closed (past the 04:00 rollover), every scope. */
+  day: readonly DailyRollup[];
   /** One entry per earlier day, any order; the last 28 days is plenty. */
   previousDays: readonly (readonly DailyRollup[])[];
 }
 
 /**
- * The Today readout. Compares today's rates and shares with the median of earlier days by robust
- * z-score once MIN_DAYS_FOR_Z days of data exist; before that it shows totals only.
+ * The readout for a closed day, such as yesterday. Compares every number with the median of
+ * earlier whole days by robust z-score once MIN_DAYS_FOR_Z days of data exist; before that it
+ * shows totals only.
  */
-export function todayReadout({ today, previousDays }: TodayInput): Readout {
-  if (!today.some(hasData))
-    return { state: 'empty', sentence: EMPTY.today, movers: [], method: null };
-  const values = computeMetrics({ rollups: today });
-  const history = previousDays.filter((day) => day.some(hasData));
-  if (daysWithData(history.flat()) < MIN_DAYS_FOR_Z) return finish('today', today, values, null);
+export function dayReadout({ day, previousDays }: DayInput): Readout {
+  if (!day.some(hasData)) return { state: 'empty', sentence: EMPTY.day, movers: [], method: null };
+  const values = computeMetrics({ rollups: day });
+  const history = previousDays.filter((rollups) => rollups.some(hasData));
+  if (daysWithData(history.flat()) < MIN_DAYS_FOR_Z) return finish('that day', day, values, null);
   const ranked = rankByRobustZ(
     values,
     history.map((rollups) => computeMetrics({ rollups })),
-    TODAY_METRICS,
   );
-  return finish('today', today, values, {
+  return finish('that day', day, values, {
     movers: toMovers(ranked, values, MIN_MOVER_Z),
     method: 'robust_z',
     comparedWith: 'usual',
