@@ -25,8 +25,8 @@ const ring = arc<{ a0: number; a1: number }>()
   .endAngle((d) => d.a1);
 
 const smallRing = arc<{ a0: number; a1: number }>()
-  .innerRadius(190)
-  .outerRadius(330)
+  .innerRadius(170)
+  .outerRadius(350)
   .cornerRadius(30)
   .startAngle((d) => d.a0)
   .endAngle((d) => d.a1);
@@ -82,8 +82,18 @@ function IconSvg({ size, look, grid, title }: { size: number; look: 'light' | 'd
           <feDropShadow dx="0" dy="12" stdDeviation="14" floodColor="#000" floodOpacity="0.28" />
         </filter>
       </defs>
-      <path d={SQUIRCLE} fill={`url(#b${id})`} filter={`url(#s${id})`} />
-      <path d={SQUIRCLE} fill="none" stroke={c.edge} strokeWidth="3" />
+      {small ? (
+        // Small sizes: no shadow (it blurs into a smudge), a body that fills more of the canvas, and a
+        // one-pixel hairline so the tile holds its edge on any background.
+        <g transform="translate(512 512) scale(1.1) translate(-512 -512)">
+          <path d={SQUIRCLE} fill={c.top} stroke={look === 'light' ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.22)'} strokeWidth={1024 / size} />
+        </g>
+      ) : (
+        <>
+          <path d={SQUIRCLE} fill={`url(#b${id})`} filter={`url(#s${id})`} />
+          <path d={SQUIRCLE} fill="none" stroke={c.edge} strokeWidth="3" />
+        </>
+      )}
       {small ? (
         <g transform="translate(512 512)">
           <path d={smallRing({ a0: active + 0.12, a1: 2 * Math.PI - 0.12 }) ?? ''} fill={c.track} />
