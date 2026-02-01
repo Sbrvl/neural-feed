@@ -81,6 +81,11 @@ describe('batcher', () => {
     window.dispatchEvent(new Event('pagehide'));
     await Promise.resolve();
     expect(sent[1]?.events).toEqual([expand(3)]);
+    // Both are final, so the background rebuilds the day's rollups at once.
+    expect(sent.map((batch) => batch.final)).toEqual([true, true]);
+    batcher.push(expand(4));
+    batcher.flush();
+    expect(sent[2]?.final).toBeUndefined();
   });
 
   it('drops malformed events instead of poisoning the batch', () => {

@@ -15,15 +15,11 @@ import { isRegistrableDomain, platformForHost, registrableDomain } from '../core
 import { UNCLASSIFIED } from '../core/taxonomy';
 import type { Database } from '../storage/db';
 import type { AttendedTimeSink } from '../focus/usage';
-import {
-  splitByDay,
-  writeBatch,
-  type PreparedActivity,
-  type RollupRefresher,
-} from '../storage/repo';
+import { splitByDay, writeBatch, type PreparedActivity } from '../storage/repo';
 import type { CategoryLookup } from '../tracking/domains';
 import { sensitiveFromHost, type SensitiveCategory } from '../tracking/sensitive';
 import { scopeAllowed } from './platforms';
+import type { RollupScheduler } from './rollups';
 import { ModelUnavailable } from './topics';
 import { isExcluded, isPaused, loadTrackingSettings } from './scopes';
 
@@ -77,7 +73,8 @@ export interface IngestDeps {
   classifier: TopicClassifier;
   /** The bundled domain list, which names sensitive sites (banking, health, adult) for exclusion. */
   categories: CategoryLookup;
-  refreshRollups: RollupRefresher;
+  /** Marks the days a stored batch changed, so their rollups get rebuilt. */
+  rollups: Pick<RollupScheduler, 'touched'>;
   /** Hears attended time per domain and day as batches are stored, for daily limits (#27). */
   attended: AttendedTimeSink;
   newId(): string;
@@ -206,18 +203,19 @@ async function ingestOne(
     });
   });
 
-  const { stored } = await writeBatch(
+  const { stored, days } = await writeBatch(
     db,
     { id: batch.id, scope: batch.scope, items, impressions, activity },
     {
       now,
       timeZone: deps.timeZone(),
-      bedtimeMinute: settings.bedtimeMinute,
       newId: () => deps.newId(),
-      refreshRollups: deps.refreshRollups,
     },
   );
   await tabFeeds.setValue({ ...feeds, [tabId]: feed });
+  // shortcut: a worker killed between the batch's commit and this mark leaves the day's rollups
+  // stale until its next batch or rebuild; move the mark into the batch transaction if that shows.
+  await deps.rollups.touched(days, batch.final === true);
   // Reported even for a batch already stored: if the report failed the first time, the resend
   // adds the time; if it succeeded, the sink counts the batch id once.
   await deps.attended.addAttended(
