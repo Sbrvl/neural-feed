@@ -106,6 +106,7 @@ describe('session controller', () => {
     const { deps, controller } = setup();
     await controller.start();
     await controller.analysisResult({
+      source: 'demo',
       sessionId: 'id-1',
       clipId: 'early',
       platform: 'tiktok',
@@ -146,6 +147,7 @@ describe('session controller', () => {
     await controller.stop('user');
     expect(deps.closeRecorder).not.toHaveBeenCalled();
     await controller.analysisResult({
+      source: 'demo',
       sessionId: 'id-1',
       clipId: 'c',
       platform: 'tiktok',
@@ -161,6 +163,7 @@ describe('session controller', () => {
   it('shows a failed upload with the action that fixes it', async () => {
     const { controller } = setup();
     await controller.analysisResult({
+      source: 'demo',
       sessionId: 's',
       clipId: 'c',
       platform: 'tiktok',
