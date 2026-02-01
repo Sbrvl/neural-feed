@@ -61,9 +61,9 @@
   --mode-deep-read: light-dark(#657c61, #a5c39d);
   --mode-learn: light-dark(#947100, #dfb446);
   --mode-scroll: light-dark(#963c2d, #c57f58);
-  --mode-watch: light-dark(#30112c, #9f869f);
+  --mode-watch: light-dark(#5f279e, #9f869f);
   --mode-communicate: light-dark(#445970, #7cc9d3);
-  --mode-other: light-dark(#644b4c, #919489);
+  --mode-other: light-dark(#595854, #919489);
   /* Idle and future time on day strips. */
   --mode-idle: light-dark(#ebe8e1, #1d1d1b);
 
