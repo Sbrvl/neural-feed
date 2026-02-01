@@ -37,7 +37,8 @@ the front. Only these spans are stored.
   and feed sessions, by the day they belong to.
 - **The app stays on this Mac.** The extension gets each span's category and mode only; the app's
   name and bundle id are for the window's **Sites and apps**, which draws each app with its own
-  icon. Spans recorded before the app was kept show under their category.
+  icon. Spans recorded before the app was kept show as "Apps in <category> (before app names)",
+  with that category, in Sites and Week.
 
 Everything stays in `~/Library/Application Support/com.neuralfeed.desktop/`
 (`neuralfeed.sqlite3` and `settings.json`). Nothing is sent over the network.
