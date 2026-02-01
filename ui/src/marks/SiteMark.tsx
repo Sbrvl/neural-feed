@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { Category, Platform } from '@neuralfeed/core/domain';
 import { PLATFORM_LABELS } from '@neuralfeed/core/labels';
 import { BRANDS } from './brand-paths';
@@ -40,17 +40,24 @@ const brandFor = (domain: string) => BRANDS[PLATFORM_DOMAINS[domain] ?? domain];
 /** A favicon URL for a registrable domain, or null when the host has none. */
 export type FaviconResolver = (domain: string) => string | null;
 
-const FaviconContext = createContext<FaviconResolver>(() => null);
+/** True when a loaded favicon is only the host's stand-in (Chrome's grey globe), not the site's own. */
+export type PlaceholderCheck = (img: HTMLImageElement) => Promise<boolean>;
+
+interface Favicons {
+  resolve: FaviconResolver;
+  isPlaceholder?: PlaceholderCheck;
+}
+
+const FaviconContext = createContext<Favicons>({ resolve: () => null });
 
 /** The host's favicon source, for every SiteMark below it. */
 export function FaviconProvider({
   resolve,
+  isPlaceholder,
   children,
-}: {
-  resolve: FaviconResolver;
-  children: ReactNode;
-}) {
-  return <FaviconContext.Provider value={resolve}>{children}</FaviconContext.Provider>;
+}: Favicons & { children: ReactNode }) {
+  const value = useMemo(() => ({ resolve, isPlaceholder }), [resolve, isPlaceholder]);
+  return <FaviconContext.Provider value={value}>{children}</FaviconContext.Provider>;
 }
 
 /**
@@ -58,9 +65,55 @@ export function FaviconProvider({
  * network). `extensionOrigin` is chrome.runtime.getURL('') in the extension.
  */
 export const chromeFavicons =
-  (extensionOrigin: string): FaviconResolver =>
-  (domain) =>
+  (extensionOrigin: string) =>
+  (domain: string): string =>
     `${extensionOrigin.replace(/\/$/, '')}/_favicon/?pageUrl=${encodeURIComponent(`https://${domain}`)}&size=32`;
+
+/** A site Chrome can never have a favicon for (.invalid never resolves), so it gets the default. */
+const NO_FAVICON_DOMAIN = 'neuralfeed.invalid';
+
+/** A fingerprint of an image's pixels, drawn at 16 px: equal for two copies of one bitmap. */
+export function imageFingerprint(img: HTMLImageElement): string | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 16;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, 16, 16);
+  let hash = 2166136261;
+  for (const byte of ctx.getImageData(0, 0, 16, 16).data) {
+    hash = Math.imul(hash ^ byte, 16777619);
+  }
+  return `${img.naturalWidth}x${img.naturalHeight}:${(hash >>> 0).toString(16)}`;
+}
+
+const loadImage = (src: string) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      resolve(img);
+    };
+    img.onerror = () => {
+      reject(new Error(`Could not load ${src}`));
+    };
+    img.src = src;
+  });
+
+/**
+ * Chrome's _favicon answers every site, with a grey globe when it has nothing cached. This
+ * fetches that globe once and treats any favicon with the same pixels as missing.
+ */
+export function chromePlaceholder(
+  extensionOrigin: string,
+  load: (src: string) => Promise<HTMLImageElement> = loadImage,
+): PlaceholderCheck {
+  let known: Promise<string | null> | undefined;
+  return async (img) => {
+    known ??= load(chromeFavicons(extensionOrigin)(NO_FAVICON_DOMAIN)).then(imageFingerprint);
+    const placeholder = await known;
+    return placeholder !== null && imageFingerprint(img) === placeholder;
+  };
+}
 
 export type MarkSize = 20 | 24 | 32;
 /** Glyph size inside each tile, about 60% of the tile, on the pixel grid. */
@@ -81,8 +134,10 @@ export function SiteMark({
   size?: MarkSize;
   tone?: 'mono' | 'brand';
 }) {
-  const resolve = useContext(FaviconContext);
+  const { resolve, isPlaceholder } = useContext(FaviconContext);
   const [failed, setFailed] = useState<string | null>(null);
+  /** The favicon that passed the placeholder check; until then it stays hidden. */
+  const [verified, setVerified] = useState<string | null>(null);
   const brand = brandFor(domain);
   const favicon = brand ? null : resolve(domain);
   const glyph = GLYPH_SIZE[size];
@@ -96,15 +151,31 @@ export function SiteMark({
       />
     );
   } else if (favicon && failed !== favicon) {
+    const src = favicon;
     inner = (
       <img
-        src={favicon}
+        src={src}
         alt=""
         width={glyph}
         height={glyph}
         className="logo-glyph"
+        style={isPlaceholder && verified !== src ? { visibility: 'hidden' } : undefined}
+        onLoad={(e) => {
+          if (!isPlaceholder) return;
+          isPlaceholder(e.currentTarget).then(
+            (placeholder) => {
+              if (placeholder) setFailed(src);
+              else setVerified(src);
+            },
+            (error: unknown) => {
+              // Unknown is better shown than hidden: keep the favicon.
+              console.warn('NeuralFeed could not check a favicon', error);
+              setVerified(src);
+            },
+          );
+        }}
         onError={() => {
-          setFailed(favicon);
+          setFailed(src);
         }}
       />
     );
