@@ -18,7 +18,7 @@ import {
 } from '@neuralfeed/ui';
 import { GoalMeter, goalLabel } from '@neuralfeed/ui/charts';
 import { PageHeader, localTime } from '@neuralfeed/ui/dashboard';
-import { loadTrackingSettings, trackingSettings } from '../../background/scopes';
+import { saveTrackingSettings, trackingSettings } from '../../background/scopes';
 import { WHOLE_BROWSER_ORIGIN } from '../../background/platforms';
 import { desktopConnected, desktopLastSyncAt } from '../../bridge/bridge';
 import { RuleDomainSchema } from '../../focus/rules';
@@ -90,9 +90,7 @@ export default function Settings() {
   const now = useNow();
   if (!tracking || !nudges) return null;
   const paused = tracking.pausedUntil !== null && tracking.pausedUntil > now;
-  const update = async (change: Partial<typeof tracking>) => {
-    await trackingSettings.setValue({ ...(await loadTrackingSettings()), ...change });
-  };
+  const update = (change: Partial<typeof tracking>) => saveTrackingSettings(change);
   const chooseScope = async (scope: 'feeds' | 'browser') => {
     if (scope === 'browser') {
       // Chrome asks once for every site; declining keeps Feeds only.
