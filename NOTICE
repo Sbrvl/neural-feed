@@ -21,7 +21,7 @@ Llama 3.2 (used by TRIBE v2 for text features)
   https://github.com/meta-llama/llama-models/blob/main/models/llama3_2/LICENSE
   Access is gated: each operator needs their own approved Hugging Face token.
 
-V-JEPA 2 (Apache-2.0) and w2v-BERT 2.0 (MIT) are loaded by TRIBE v2 under their own licenses.
+V-JEPA 2 (Apache-2.0), DINOv2 (Apache-2.0) and w2v-BERT 2.0 (MIT) are loaded by TRIBE v2 under their own licenses.
 
 Brain atlases are fetched at runtime by nilearn from their original publishers
 (Schaefer et al. 2018; fsaverage, FreeSurfer). See docs/methodology.md for citations.
