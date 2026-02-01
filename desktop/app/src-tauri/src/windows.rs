@@ -85,16 +85,29 @@ pub fn open_main(app: &AppHandle, route: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// Settings, Command-comma: a fixed-size window of panes that can't zoom.
-pub fn open_settings(app: &AppHandle) -> AppResult<()> {
-    show(app, SETTINGS, || {
-        framed(app, SETTINGS, "settings.html", (680.0, 420.0))
+/// Panes of Settings, see app/src/settings/Settings.tsx.
+const PANES: [&str; 5] = ["general", "tracking", "notifications", "chrome", "data"];
+
+/// Settings, Command-comma: a fixed-size window of panes that can't zoom, on `pane` when given.
+pub fn open_settings(app: &AppHandle, pane: Option<&str>) -> AppResult<()> {
+    let pane = pane.and_then(|pane| PANES.iter().find(|p| **p == pane));
+    let hash = pane.map(|pane| format!("location.hash = '#{pane}'"));
+    let window = show(app, SETTINGS, || {
+        let builder = framed(app, SETTINGS, "settings.html", (680.0, 420.0))
             .resizable(false)
             .maximizable(false)
             .traffic_light_position(LogicalPosition::new(16.0, 20.0))
-            .center()
-            .build()
+            .center();
+        match &hash {
+            // Runs before the page, so it opens on the pane.
+            Some(hash) => builder.initialization_script(hash),
+            None => builder,
+        }
+        .build()
     })?;
+    if let Some(hash) = &hash {
+        window.eval(hash)?;
+    }
     Ok(())
 }
 

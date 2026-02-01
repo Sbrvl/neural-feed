@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use base64::Engine;
+use neuralfeed_desktop_core::activity::DayActivity;
 use neuralfeed_desktop_core::catalogue::AppInfo;
-use neuralfeed_desktop_core::model::DesktopAppEvent;
 use neuralfeed_desktop_core::store::{BrowserConfig, HistoryBounds, RecordedSpan, Rollup};
 use neuralfeed_desktop_core::{manifest, now_ms, paths, platform};
 use serde::{Deserialize, Serialize};
@@ -29,7 +29,9 @@ pub struct History {
     /// The app's spans in the range; those not acknowledged are in no rollup yet.
     spans: Vec<RecordedSpan>,
     /// The span still open, up to the last sample.
-    open: Option<DesktopAppEvent>,
+    open: Option<RecordedSpan>,
+    /// The browser's time per site and its feed sessions, by day.
+    activity: Vec<DayActivity>,
     now: i64,
 }
 
@@ -43,17 +45,23 @@ pub fn history(
     from_ms: i64,
     to_ms: i64,
 ) -> AppResult<History> {
-    let (rollups, spans) = {
+    let (rollups, spans, activity) = {
         let store = recorder.store.lock()?;
         (
             store.rollups_between(&from, &to)?,
             store.events_between(from_ms, to_ms)?,
+            store.activity_between(&from, &to)?,
         )
     };
     Ok(History {
         rollups,
         spans,
-        open: recorder.sessionizer.lock()?.current(),
+        open: recorder
+            .sessionizer
+            .lock()?
+            .current()
+            .map(|open| RecordedSpan::new(open, false)),
+        activity,
         now: now_ms(),
     })
 }
@@ -69,11 +77,14 @@ pub struct Status {
     notices: Vec<String>,
     /// Running from the disk image or a translocated copy.
     misplaced: bool,
+    /// When the Chrome extension last synced, since the last delete.
+    extension_seen_at: Option<i64>,
 }
 
 #[tauri::command]
 pub fn status(recorder: State<'_, Arc<Recorder>>) -> AppResult<Status> {
     let now = now_ms();
+    let extension_seen_at = recorder.store.lock()?.extension_seen_at()?;
     let settings = recorder.settings.lock()?;
     let live = |at: Option<i64>| at.filter(|&until| until > now);
     Ok(Status {
@@ -82,6 +93,7 @@ pub fn status(recorder: State<'_, Arc<Recorder>>) -> AppResult<Status> {
         recording: settings.record_apps,
         notices: recorder.notices.clone(),
         misplaced: recorder.misplaced,
+        extension_seen_at,
     })
 }
 
@@ -422,8 +434,8 @@ pub fn open_window(app: AppHandle, route: String) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub fn open_settings(app: AppHandle) -> AppResult<()> {
-    windows::open_settings(&app)
+pub fn open_settings(app: AppHandle, pane: Option<String>) -> AppResult<()> {
+    windows::open_settings(&app, pane.as_deref())
 }
 
 #[tauri::command]

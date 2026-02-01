@@ -57,7 +57,7 @@ pub fn run() -> AppResult<()> {
         .menu(windows::app_menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             windows::SETTINGS_ITEM => {
-                if let Err(error) = windows::open_settings(app) {
+                if let Err(error) = windows::open_settings(app, None) {
                     tracing::warn!(%error, "could not open Settings");
                 }
             }
