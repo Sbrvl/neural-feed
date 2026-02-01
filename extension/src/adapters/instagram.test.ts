@@ -16,9 +16,12 @@ afterEach(() => {
 });
 
 describe('instagram adapter', () => {
-  it('matches every page on www.instagram.com and nothing else', () => {
+  it('matches the feed, reels, posts and explore, never messages or other sites', () => {
     expect(instagram.matches('https://www.instagram.com/')).toBe(true);
     expect(instagram.matches('https://www.instagram.com/reels/ABC/')).toBe(true);
+    expect(instagram.matches('https://www.instagram.com/explore/')).toBe(true);
+    expect(instagram.matches('https://www.instagram.com/direct/inbox/')).toBe(false);
+    expect(instagram.matches('https://www.instagram.com/accounts/edit/')).toBe(false);
     expect(instagram.matches('https://www.tiktok.com/')).toBe(false);
     expect(instagram.matches('not a url')).toBe(false);
   });
