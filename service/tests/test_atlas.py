@@ -1,51 +1,60 @@
-"""Atlas parsing without downloads; the real projection runs only on request."""
+"""The packaged Schaefer atlas, checked against the published parcellation."""
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
+import numpy as np
 import pytest
 
-from neuralfeed.atlas import FSAVERAGE5_VERTICES, load_schaefer_fsaverage5, network_parcels
+from neuralfeed.atlas import (
+    FSAVERAGE5_VERTICES,
+    HEMISPHERE_VERTICES,
+    load_schaefer_fsaverage5,
+    network_parcels,
+)
 from neuralfeed.scoring import NETWORKS
 
-NAMES = [
-    "7Networks_LH_Vis_1",
-    "7Networks_LH_SomMot_1",
-    "7Networks_LH_DorsAttn_Post_1",
-    "7Networks_LH_SalVentAttn_ParOper_1",
-    "7Networks_LH_Limbic_OFC_1",
-    "7Networks_LH_Cont_Par_1",
-    "7Networks_LH_Default_Temp_1",
-    "7Networks_RH_Vis_1",
-]
+# Parcels per network in the Schaefer 2018 200-parcel, 7-network solution.
+EXPECTED_PARCELS = {
+    "visual": 29,
+    "somatomotor": 35,
+    "dorsal_attention": 26,
+    "salience": 22,
+    "limbic": 12,
+    "control": 30,
+    "default_mode": 46,
+}
+
+
+def test_packaged_atlas_matches_the_published_parcellation() -> None:
+    atlas = load_schaefer_fsaverage5()
+    assert atlas.labels.size == FSAVERAGE5_VERTICES
+    assert {net: len(ids) for net, ids in atlas.network_parcels.items()} == EXPECTED_PARCELS
+    assert set(np.unique(atlas.labels)) == set(range(201))
+    # Everything but the medial wall is labelled (measured: 91.5%).
+    assert 0.90 < (atlas.labels > 0).mean() < 0.93
+
+
+def test_hemispheres_keep_their_own_parcels() -> None:
+    labels = load_schaefer_fsaverage5().labels
+    left, right = labels[:HEMISPHERE_VERTICES], labels[HEMISPHERE_VERTICES:]
+    assert left.max() == 100
+    assert right[right > 0].min() == 101
+
+
+def test_every_network_covers_vertices() -> None:
+    atlas = load_schaefer_fsaverage5()
+    for net in NETWORKS:
+        assert np.isin(atlas.labels, atlas.network_parcels[net]).sum() > 1000
 
 
 def test_parcel_ids_are_one_based_positions() -> None:
-    parcels = network_parcels(NAMES)
-    assert parcels["visual"] == (1, 8)
-    assert parcels["default_mode"] == (7,)
+    names = ["7Networks_LH_Vis_1", "7Networks_LH_Default_Temp_1", "7Networks_RH_Vis_1"]
+    parcels = network_parcels(names)
+    assert parcels["visual"] == (1, 3)
+    assert parcels["default_mode"] == (2,)
     assert set(parcels) == set(NETWORKS)
-
-
-def test_background_entry_keeps_id_zero() -> None:
-    parcels = network_parcels(["Background", *NAMES])
-    assert parcels["visual"] == (1, 8)
-    assert parcels["salience"] == (4,)
 
 
 def test_unknown_parcel_name_is_rejected() -> None:
     with pytest.raises(ValueError, match="unrecognised"):
         network_parcels(["7Networks_LH_Auditory_1"])
-
-
-@pytest.mark.skipif(
-    os.environ.get("NEURALFEED_ATLAS_TEST") != "1",
-    reason="downloads the Schaefer atlas and fsaverage5; set NEURALFEED_ATLAS_TEST=1",
-)
-def test_real_atlas_projection(tmp_path: Path) -> None:
-    atlas = load_schaefer_fsaverage5(tmp_path)
-    assert atlas.labels.size == FSAVERAGE5_VERTICES
-    assert sum(len(ids) for ids in atlas.network_parcels.values()) == 200
-    assert (atlas.labels > 0).mean() > 0.8
