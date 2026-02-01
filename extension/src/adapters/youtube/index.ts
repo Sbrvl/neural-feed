@@ -1,4 +1,5 @@
-import { hashHandle, type Format, type Source } from '@neuralfeed/core/domain';
+import type { Format, Source } from '@neuralfeed/core/domain';
+import { hashHandle } from '@neuralfeed/core/constants';
 import { PLATFORM_ORIGINS, platformForHost } from '@neuralfeed/core/hosts';
 import type { PlatformAdapter } from '../types';
 import {

@@ -1,5 +1,6 @@
 import { isProbablyReaderable, Readability } from '@mozilla/readability';
-import { LONGFORM_MIN_WORDS, MAX_TEXT_CHARS, type Category } from '@neuralfeed/core/domain';
+import type { Category } from '@neuralfeed/core/domain';
+import { LONGFORM_MIN_WORDS, MAX_TEXT_CHARS } from '@neuralfeed/core/constants';
 /** Pages with more elements than this are not measured: cloning them would stall the page. */
 export const MAX_MEASURED_ELEMENTS = 15_000;
 /** Scrolling slower than this, averaged over READING_WINDOW_MS, is consistent with reading. */

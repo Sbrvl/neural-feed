@@ -1,6 +1,26 @@
 import { z } from 'zod';
 import { TOPIC_IDS, UNCLASSIFIED } from './taxonomy';
 import { DAY_KEY_PATTERN, type DayKey } from './time';
+import {
+  BATCH_MAX_EVENTS,
+  DOMAIN_PATTERN,
+  LONGFORM_MIN_WORDS,
+  MAX_EVENT_SEGMENTS,
+  MAX_TEXT_CHARS,
+  PLATFORMS,
+} from './constants';
+
+export {
+  BATCH_FLUSH_MS,
+  BATCH_MAX_EVENTS,
+  DOMAIN_PATTERN,
+  hashHandle,
+  isDomainName,
+  LONGFORM_MIN_WORDS,
+  MAX_EVENT_SEGMENTS,
+  MAX_TEXT_CHARS,
+  PLATFORMS,
+} from './constants';
 
 /** Stamped on every daily rollup. Bump it when a metric definition or rollup field changes. */
 export const SCORING_VERSION = '3.0.0';
@@ -17,10 +37,6 @@ export const MIN_IMPRESSION_MS = 1_000;
 export const QUICK_SKIP_MS = 3_000;
 /** Attended feed activity on one platform with gaps shorter than this is one session. */
 export const SESSION_GAP_MS = 5 * 60_000;
-/** Content scripts flush a batch every this many milliseconds, on hide and on pagehide. */
-export const BATCH_FLUSH_MS = 5_000;
-/** ...or as soon as this many events are waiting. */
-export const BATCH_MAX_EVENTS = 50;
 /** One mode held this long, with no switch longer than FOCUS_GAP_MS, is a focus block. */
 export const FOCUS_BLOCK_MS = 25 * 60_000;
 /** A switch away shorter than this doesn't end a focus block. */
@@ -29,14 +45,8 @@ export const FOCUS_GAP_MS = 60_000;
 export const RAW_RETENTION_MS = 30 * 86_400_000;
 /** How far an event or batch time may run ahead of the background's clock. */
 export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
-/** Main content at least this long is long-form: it can be deep read and may send a text sample. */
-export const LONGFORM_MIN_WORDS = 600;
 /** A visit keeps at most this many mode segments; the background starts a new visit past it. */
 export const MAX_VISIT_SEGMENTS = 500;
-/** An activity event carries at most this many mode segments. */
-export const MAX_EVENT_SEGMENTS = 100;
-/** Text longer than this is cut by the adapter before it leaves the page. */
-export const MAX_TEXT_CHARS = 500;
 /** Daily rollups keep milliseconds for this many creators, the ones with the most time. */
 export const CREATOR_LIMIT = 50;
 /**
@@ -48,7 +58,6 @@ export const DWELL_BUCKET_EDGES_MS = [
   0, 1_000, 2_000, 3_000, 5_000, 10_000, 20_000, 30_000, 60_000, 120_000, 300_000,
 ] as const;
 
-export const PLATFORMS = ['youtube', 'tiktok', 'instagram', 'linkedin', 'x', 'reddit'] as const;
 export const PlatformSchema = z.enum(PLATFORMS);
 export type Platform = z.infer<typeof PlatformSchema>;
 
@@ -146,16 +155,13 @@ export type BatchScope = z.infer<typeof BatchScopeSchema>;
 
 /**
  * A domain name such as `example.co.uk`: lowercase, punycode for non-ASCII, at least two labels,
- * a top-level label that isn't numeric, so never an IP, URL, path or port (D34). The content
- * script reduces the host to its registrable domain with registrableDomain() before sending;
- * ingest checks it against the sending tab.
+ * a top-level label that isn't numeric, so never an IP, URL, path or port (D34). A content script
+ * sends its page host, and ingest checks it against the sending tab and reduces it to the
+ * registrable domain before anything is stored.
  */
-export const DomainSchema = z
-  .string()
-  .max(253)
-  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/, {
-    error: 'Expected a lowercase domain name',
-  });
+export const DomainSchema = z.string().max(253).regex(DOMAIN_PATTERN, {
+  error: 'Expected a lowercase domain name',
+});
 
 /**
  * Lower edges of the word-count buckets for a page's main content. A visit keeps only the
@@ -546,24 +552,4 @@ export function dwellBucket(dwellMs: number): number {
 export function wordBucket(words: number): number {
   if (!(words >= 0)) throw new RangeError(`Not a word count: ${words}`);
   return WORD_BUCKET_EDGES.findLastIndex((edge) => edge <= words);
-}
-
-/**
- * A short key for a creator, so rollups kept for good hold no handles (D22). Handles compare
- * case-insensitively. Pseudonymous, not anonymous: a known handle can be hashed and matched.
- * cyrb53, a 53-bit non-cryptographic hash, as 14 hex digits.
- */
-export function hashHandle(platform: Platform, handle: string): string {
-  const input = `${platform}:${handle.trim().toLowerCase()}`;
-  let h1 = 0xdeadbeef;
-  let h2 = 0x41c6ce57;
-  for (let i = 0; i < input.length; i++) {
-    const code = input.charCodeAt(i);
-    h1 = Math.imul(h1 ^ code, 2654435761);
-    h2 = Math.imul(h2 ^ code, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  const hash = 4294967296 * (2097151 & h2) + (h1 >>> 0);
-  return hash.toString(16).padStart(14, '0');
 }

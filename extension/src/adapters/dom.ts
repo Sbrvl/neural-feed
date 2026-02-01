@@ -1,10 +1,5 @@
-import {
-  MAX_TEXT_CHARS,
-  type Format,
-  type ItemKey,
-  type Platform,
-  type Source,
-} from '@neuralfeed/core/domain';
+import type { Format, ItemKey, Platform, Source } from '@neuralfeed/core/domain';
+import { MAX_TEXT_CHARS } from '@neuralfeed/core/constants';
 
 /** YouTube's limit for a Short. Videos up to this long count as short video on every platform. */
 export const SHORT_VIDEO_MAX_MS = 3 * 60_000;

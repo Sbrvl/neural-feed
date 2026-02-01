@@ -1,4 +1,5 @@
-import { DomainSchema, PLATFORMS, type Platform } from './domain';
+import { isDomainName, PLATFORMS } from './constants';
+import type { Platform } from './domain';
 import { PUBLIC_SUFFIX_RULES } from './public-suffixes';
 
 /** Where each platform's feeds live: its optional host permissions and content-script matches. */
@@ -63,12 +64,12 @@ function suffixLength(labels: readonly string[]): number {
  * The registrable domain of a host by the full Public Suffix List, private section included:
  * `news.bbc.co.uk` → `bbc.co.uk`, `docs.someone.github.io` → `someone.github.io`. Null for IPs,
  * single labels, bare public suffixes and anything else that isn't a domain name. Non-ASCII
- * hosts must already be punycode, as `location.hostname` gives them. Content scripts send only
- * this (D34).
+ * hosts must already be punycode, as `location.hostname` gives them. Ingest reduces the page
+ * host a content script sends to this before storing it (D34).
  */
 export function registrableDomain(hostname: string): string | null {
   const host = hostname.trim().toLowerCase().replace(/\.$/, '');
-  if (!DomainSchema.safeParse(host).success) return null;
+  if (!isDomainName(host)) return null;
   const labels = host.split('.');
   const suffix = suffixLength(labels);
   return labels.length > suffix ? labels.slice(-(suffix + 1)).join('.') : null;
