@@ -271,7 +271,7 @@ export function PermissionBadge({ state }: { state: PermissionState }) {
   const map = {
     on: { text: 'On', cls: 'badge-on' },
     off: { text: 'Off', cls: 'badge-off' },
-    'needs-permission': { text: 'Needs permission', cls: 'badge-attention' },
+    'needs-permission': { text: 'Needs access', cls: 'badge-attention' },
   } as const;
   const m = map[state];
   return <span className={`badge ${m.cls}`}>{m.text}</span>;
