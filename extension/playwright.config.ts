@@ -1,7 +1,6 @@
 import { defineConfig } from '@playwright/test';
 import { SERVICE_KEY, SERVICE_PORT } from './e2e/service';
 
-// The service is not on this branch yet: CI checks it out next to the extension.
 const serviceDir = process.env.NEURALFEED_SERVICE_DIR ?? '../service';
 
 export default defineConfig({
