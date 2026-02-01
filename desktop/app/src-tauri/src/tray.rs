@@ -14,6 +14,9 @@ use crate::error::AppResult;
 use crate::recorder::Recorder;
 
 const PANEL: &str = "panel";
+const MAIN: &str = "main";
+/// Routes of the app window, see app/src/window/routes.ts.
+const ROUTES: [&str; 5] = ["today", "week", "feeds", "focus", "settings"];
 
 pub fn run() -> AppResult<()> {
     let recorder = Arc::new(Recorder::open()?);
@@ -38,7 +41,7 @@ pub fn run() -> AppResult<()> {
             commands::set_excluded_apps,
             commands::list_apps,
             commands::connect_chrome,
-            commands::open_dashboard,
+            commands::open_window,
             commands::quit,
             commands::start_focus,
             commands::stop_focus,
@@ -51,12 +54,27 @@ pub fn run() -> AppResult<()> {
             build_tray(app.handle())?;
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if window.label() == PANEL && matches!(event, WindowEvent::Focused(false)) {
+        .on_window_event(|window, event| match (window.label(), event) {
+            (PANEL, WindowEvent::Focused(false)) => {
                 if let Err(error) = window.hide() {
                     tracing::warn!(%error, "could not hide the panel");
                 }
             }
+            // Closing the window keeps the app recording in the menu bar.
+            (MAIN, WindowEvent::CloseRequested { api, .. }) => {
+                api.prevent_close();
+                if let Err(error) = window.hide() {
+                    tracing::warn!(%error, "could not hide the window");
+                }
+                #[cfg(target_os = "macos")]
+                if let Err(error) = window
+                    .app_handle()
+                    .set_activation_policy(tauri::ActivationPolicy::Accessory)
+                {
+                    tracing::warn!(%error, "could not leave the Dock");
+                }
+            }
+            _ => {}
         })
         .build(tauri::generate_context!())?;
 
@@ -104,7 +122,11 @@ fn build_tray(app: &AppHandle) -> AppResult<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => show_panel(app),
+            "open" => {
+                if let Err(error) = open_window(app, "today") {
+                    tracing::warn!(%error, "could not open the window");
+                }
+            }
             "quit" => app.exit(0),
             _ => {}
         })
@@ -149,4 +171,25 @@ fn show_panel(app: &AppHandle) {
     if let Err(error) = panel.show().and_then(|()| panel.set_focus()) {
         tracing::warn!(%error, "could not show the panel");
     }
+}
+
+/// Shows the app window on a route, with a Dock icon while it is open.
+pub fn open_window(app: &AppHandle, route: &str) -> AppResult<()> {
+    let route = if ROUTES.contains(&route) {
+        route
+    } else {
+        "today"
+    };
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return Ok(());
+    };
+    #[cfg(target_os = "macos")]
+    app.set_activation_policy(tauri::ActivationPolicy::Regular)?;
+    window.eval(format!("location.hash = '#/{route}'"))?;
+    window.show()?;
+    window.set_focus()?;
+    if let Some(panel) = app.get_webview_window(PANEL) {
+        panel.hide()?;
+    }
+    Ok(())
 }
