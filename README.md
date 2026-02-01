@@ -261,7 +261,7 @@ A pre-commit config runs gitleaks against committed secrets. GitHub Actions runs
 - No toolbar popup or onboarding in the extension: the icon opens the dashboard, and sites are granted from it.
 - Topics are English only.
 - Feed detection breaks when a platform changes its page. Each platform's adapter is one folder with fixture tests, so a fix stays small.
-- Windows and Linux builds of the app compile but record nothing.
+- The app is built and tested only for macOS and Linux, in CI. On Linux it runs but records nothing; Windows is not built.
 - Not measured yet: window open to numbers in the Mac app (300 ms budget), and the rollup rebuild time.
 
 ## Contributing, security and license
