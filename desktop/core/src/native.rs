@@ -12,14 +12,19 @@
 //! - `rollups {rollups: [{day, scope, closed, data}]}` -> `stored {stored, frozen}`. Keyed by day
 //!   and scope; the current day is re-sent as it grows; a closed day is frozen.
 //! - `summary {day, data}` -> `stored {stored: 1, frozen: 0}`: a raw-free summary of a day.
-//! - `config {sinceRevision?}` -> `config {revision, settings, siteRules, featureBlocks}`, or
-//!   `unchanged {revision}` when the extension already has it.
+//! - `config {sinceRevision?, storeId?}` -> `config {revision, storeId, settings, siteRules,
+//!   featureBlocks}`, or `unchanged {revision, storeId}` when the extension already has it. The
+//!   store id is random per database, so a reset or reinstalled app is told apart by it.
 //! - `putConfig {revision, settings, siteRules, featureBlocks}` -> `config {...}`: a config edited
 //!   in the extension, stored only when `revision` is higher than the app's (last writer wins by
 //!   revision; on a tie the app's copy stays). The answer is the config that won.
 //! - `wipe` -> `wiped`: the user deleted everything in the extension. Drops what that browser
 //!   sent (rollups and summaries) and the shared browser config, so revisions start again from
 //!   1 and no older config can be pushed back. The app's own recorded events stay.
+//! - `notify {id, title, body, route}` -> `notified {shown}`: a nudge for the app to post as a
+//!   native notification. While the app is running it is queued and the app posts the queue each
+//!   second (`shown: true`). Otherwise nothing is stored (`shown: false`) and the extension shows
+//!   the nudge in Chrome, so it is never shown twice.
 //!
 //! App to extension: after the extension has asked for the config once, any newer revision is
 //! pushed as an extra `config` message after the next response.
@@ -33,7 +38,7 @@ use std::io::{ErrorKind, Read, Write};
 use serde::{Deserialize, Serialize};
 
 use crate::model::DesktopAppEvent;
-use crate::store::{BrowserConfig, Rollup, Store};
+use crate::store::{BrowserConfig, Notification, Rollup, Store};
 use crate::{Error, Result};
 
 /// The protocol this host speaks. Bump on a breaking change and keep answering older
@@ -78,6 +83,13 @@ pub enum Request {
     },
     Config {
         since_revision: Option<i64>,
+        /// The store the extension last synced with; another store's revisions don't count.
+        store_id: Option<String>,
+    },
+    /// A nudge to show as a native notification, through the app.
+    Notify {
+        #[serde(flatten)]
+        notification: Notification,
     },
     #[serde(rename = "putConfig")]
     PutConfig {
@@ -112,11 +124,18 @@ pub enum Response {
     },
     Config {
         revision: i64,
+        store_id: String,
         #[serde(flatten)]
         config: BrowserConfig,
     },
     Unchanged {
         revision: i64,
+        store_id: String,
+    },
+    /// `shown`: the app is running and posts it now. Otherwise nothing is stored and the extension
+    /// shows it itself.
+    Notified {
+        shown: bool,
     },
     Wiped,
     Error {
@@ -202,10 +221,50 @@ fn write_frame(output: &mut impl Write, body: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// The app's bundle id, to tell whether its window process is running.
+pub const APP_BUNDLE_ID: &str = "com.neuralfeed.desktop";
+/// Limits of a notification, in characters: a short title and one line.
+const MAX_NOTIFICATION_TITLE: usize = 120;
+const MAX_NOTIFICATION_BODY: usize = 500;
+
+/// Whether the app's window process is running, so it can post a notification now.
+pub fn app_running() -> bool {
+    crate::platform::running_apps()
+        .iter()
+        .any(|app| app.bundle_id == APP_BUNDLE_ID)
+}
+
 /// One connection's state: the config revision the extension last received, once it asked.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Session {
     sent_revision: Option<i64>,
+    /// Asked once per notification; a parameter so tests need no running app.
+    app_running: fn() -> bool,
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self {
+            sent_revision: None,
+            app_running,
+        }
+    }
+}
+
+fn check_notification(notification: &Notification) -> Result<()> {
+    let length = |text: &str| text.chars().count();
+    let problem = if !(1..=64).contains(&length(&notification.id)) {
+        "the id has 1 to 64 characters"
+    } else if !(1..=MAX_NOTIFICATION_TITLE).contains(&length(&notification.title)) {
+        "the title has 1 to 120 characters"
+    } else if !(1..=MAX_NOTIFICATION_BODY).contains(&length(&notification.body)) {
+        "the body has 1 to 500 characters"
+    } else if !matches!(notification.route.as_str(), "today" | "week") {
+        "the route is today or week"
+    } else {
+        return Ok(());
+    };
+    Err(Error::InvalidNotification(problem.into()))
 }
 
 impl Session {
@@ -233,7 +292,9 @@ impl Session {
             .unwrap_or_else(|problem| {
                 tracing::error!(%problem, "native request failed");
                 let code = match problem {
-                    Error::InvalidRollup(_) | Error::InvalidConfig(_) => ErrorCode::Invalid,
+                    Error::InvalidRollup(_)
+                    | Error::InvalidConfig(_)
+                    | Error::InvalidNotification(_) => ErrorCode::Invalid,
                     _ => ErrorCode::Internal,
                 };
                 error(code, problem.to_string())
@@ -273,17 +334,38 @@ impl Session {
                     frozen: 0,
                 }
             }
-            Request::Config { since_revision } => match store.browser_config()? {
-                Some((revision, config)) if since_revision != Some(revision) => {
-                    self.sent_revision = Some(revision);
-                    Response::Config { revision, config }
+            Request::Config {
+                since_revision,
+                store_id,
+            } => {
+                let same_store = store_id.is_none_or(|id| id == store.store_id());
+                let store_id = store.store_id().to_owned();
+                match store.browser_config()? {
+                    Some((revision, config)) if since_revision != Some(revision) || !same_store => {
+                        self.sent_revision = Some(revision);
+                        Response::Config {
+                            revision,
+                            store_id,
+                            config,
+                        }
+                    }
+                    current => {
+                        let revision = current.map_or(0, |(revision, _)| revision);
+                        self.sent_revision = Some(revision);
+                        Response::Unchanged { revision, store_id }
+                    }
                 }
-                current => {
-                    let revision = current.map_or(0, |(revision, _)| revision);
-                    self.sent_revision = Some(revision);
-                    Response::Unchanged { revision }
+            }
+            Request::Notify { notification } => {
+                check_notification(&notification)?;
+                // Without the app nothing is stored: the extension shows it in Chrome, and a nudge
+                // is never shown twice.
+                let shown = (self.app_running)();
+                if shown {
+                    store.queue_notification(&notification, now)?;
                 }
-            },
+                Response::Notified { shown }
+            }
             Request::PutConfig { revision, .. } if revision < 1 => {
                 error(ErrorCode::Invalid, "a config revision starts at 1")
             }
@@ -291,7 +373,11 @@ impl Session {
                 config.validate()?;
                 let (revision, config) = store.put_browser_config(revision, &config)?;
                 self.sent_revision = Some(revision);
-                Response::Config { revision, config }
+                Response::Config {
+                    revision,
+                    store_id: store.store_id().to_owned(),
+                    config,
+                }
             }
             Request::Wipe => {
                 store.wipe_browser()?;
@@ -311,7 +397,11 @@ impl Session {
         Ok(match store.browser_config()? {
             Some((revision, config)) if revision > sent => {
                 self.sent_revision = Some(revision);
-                Some(Response::Config { revision, config })
+                Some(Response::Config {
+                    revision,
+                    store_id: store.store_id().to_owned(),
+                    config,
+                })
             }
             _ => None,
         })
@@ -690,16 +780,31 @@ mod tests {
             None,
             "no push before the extension asks"
         );
+        let store_id = store.store_id().to_owned();
         let first = session.handle(&mut store, br#"{"type":"config"}"#, 0);
         assert_eq!(
             first,
             Response::Config {
                 revision: 1,
+                store_id: store_id.clone(),
                 config: config.clone()
             }
         );
-        let again = session.handle(&mut store, br#"{"type":"config","sinceRevision":1}"#, 0);
-        assert_eq!(again, Response::Unchanged { revision: 1 });
+        let request = json!({"type": "config", "sinceRevision": 1, "storeId": store_id});
+        let again = session.handle(&mut store, request.to_string().as_bytes(), 0);
+        assert_eq!(
+            again,
+            Response::Unchanged {
+                revision: 1,
+                store_id: store_id.clone()
+            }
+        );
+        // The same revision of another store is not this config.
+        let other = br#"{"type":"config","sinceRevision":1,"storeId":"another"}"#;
+        assert!(matches!(
+            session.handle(&mut store, other, 0),
+            Response::Config { revision: 1, .. }
+        ));
         assert_eq!(session.pending_push(&store).unwrap(), None);
 
         store.set_browser_config(&config).unwrap();
@@ -707,6 +812,7 @@ mod tests {
             session.pending_push(&store).unwrap(),
             Some(Response::Config {
                 revision: 2,
+                store_id: store_id.clone(),
                 config
             })
         );
@@ -714,10 +820,16 @@ mod tests {
 
         let wire = serde_json::to_value(Outgoing {
             v: 1,
-            response: &Response::Unchanged { revision: 2 },
+            response: &Response::Unchanged {
+                revision: 2,
+                store_id: "s1".into(),
+            },
         })
         .unwrap();
-        assert_eq!(wire, json!({"v": 1, "type": "unchanged", "revision": 2}));
+        assert_eq!(
+            wire,
+            json!({"v": 1, "type": "unchanged", "revision": 2, "storeId": "s1"})
+        );
     }
 
     #[test]
@@ -736,7 +848,10 @@ mod tests {
                 json!({"type": "pull"}),
             ],
         );
-        assert_eq!(out[0], json!({"v": 1, "type": "unchanged", "revision": 0}));
+        assert_eq!(
+            out[0],
+            json!({"v": 1, "type": "unchanged", "revision": 0, "storeId": store.store_id()})
+        );
         assert_eq!(out[1]["type"], "config");
         assert_eq!(out[1]["revision"], 1);
         assert_eq!(out[1]["siteRules"][0]["domain"], "a.com");
@@ -777,8 +892,11 @@ mod tests {
         );
         assert_eq!(out[0]["revision"], 2);
         assert_eq!(out[2], json!({"v": 1, "type": "wiped"}));
-        // Revisions start again: the old config is gone, and a fresh edit at 1 wins.
-        assert_eq!(out[3], json!({"v": 1, "type": "unchanged", "revision": 0}));
+        // Revisions start again in a new store: the old config is gone, and a fresh edit at 1 wins.
+        assert_eq!(out[3]["type"], "unchanged");
+        assert_eq!(out[3]["revision"], 0);
+        assert_ne!(out[3]["storeId"], out[0]["storeId"]);
+        assert_eq!(out[3]["storeId"], store.store_id());
         assert_eq!(out[4]["revision"], 1);
         assert!(
             store
@@ -790,9 +908,52 @@ mod tests {
     }
 
     #[test]
+    fn a_notification_is_queued_only_while_the_app_runs() {
+        let mut store = Store::open_in_memory().unwrap();
+        let notify = json!({"type": "notify", "id": "n1", "title": "Bedtime",
+                            "body": "Feeds after 23:00", "route": "today"});
+        let mut running = Session {
+            app_running: || true,
+            ..Session::default()
+        };
+        let answer = running.handle(&mut store, notify.to_string().as_bytes(), 1_000);
+        assert_eq!(answer, Response::Notified { shown: true });
+        let mut stopped = Session {
+            app_running: || false,
+            ..Session::default()
+        };
+        assert_eq!(store.take_notifications(0).unwrap().len(), 1);
+        // Without the app nothing is queued, so a later start can't show it a second time.
+        let answer = stopped.handle(&mut store, notify.to_string().as_bytes(), 1_000);
+        assert_eq!(answer, Response::Notified { shown: false });
+        assert_eq!(store.take_notifications(0).unwrap(), vec![]);
+
+        for bad in [
+            json!({"type": "notify", "id": "", "title": "t", "body": "b", "route": "today"}),
+            json!({"type": "notify", "id": "n", "title": "t", "body": "b", "route": "settings"}),
+            json!({"type": "notify", "id": "n", "title": "t".repeat(121), "body": "b", "route": "week"}),
+            json!({"type": "notify", "id": "n", "title": "t", "body": "", "route": "week"}),
+        ] {
+            let answer = stopped.handle(&mut store, bad.to_string().as_bytes(), 0);
+            assert!(
+                matches!(
+                    answer,
+                    Response::Error {
+                        code: ErrorCode::Invalid | ErrorCode::Malformed,
+                        ..
+                    }
+                ),
+                "accepted {bad}"
+            );
+        }
+        assert_eq!(store.take_notifications(0).unwrap(), vec![]);
+    }
+
+    #[test]
     fn config_wire_shape() {
         let response = Response::Config {
             revision: 3,
+            store_id: "s1".into(),
             config: BrowserConfig {
                 settings: json!({"scope": "whole_browser"})
                     .as_object()
@@ -808,7 +969,7 @@ mod tests {
                 response: &response
             })
             .unwrap(),
-            json!({"v": 1, "type": "config", "revision": 3, "settings": {"scope": "whole_browser"},
+            json!({"v": 1, "type": "config", "revision": 3, "storeId": "s1", "settings": {"scope": "whole_browser"},
                    "siteRules": [{"domain": "example.com"}], "featureBlocks": {"instagram.reels": true}})
         );
     }

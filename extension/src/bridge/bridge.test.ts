@@ -13,10 +13,13 @@ import {
   createDesktopBridge,
   desktopConnected,
   desktopLastSyncAt,
+  PUSH_DEBOUNCE_MS,
   RETRY_BASE_MS,
+  SESSION_INTERVAL_MS,
+  SYNC_INTERVAL_MS,
   type DesktopBridge,
 } from './bridge';
-import { configSyncItem } from './config';
+import { configConflictItem, configSyncItem } from './config';
 import { desktopWipePending } from './status';
 import { FakeHost } from './fake-host';
 import { MAX_PULL } from './messages';
@@ -68,7 +71,9 @@ function setup({ hosts = [], permission = true, lastError, now = () => NOW }: Se
     db: Promise.resolve(db),
     rollups,
     connect: () => {
-      const host = hosts[opened.length] ?? new FakeHost();
+      // The last host given stands for the app across later sessions.
+      const host = hosts[opened.length] ?? hosts.at(-1) ?? new FakeHost();
+      host.closed = false;
       opened.push(host);
       return host;
     },
@@ -94,14 +99,40 @@ function missingHost(): FakeHost {
 }
 
 describe('connecting', () => {
-  it('says hello, records the connection and the last sync', async () => {
+  it('runs a session: says hello, syncs, records it, disconnects and plans the next', async () => {
     const { bridge, opened } = setup();
-    await bridge.start();
+    await Promise.all([bridge.start(), bridge.start()]);
+    expect(opened).toHaveLength(1);
     expect(opened[0]?.requests[0]).toEqual({ v: 1, type: 'hello', extensionVersion: '3.0.0' });
     expect(await desktopConnected.getValue()).toBe(true);
     expect(await desktopLastSyncAt.getValue()).toBe(NOW);
-    await bridge.start();
+    expect(opened[0]?.closed).toBe(true);
+    const alarm = await fakeBrowser.alarms.get(BRIDGE_ALARM);
+    expect((alarm?.scheduledTime ?? 0) - NOW).toBe(SESSION_INTERVAL_MS);
+  });
+
+  it('keeps the connection open while the dashboard holds it', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    const host = new FakeHost();
+    const { bridge, opened } = setup({ hosts: [host] });
+    const release = bridge.hold();
+    await vi.waitFor(async () => {
+      expect(await desktopLastSyncAt.getValue()).toBe(NOW);
+    });
+    expect(host.closed).toBe(false);
+    const pulls = () => host.requests.filter((r) => r.type === 'pull').length;
+    const before = pulls();
+    await vi.advanceTimersByTimeAsync(SYNC_INTERVAL_MS);
+    await vi.waitFor(() => {
+      expect(pulls()).toBeGreaterThan(before);
+    });
+    release();
+    release();
+    await vi.waitFor(() => {
+      expect(host.closed).toBe(true);
+    });
     expect(opened).toHaveLength(1);
+    vi.useRealTimers();
   });
 
   it('does nothing without the nativeMessaging permission', async () => {
@@ -142,15 +173,20 @@ describe('connecting', () => {
     second.events = FIXTURE;
     second.acked.add(String(FIXTURE[0]?.id));
     const { bridge } = setup({ hosts: [first, second] });
-    await bridge.start();
+    const release = bridge.hold();
+    await vi.waitFor(async () => {
+      expect(await desktopLastSyncAt.getValue()).toBe(NOW);
+    });
     first.crash();
     await vi.waitFor(async () => {
-      expect(await fakeBrowser.alarms.get(BRIDGE_ALARM)).toBeDefined();
+      expect(await attemptsItem.getValue()).toBe(1);
     });
     expect(await desktopConnected.getValue()).toBe(false);
+    release();
     await bridge.start();
     expect(await desktopConnected.getValue()).toBe(true);
-    expect(await fakeBrowser.alarms.get(BRIDGE_ALARM)).toBeUndefined();
+    const alarm = await fakeBrowser.alarms.get(BRIDGE_ALARM);
+    expect((alarm?.scheduledTime ?? 0) - NOW).toBe(SESSION_INTERVAL_MS);
     expect(second.acked.size).toBe(FIXTURE.length);
     expect(await db.count('visits')).toBe(FIXTURE.length);
   });
@@ -170,9 +206,8 @@ describe('connecting', () => {
     const { bridge } = setup({ hosts: [failing, new FakeHost()] });
     await bridge.start();
     await vi.waitFor(async () => {
-      expect(await fakeBrowser.alarms.get(BRIDGE_ALARM)).toBeDefined();
+      expect(await attemptsItem.getValue()).toBe(4);
     });
-    expect(await attemptsItem.getValue()).toBe(4);
     const alarm = await fakeBrowser.alarms.get(BRIDGE_ALARM);
     expect((alarm?.scheduledTime ?? 0) - NOW).toBe(8 * RETRY_BASE_MS);
     await bridge.start();
@@ -202,6 +237,44 @@ describe('connecting', () => {
   });
 });
 
+describe('notifications', () => {
+  const NUDGE = { id: 'n1', title: 'Bedtime', body: 'Feeds after 23:00', route: 'today' } as const;
+
+  it('sends a nudge to the app in a session of its own, and ends it', async () => {
+    const host = new FakeHost();
+    const { bridge, opened } = setup({ hosts: [host] });
+    await bridge.notify(NUDGE);
+    expect(host.notifications).toEqual([{ v: 1, type: 'notify', ...NUDGE }]);
+    expect(opened).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(host.closed).toBe(true);
+    });
+  });
+
+  it('rejects when the app is not running or not reachable, so Chrome shows it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const host = new FakeHost();
+    host.appRunning = false;
+    const { bridge } = setup({ hosts: [host] });
+    await expect(bridge.notify(NUDGE)).rejects.toThrow(/not running/);
+    const missing = setup({ hosts: [missingHost()], lastError: NOT_FOUND });
+    await expect(missing.bridge.notify(NUDGE)).rejects.toThrow();
+  });
+
+  it('uses the open connection while the dashboard holds it', async () => {
+    const host = new FakeHost();
+    const { bridge, opened } = setup({ hosts: [host] });
+    const release = bridge.hold();
+    await vi.waitFor(async () => {
+      expect(await desktopLastSyncAt.getValue()).toBe(NOW);
+    });
+    await bridge.notify(NUDGE);
+    expect(opened).toHaveLength(1);
+    expect(host.closed).toBe(false);
+    release();
+  });
+});
+
 describe('desktop app events', () => {
   it('round-trips the shared fixture: stored as desktop visits, acked, rolled up and sent back', async () => {
     const host = new FakeHost();
@@ -215,7 +288,7 @@ describe('desktop app events', () => {
     expect([...host.acked].sort()).toEqual(FIXTURE.map((e) => String(e.id)).sort());
 
     await rollups.flush();
-    await bridge.sync();
+    await bridge.start();
     const desktop = host.rollup(DAY, 'desktop');
     const spans = FIXTURE.reduce((sum, e) => sum + Number(e.endedAt) - Number(e.startedAt), 0);
     expect(desktop?.closed).toBe(false);
@@ -231,7 +304,7 @@ describe('desktop app events', () => {
     host.acked.add = () => host.acked;
     const { bridge } = setup({ hosts: [host] });
     await bridge.start();
-    await bridge.sync();
+    await bridge.start();
     expect(host.requests.filter((r) => r.type === 'ack')).toHaveLength(2);
     expect(await db.count('visits')).toBe(FIXTURE.length);
     await rollups.flush();
@@ -298,19 +371,19 @@ describe('rollups', () => {
     const { bridge } = setup({ hosts: [host], now: () => now });
     await bridge.start();
     await rollups.flush();
-    await bridge.sync();
+    await bridge.start();
     const sent = () => host.requests.filter((r) => r.type === 'rollups').length;
     expect(host.rollup(DAY, 'desktop')?.closed).toBe(false);
     const before = sent();
 
-    await bridge.sync();
+    await bridge.start();
     expect(sent()).toBe(before);
 
     now += 86_400_000;
-    await bridge.sync();
+    await bridge.start();
     expect(sent()).toBe(before + 1);
     expect(host.rollup(DAY, 'desktop')?.closed).toBe(true);
-    await bridge.sync();
+    await bridge.start();
     expect(sent()).toBe(before + 1);
   });
 
@@ -331,16 +404,16 @@ describe('rollups', () => {
     const { bridge } = setup({ hosts: [host], now: () => now });
     await bridge.start();
     await rollups.flush();
-    await bridge.sync();
+    await bridge.start();
     expect(host.rollup('2025-12-19', 'desktop')).toMatchObject({ closed: false });
     expect(host.rollup('2025-12-19', 'desktop')?.data.attendedMs).toBe(10 * 60_000);
     expect(host.rollup('2025-12-20', 'desktop')?.data.attendedMs).toBe(20 * 60_000);
 
     now = at('2025-12-20T05:59:00Z');
-    await bridge.sync();
+    await bridge.start();
     expect(host.rollup('2025-12-19', 'desktop')?.closed).toBe(false);
     now = at('2025-12-20T06:01:00Z');
-    await bridge.sync();
+    await bridge.start();
     expect(host.rollup('2025-12-19', 'desktop')?.closed).toBe(true);
     expect(host.rollup('2025-12-20', 'desktop')?.closed).toBe(false);
   });
@@ -400,22 +473,44 @@ const wire = (siteRules: unknown[], featureBlocks: Record<string, boolean> = {})
 });
 
 describe('config', () => {
-  it('seeds an empty app with the local config, then sends local edits with the next revision', async () => {
+  it('seeds an empty app with the local config, then sends edits in a new session as one revision', async () => {
     await rulesItem.setValue([RULE]);
+    const host = new FakeHost();
+    const { bridge, opened } = setup({ hosts: [host] });
+    await bridge.start();
+    expect(host.config?.revision).toBe(1);
+    expect(host.config?.config.siteRules).toEqual([RULE]);
+    expect(host.closed).toBe(true);
+
+    // Two edits within PUSH_DEBOUNCE_MS: one session, one revision.
+    await switchesItem.setValue(['feature.youtube.shorts']);
+    await rulesItem.setValue([RULE, OTHER]);
+    await vi.waitFor(
+      () => {
+        expect(host.config?.revision).toBe(2);
+      },
+      { timeout: PUSH_DEBOUNCE_MS + 2_000 },
+    );
+    expect(opened).toHaveLength(2);
+    expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(2);
+    expect(host.config?.config.featureBlocks['feature.youtube.shorts']).toBe(true);
+    expect(host.config?.config.siteRules).toEqual([RULE, OTHER]);
+    expect(await configSyncItem.getValue()).toMatchObject({ revision: 2 });
+  });
+
+  it('starts no session for a change while backing off, nor for one already sent', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { bridge, opened } = setup();
     await bridge.start();
-    const host = opened[0];
-    await vi.waitFor(() => {
-      expect(host?.config?.revision).toBe(1);
-    });
-    expect(host?.config?.config.siteRules).toEqual([RULE]);
-
-    await switchesItem.setValue(['feature.youtube.shorts']);
-    await vi.waitFor(() => {
-      expect(host?.config?.revision).toBe(2);
-    });
-    expect(host?.config?.config.featureBlocks['feature.youtube.shorts']).toBe(true);
-    expect(await configSyncItem.getValue()).toMatchObject({ revision: 2 });
+    await attemptsItem.setValue(1);
+    await rulesItem.setValue([RULE]);
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS);
+    expect(opened).toHaveLength(1);
+    await attemptsItem.setValue(0);
+    await rulesItem.setValue([]);
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS);
+    expect(opened).toHaveLength(1);
+    vi.useRealTimers();
   });
 
   it('applies an edit made in the app through the focus store, and does not echo it', async () => {
@@ -429,12 +524,12 @@ describe('config', () => {
     });
 
     host.setConfig(wire([OTHER]));
-    await bridge.sync();
+    await bridge.start();
     await vi.waitFor(async () => {
       expect(await rulesItem.getValue()).toEqual([OTHER]);
       expect(await switchesItem.getValue()).toEqual([]);
     });
-    await bridge.sync();
+    await bridge.start();
     expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
   });
 
@@ -463,7 +558,6 @@ describe('config', () => {
     await vi.waitFor(async () => {
       expect(await rulesItem.getValue()).toEqual([RULE]);
     });
-    await first.bridge.sync();
     expect(await configSyncItem.getValue()).toMatchObject({ revision: 0 });
     await first.bridge.stop();
 
@@ -475,6 +569,43 @@ describe('config', () => {
     });
     expect((await trackingSettings.getValue()).bedtimeMinute).toBe(60);
     expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
+  });
+
+  it('adopts the config of a reset app, whatever the revisions', async () => {
+    const old = new FakeHost();
+    old.setConfig(wire([RULE]));
+    old.setConfig(wire([RULE]));
+    old.setConfig(wire([RULE]));
+    const first = setup({ hosts: [old] });
+    await first.bridge.start();
+    await vi.waitFor(async () => {
+      expect(await configSyncItem.getValue()).toMatchObject({ revision: 3, storeId: old.storeId });
+    });
+    await first.bridge.stop();
+
+    // The app was reinstalled and its new store has revision 1.
+    const reset = new FakeHost();
+    reset.setConfig(wire([OTHER]));
+    const second = setup({ hosts: [reset] });
+    await second.bridge.start();
+    await vi.waitFor(async () => {
+      expect(await configSyncItem.getValue()).toMatchObject({
+        revision: 1,
+        storeId: reset.storeId,
+      });
+    });
+    expect(await rulesItem.getValue()).toEqual([OTHER]);
+    expect(reset.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
+    await second.bridge.stop();
+
+    // A reset app with no config yet gets the extension's as revision 1.
+    const empty = new FakeHost();
+    const third = setup({ hosts: [empty] });
+    await third.bridge.start();
+    await vi.waitFor(() => {
+      expect(empty.config?.revision).toBe(1);
+    });
+    expect(empty.config?.config.siteRules).toEqual([OTHER]);
   });
 
   describe('conflicts: last writer wins by revision', () => {
@@ -490,17 +621,49 @@ describe('config', () => {
       return host;
     }
 
-    it('an app edit made while disconnected beats an older local edit', async () => {
+    it('a tie keeps both: a local edit to another rule goes on top as the next revision', async () => {
       const host = await agreeOn([RULE]);
       await rulesItem.setValue([]);
       host.closed = false;
       host.setConfig(wire([RULE, OTHER]));
       const { bridge } = setup({ hosts: [host] });
       await bridge.start();
-      await vi.waitFor(async () => {
-        expect(await rulesItem.getValue()).toEqual([RULE, OTHER]);
+      await vi.waitFor(() => {
+        expect(host.config?.revision).toBe(3);
       });
+      expect(host.config?.config.siteRules).toEqual([OTHER]);
+      expect(await rulesItem.getValue()).toEqual([OTHER]);
+      expect(await configConflictItem.getValue()).toBeNull();
+    });
+
+    it("a tie on the same rule takes the app's copy and notes it for the UI", async () => {
+      const host = await agreeOn([RULE]);
+      await rulesItem.setValue([{ ...RULE, enabled: false }]);
+      host.closed = false;
+      const theirs = { ...RULE, kind: 'limit', dailyMinutes: 10 } as const;
+      host.setConfig(wire([theirs, OTHER]));
+      const { bridge } = setup({ hosts: [host] });
+      await bridge.start();
+      await vi.waitFor(async () => {
+        expect(await configConflictItem.getValue()).toMatchObject({ subjects: ['r1'] });
+      });
+      expect(await rulesItem.getValue()).toEqual([theirs, OTHER]);
       expect(host.config?.revision).toBe(2);
+    });
+
+    it('an app copy two revisions ahead wins outright, and the lost edit is noted', async () => {
+      const host = await agreeOn([RULE]);
+      await rulesItem.setValue([RULE, OTHER]);
+      host.closed = false;
+      host.setConfig(wire([]));
+      host.setConfig(wire([]));
+      const { bridge } = setup({ hosts: [host] });
+      await bridge.start();
+      await vi.waitFor(async () => {
+        expect(await configConflictItem.getValue()).toMatchObject({ subjects: ['r2'] });
+      });
+      expect(await rulesItem.getValue()).toEqual([]);
+      expect(host.config?.revision).toBe(3);
     });
 
     it('a local edit made while disconnected wins when the app did not change', async () => {
@@ -518,21 +681,24 @@ describe('config', () => {
       expect(await rulesItem.getValue()).toEqual([OTHER]);
     });
 
-    it('edits on both sides at once: the one stored first wins the tie', async () => {
+    it('edits on both sides between sessions: the same change is no conflict', async () => {
       const host = await agreeOn([RULE]);
       host.closed = false;
       const { bridge } = setup({ hosts: [host] });
       await bridge.start();
-      // The app stores revision 2 just before the extension's edit, also revision 2, arrives.
-      host.config = { revision: 2, config: wire([OTHER]) };
+      // Between sessions the app replaces the rule, and the extension removes it too.
+      host.setConfig(wire([OTHER]));
       await rulesItem.setValue([]);
-      await vi.waitFor(async () => {
-        expect(await rulesItem.getValue()).toEqual([OTHER]);
-      });
-      const puts = host.requests.filter((r) => r.type === 'putConfig');
-      expect(puts[0]?.revision).toBe(2);
-      expect(host.config).toEqual({ revision: 2, config: wire([OTHER]) });
-      expect(await configSyncItem.getValue()).toMatchObject({ revision: 2 });
+      await vi.waitFor(
+        async () => {
+          expect(await configSyncItem.getValue()).toMatchObject({ revision: 2 });
+        },
+        { timeout: PUSH_DEBOUNCE_MS + 2_000 },
+      );
+      expect(await rulesItem.getValue()).toEqual([OTHER]);
+      // Nothing of the local edit is left to send.
+      expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
+      expect(await configConflictItem.getValue()).toBeNull();
     });
   });
 });
@@ -540,38 +706,43 @@ describe('config', () => {
 describe('wipe', () => {
   it('deletes in the app what this browser sent and the shared config, and starts revisions again', async () => {
     await rulesItem.setValue([RULE]);
-    const { bridge, opened } = setup();
+    const host = new FakeHost();
+    const { bridge } = setup({ hosts: [host] });
     await bridge.start();
-    const host = opened[0];
-    await vi.waitFor(() => {
-      expect(host?.config?.revision).toBe(1);
-    });
-    host?.rollups.set('2026-12-19/browser', {} as never);
-    host?.summaries.set('2026-12-19', {});
+    expect(host.config?.revision).toBe(1);
+    host.rollups.set('2026-12-19/browser', {} as never);
+    host.summaries.set('2026-12-19', {});
+    const oldStore = host.storeId;
+    const before = host.requests.length;
 
     expect(await bridge.wipe()).toBe('wiped');
-    expect(host?.requests.at(-1)).toEqual({ v: 1, type: 'wipe' });
-    expect(host?.rollups.size).toBe(0);
-    expect(host?.summaries.size).toBe(0);
-    expect(host?.config).toBeNull();
-    expect(await configSyncItem.getValue()).toEqual({ revision: 0, synced: '' });
+    // A session of its own, the wipe first.
+    expect(host.requests.slice(before, before + 2).map((request) => request.type)).toEqual([
+      'hello',
+      'wipe',
+    ]);
+    expect(host.rollups.size).toBe(0);
+    expect(host.summaries.size).toBe(0);
+    // A new store: the local config goes again as its first revision.
+    expect(host.storeId).not.toBe(oldStore);
+    expect(host.config?.revision).toBe(1);
+    expect(await configSyncItem.getValue()).toMatchObject({ revision: 1, storeId: host.storeId });
     expect(await desktopWipePending.getValue()).toBe(false);
   });
 
   it('queues the wipe while the app is away and sends it first on the next connection', async () => {
-    const away = missingHost();
-    const { bridge, opened } = setup({ hosts: [away], lastError: NOT_FOUND });
+    const host = new FakeHost();
+    const { bridge } = setup({ hosts: [missingHost(), host], lastError: NOT_FOUND });
     await desktopLastSyncAt.setValue(NOW - 60_000);
-    await bridge.start();
     expect(await bridge.wipe()).toBe('queued');
     expect(await desktopWipePending.getValue()).toBe(true);
 
     await bridge.start();
-    const host = opened[1];
-    await vi.waitFor(() => {
-      expect(host?.requests.map((request) => request.type)).toContain('pull');
-    });
-    expect(host?.requests.slice(0, 2).map((request) => request.type)).toEqual(['hello', 'wipe']);
+    expect(host.requests.slice(0, 3).map((request) => request.type)).toEqual([
+      'hello',
+      'wipe',
+      'pull',
+    ]);
     expect(await desktopWipePending.getValue()).toBe(false);
   });
 

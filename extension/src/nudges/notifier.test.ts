@@ -1,12 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import {
-  chromeNotifier,
-  dashboardUrl,
-  nativeNotifierStub,
-  routedNotifier,
-  type Nudge,
-} from './notifier';
+import { chromeNotifier, dashboardUrl, routedNotifier, type Nudge } from './notifier';
 
 const nudge: Nudge = {
   id: 'n1',
@@ -68,18 +62,6 @@ describe('routedNotifier', () => {
     await notifier.show(nudge);
     expect(chrome.show).toHaveBeenCalledWith(nudge);
     expect(warn).toHaveBeenCalled();
-  });
-
-  it('falls back from the stub the bridge has yet to fill', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const chrome = { show: vi.fn(() => Promise.resolve()) };
-    await routedNotifier({
-      chrome,
-      native: nativeNotifierStub,
-      connected: () => Promise.resolve(true),
-      privacy: () => Promise.resolve('details'),
-    }).show(nudge);
-    expect(chrome.show).toHaveBeenCalledWith(nudge);
   });
 });
 

@@ -4,6 +4,7 @@ import { MAX_SITE_RULES } from '../focus/rules';
 import type { DailyRollup, Scope } from '@neuralfeed/core/domain';
 import type { MetricValues } from '@neuralfeed/core/metrics/registry';
 import type { DayKey } from '@neuralfeed/core/time';
+import type { Nudge } from '../nudges/notifier';
 
 /** The Mac app's native messaging host (docs/desktop.md). */
 export const HOST_NAME = 'com.neuralfeed.desktop';
@@ -18,6 +19,8 @@ const MAX_CHUNKS = 64;
 
 const Count = z.number().int().nonnegative();
 const Revision = z.number().int().nonnegative();
+/** Random per app database: revisions from another store (a reset app) don't count. */
+const StoreId = z.string().min(1).max(64);
 
 /** The config on the wire: the app keeps `settings` and `siteRules` as given. */
 export const WireConfigSchema = z.object({
@@ -47,8 +50,9 @@ export const HostMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('events'), events: z.array(z.unknown()).max(MAX_PULL) }),
   z.object({ type: z.literal('acked'), count: Count }),
   z.object({ type: z.literal('stored'), stored: Count, frozen: Count }),
-  WireConfigSchema.extend({ type: z.literal('config'), revision: Revision }),
-  z.object({ type: z.literal('unchanged'), revision: Revision }),
+  WireConfigSchema.extend({ type: z.literal('config'), revision: Revision, storeId: StoreId }),
+  z.object({ type: z.literal('unchanged'), revision: Revision, storeId: StoreId }),
+  z.object({ type: z.literal('notified'), shown: z.boolean() }),
   z.object({ type: z.literal('wiped') }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string() }),
   z.object({
@@ -76,8 +80,9 @@ export type Request =
   | { type: 'ack'; ids: string[] }
   | { type: 'rollups'; rollups: WireRollup[] }
   | { type: 'summary'; day: DayKey; data: MetricValues }
-  | { type: 'config'; sinceRevision?: number }
+  | { type: 'config'; sinceRevision?: number; storeId?: string }
   | ({ type: 'putConfig'; revision: number } & WireConfig)
+  | ({ type: 'notify' } & Nudge)
   /** Everything this browser sent, and the shared config, deleted in the app. */
   | { type: 'wipe' };
 
@@ -90,6 +95,7 @@ export const ANSWERS = {
   summary: ['stored'],
   config: ['config', 'unchanged'],
   putConfig: ['config'],
+  notify: ['notified'],
   wipe: ['wiped'],
 } as const satisfies Record<Request['type'], readonly HostMessage['type'][]>;
 export type Answer<T extends Request['type']> = Extract<
