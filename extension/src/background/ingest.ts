@@ -233,6 +233,10 @@ async function ingestOne(
         })),
       ),
     ),
+    {
+      tabId,
+      ...(sender.documentId !== undefined && { documentId: sender.documentId }),
+    },
   );
   return { accepted: stored ? batch.events.length : 0 };
 }
