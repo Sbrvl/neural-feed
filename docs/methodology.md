@@ -1,590 +1,152 @@
-# NeuralFeed Scoring Methodology
+# Scoring methodology
 
-This document explains how NeuralFeed converts `TRIBE v2` cortical predictions into a transparent, literature-informed score.
+Scoring version: **2.0.0** (`neuralfeed.scoring.SCORING_VERSION`). Source: [`service/src/neuralfeed/scoring.py`](../service/src/neuralfeed/scoring.py).
 
-It follows the full thread:
+This document says what NeuralFeed computes, from what, and what the numbers can and cannot support. Every result in the product carries the line "Model estimate, not a measurement." This page explains why.
 
-1. what `TRIBE v2` outputs
-2. what those outputs can plausibly tell us
-3. how we map them to cortical systems
-4. how we derive interpretable metrics
-5. how we aggregate those metrics into a final score
-6. what the score does and does not mean
+## 1. What the model predicts
 
-This is the scientific and mathematical source of truth for the current scoring model implemented in [service/parcellation.py](../service/parcellation.py).
+NeuralFeed runs clips through [TRIBE v2](https://github.com/facebookresearch/tribev2) (d'Ascoli et al. 2026, [arXiv 2605.04326](https://arxiv.org/abs/2605.04326)), a multimodal encoding model trained to predict fMRI responses to naturalistic video, audio and speech.
 
-## 1. The Basic Problem
+- **Output.** A predicted BOLD response for an *average* participant, as an array `preds[t, v]` of shape `(n_timesteps, 20484)`: one value per time step and per vertex of the fsaverage5 cortical surface (10,242 vertices per hemisphere, left then right). The prediction is shifted by about 5 s to account for hemodynamic lag.
+- **Group average, not you.** Nothing about the viewer enters the model. Two people watching the same clip get the same prediction. NeuralFeed never measures anyone's brain.
+- **Cortex only.** The released checkpoint predicts the cortical surface. There are no subcortical structures in the output (no striatum, nucleus accumbens, amygdala or brainstem), so nothing here can speak to subcortical systems. A separate subcortical checkpoint exists upstream; NeuralFeed does not use it.
+- **Transcription.** TRIBE v2 transcribes speech with WhisperX, hard-coded to English (`tribev2/eventstransforms.py`); clips in other languages are outside what the model was validated on. By default the service turns transcription off (`TRIBE_TRANSCRIBE=false`, see `service/src/neuralfeed/tribe_compat.py`), so the model's text pathway receives no words and predictions come from the audio and video streams only. Turning it on requires `uvx` and network access at request time.
+- **Inputs.** `audiovisual` uses the video and audio streams; `audio` uses the soundtrack only. The modality is returned with every result because it changes the sensory composite (section 4.2).
 
-NeuralFeed is trying to measure whether a piece of content looks more like:
+## 2. What it does not show
 
-- cognitively engaging, structured, and reflective
-- mixed / ambiguous
-- sensory-dominant, fragmented, and passively consumable
+### Reverse inference
 
-We use the phrase `brain rot score` as a product label, but the underlying scientific construct is more conservative:
+A brain region being active during a task does not tell you which mental process is running: most regions take part in many processes (Poldrack 2006). Reading "salience network up, therefore the clip grabbed attention" is reverse inference, and here it is doubly indirect, because the activity itself is a model prediction. NeuralFeed therefore names networks by their atlas labels and reports magnitudes and ratios. It does not translate them into feelings, cravings, focus or wellbeing.
 
-`Predicted cortical engagement vs passive-risk balance`
+### Behaviour
 
-That wording matters.
+The best available test of whether TRIBE's predicted signal tracks viewer behaviour is negative. [arXiv 2607.01400](https://arxiv.org/abs/2607.01400) correlated TRIBE predictions with YouTube "most replayed" moments and found no relationship (partial r = +0.058, p = 0.23, BF01 = 3.2), and TRIBE did no better than simple loudness or motion baselines. A pre-registered pilot ([tribe-social](https://github.com/rippere/tribe-social)) also failed its own gate (r = 0.26, p = 0.23, n = 24).
 
-We are not measuring:
+### The motion and loudness confound
 
-- individual brain health
-- dopamine directly
-- nucleus accumbens activity
-- addiction in a clinical sense
-- diagnostic mental states
+Visual cortex responds to visual change and auditory-adjacent cortex to sound energy, so a clip with fast cuts and loud audio will drive the sensory networks in the prediction almost by construction. **Sensory share may largely be a proxy for on-screen motion and audio loudness.** [`docs/evals.md`](evals.md) defines a baseline eval that reports how much of sensory share those two simple features explain. Until it has run on a real clip set, treat sensory share as "how sensory-driven the model's prediction is", not as anything beyond that.
 
-We are measuring a composite proxy built from cortical response patterns that `TRIBE v2` predicts on a standard cortical surface.
+### What NeuralFeed deliberately avoids
 
-## 2. What TRIBE v2 Actually Gives Us
+Earlier versions of this project reported a "brain rot" score, a "reward" channel and a health score. Those were removed in scoring 2.0.0 because:
 
-`TRIBE v2` is a multimodal brain encoding model. Given video, audio, or text-derived input, it predicts fMRI-like responses on the `fsaverage5` cortical mesh.
+- reward, dopamine and addiction are subcortical or neurochemical constructs the cortical output cannot see;
+- a single good/bad score is reverse inference stacked on a signal that does not predict behaviour;
+- absolute TRIBE values are not calibrated across clips, so a fixed 0-10 scale implied precision that does not exist.
 
-Per the `TRIBE v2` model card:
+## 3. From vertices to networks
 
-- predictions are for an `"average" subject`
-- outputs live on the `fsaverage5` cortical mesh
-- output shape is `(n_timesteps, n_vertices)`
-- the mesh has about `20k` cortical vertices
+Vertices are grouped with the Schaefer 2018 atlas, 200 parcels in the 7-network solution (Schaefer et al. 2018). The labels come from the native fsaverage5 annotation files published by the CBIG lab, so every vertex carries the parcel the authors assigned to it on that mesh, with no volume-to-surface projection. They ship with the package (`service/src/neuralfeed/data/`, 10 KB) and tests check them against the published parcel counts. The 8.5% of vertices on the medial wall carry no parcel and are ignored.
 
-Primary source:
+| Network (API name) | Schaefer label |
+|---|---|
+| `visual` | Vis |
+| `somatomotor` | SomMot |
+| `dorsal_attention` | DorsAttn |
+| `salience` | SalVentAttn (salience / ventral attention) |
+| `limbic` | Limbic |
+| `control` | Cont (frontoparietal control) |
+| `default_mode` | Default |
 
-- TRIBE v2 model card: https://huggingface.co/facebook/tribev2
+The 7-network solution has no separate auditory or language network; auditory cortex falls mostly in the somatomotor network.
 
-This means the raw object we start from is:
+For each network *N*, its timeseries is the mean prediction over its vertices:
 
 ```text
-preds[t, v]
+N(t) = mean over v in N of preds[t, v]
 ```
 
-where:
+## 4. Quantities
 
-- `t` is time
-- `v` is a cortical surface vertex
-
-This is enough to reason about large-scale cortical systems.
-
-It is not enough to claim direct measurement of specific subcortical reward circuitry.
-
-## 3. Scientific Framing
-
-The score is built around large-scale cortical systems that are well established in the literature.
-
-### 3.1 Default Mode vs Task-Positive / Control Systems
-
-Fox et al. (2005) showed that the brain contains large-scale systems with dynamic antagonism, especially default-mode and task-positive systems.
-
-This is the starting point for the idea that organized cognitive engagement should show structured large-scale coordination, not random drift.
-
-Primary source:
-
-- Fox et al. 2005, PNAS: https://pubmed.ncbi.nlm.nih.gov/15976020/
-
-### 3.2 DMN Is Not "Bad"
-
-The DMN is not a junk signal. Menon (2023) summarizes strong evidence that the DMN supports internal narrative, semantic integration, autobiographical and self-referential processing.
-
-That means:
-
-- low DMN is not automatically "good"
-- high DMN is not automatically "brain rot"
-- what matters is how DMN interacts with control systems and how organized the dynamics are
-
-Primary source:
-
-- Menon 2023, Neuron: https://pubmed.ncbi.nlm.nih.gov/37167968/
-
-### 3.3 DMN and Control Can Cooperate
-
-Beaty et al. (2015) showed that default and executive systems can couple during creative cognition.
-
-That is why NeuralFeed does not reward only anticorrelation. It allows for two healthy patterns:
-
-- focused external control
-- structured reflective / narrative engagement
-
-Primary source:
-
-- Beaty et al. 2015, Scientific Reports: https://pubmed.ncbi.nlm.nih.gov/26084037/
-
-### 3.4 Salience Is About Relevance and Attention Capture
-
-The salience network is classically linked to detecting and prioritizing behaviorally relevant internal and external events.
-
-This is useful for our problem because some content is designed to constantly capture attention. But this is still a cortical attention-capture story, not a dopamine story.
-
-Primary sources:
-
-- Seeley et al. 2007, J Neurosci: https://pubmed.ncbi.nlm.nih.gov/17329432/
-- Menon 2011, Trends in Cognitive Sciences: https://pubmed.ncbi.nlm.nih.gov/21908230/
-- Seeley 2019, J Neurosci: https://pubmed.ncbi.nlm.nih.gov/31676604/
-
-### 3.5 Why a Cortical Atlas?
-
-TRIBE outputs predictions on the cortical mesh. To turn those vertex-level predictions into interpretable large-scale signals, we aggregate them using a cortical parcellation.
-
-We currently use the `Schaefer 2018` parcellation in `7-network` form because it aligns naturally with large-scale cortical systems.
-
-Primary source:
-
-- Schaefer et al. 2018, Cerebral Cortex: https://pubmed.ncbi.nlm.nih.gov/28981612/
-
-## 4. What We Map TRIBE Outputs Into
-
-The implementation maps vertices into these cortical systems:
-
-- `DMN` -> Schaefer `Default`
-- `FPN / executive` -> Schaefer `Cont`
-- `Dorsal attention` -> Schaefer `DorsAttn`
-- `Visual` -> Schaefer `Vis`
-- `Somatomotor` -> Schaefer `SomMot`
-- `Salience` -> Schaefer `SalVentAttn`
-
-Important note:
-
-The current Schaefer-7 setup does **not** give us a clean language network or a clean auditory network. So the current model avoids pretending that it has them.
-
-That is a deliberate honesty decision.
-
-## 5. Why We Do Not Claim More Than This
-
-There are two key constraints:
-
-### 5.1 TRIBE is population-average, not individual truth
-
-The output is a predicted response for an average subject, not the actual user.
-
-### 5.2 The mesh is cortical
-
-The current inference path is cortical-surface based. That means we should not claim:
-
-- nucleus accumbens measurement
-- dopamine measurement
-- direct addiction readout
-
-Instead we use language like:
-
-- `salience`
-- `attention capture`
-- `sensory dominance`
-- `passive-risk`
-
-Those are the strongest claims we can defend from these outputs.
-
-## 6. The Mathematical Pipeline
-
-## 6.1 Input
-
-Start from:
+Notation: `rms(x) = sqrt(mean(x²))`, `std(x)` is the population standard deviation over time, and
 
 ```text
-preds ∈ R^(T x V)
+share(a, b) = max(a, 0) / (max(a, 0) + max(b, 0))      ∈ [0, 1], and 0 when both are 0
 ```
 
-where:
+Before anything but the reported magnitudes is computed, all seven network series are divided by one common scale (their largest absolute value). Every ratio below is therefore exactly scale-free: multiplying the whole prediction by any positive factor changes `networks` by that factor and nothing else, and very large inputs cannot overflow. A test checks this from 1e-9 to 1e150.
 
-- `T` = number of timesteps
-- `V` = number of cortical vertices, padded or trimmed to `20484`
+### 4.1 Network magnitudes and sensory share
 
-## 6.2 Network Timeseries
-
-For each network `N`, compute the mean response across all vertices assigned to that network:
+`networks[N] = rms(N(t))` for each of the seven networks.
 
 ```text
-N(t) = mean(preds[t, vertices_in_N])
+sensory_share = (rms(visual) + rms(somatomotor)) / Σ over the seven networks of rms(N)
 ```
 
-This gives us:
+Sensory share is the headline number. It is the most literal quantity available: the fraction of predicted network magnitude that sits in the two sensory networks. It needs no reverse inference, and section 2 states its main confound.
 
-- `dmn_ts`
-- `exec_ts`
-- `visual_ts`
-- `somot_ts`
-- `dorsal_attn_ts`
-- `salience_ts`
-
-## 6.3 Composite Latent Signals
-
-### Control signal
-
-We use a control composite that mixes executive control and dorsal attention:
+### 4.2 Composites
 
 ```text
-control_ts = 0.65 * exec_ts + 0.35 * dorsal_attn_ts
+control(t) = 0.65 · control_net(t) + 0.35 · dorsal_attention(t)
+sensory(t) = 0.70 · visual(t) + 0.30 · somatomotor(t)      (audiovisual)
+sensory(t) = 0.20 · visual(t) + 0.80 · somatomotor(t)      (audio)
+cognitive_var = std(control) + 0.5 · std(default_mode)
 ```
 
-Rationale:
+The weights are design choices carried over from scoring 1.x, not fitted coefficients. Audio-only input leans on somatomotor cortex because the visual stream is absent.
 
-- frontoparietal control should dominate
-- dorsal attention contributes task-positive focus
-- both are cortical systems we can justify with the atlas we have
+### 4.3 The five metrics
 
-### Sensory signal
+All five lie in [0, 1]. Their names describe the arithmetic, not a mental state.
 
-We use a sensory composite that depends on modality:
+| Metric | Formula | What it compares |
+|---|---|---|
+| `dmn_control_correlation` | `|corr(default_mode, control)|` (0 if either signal is flat or shorter than 2 steps) | how tightly the default-mode and control composites move together, in either direction |
+| `control_vs_sensory` | `share(rms(control), rms(sensory))` | control composite magnitude against the sensory composite |
+| `dmn_control_balance` | `1 − |rms(default_mode) − rms(control)| / (rms(default_mode) + rms(control))` | whether default-mode and control magnitudes are similar |
+| `cognitive_variability_share` | `share(cognitive_var, std(sensory))` | how much of the variability over time sits in control and default-mode rather than sensory networks |
+| `salience_vs_control` | `share(rms(salience) + 0.5·std(salience), rms(control) + 0.5·std(control))` | salience/ventral-attention network against the control composite |
 
-For audiovisual mode:
+Scoring 1.x also reported `sensory_dominance` and `fragmentation`; they were exact complements of `control_vs_sensory` and `cognitive_variability_share` (they summed to 1) and carried no extra information, so 2.0.0 drops them. `coordination`, `dynamism`, `balance` and `salience_capture` were renamed because those words describe a viewer, which the method cannot support.
 
-```text
-sensory_ts = 0.70 * visual_ts + 0.30 * somot_ts
-```
+### 4.4 Profile
 
-For audio mode:
+The three composite magnitudes `rms(sensory)`, `rms(control)` and `rms(default_mode)` are ranked. If the largest is at least 1.15 times the second, the profile is `sensory_led`, `control_led` or `default_mode_led`; otherwise (including an all-zero prediction) it is `balanced`. The 1.15 margin is a heuristic chosen so that near-ties are not given a label.
 
-```text
-sensory_ts = 0.20 * visual_ts + 0.80 * somot_ts
-```
+### 4.5 Timeseries
 
-Rationale:
+`timeseries.series[N]` is `N(t)` z-scored over the clip and clipped to ±10; a flat series becomes zeros. `timeseries.step_s` is the spacing between predictions in seconds, as reported by the backend.
 
-- visual dominates when video is real
-- in audio-only mode we stop pretending visual dynamics mean much
-- `somatomotor` is used as the best available sensory-adjacent cortical proxy in the current atlas
+### 4.6 Input validation
 
-## 6.4 Stable Feature Magnitudes
+Scoring rejects, with a clear error, predictions that are not 2-D, have no time steps, have a vertex count different from the atlas, or contain NaN or infinite values. It never pads or truncates.
 
-We use RMS magnitude rather than raw mean because signed cortical predictions can average toward zero:
+## 5. Why the interface is relative to your own baseline
 
-```text
-rms(x) = sqrt(mean(x^2))
-```
+Absolute TRIBE outputs are not calibrated across clips or content types: there is no population norm that says a sensory share of 0.4 is "high". What is meaningful, if anything, is change against a stable reference. The extension therefore shows a clip's sensory share as a percentage difference from the median of the user's last 50 clips ("+18% vs your usual") and shows "Calibrating" until 10 clips exist. The comparison is between clips the user chose to watch, scored by the same model; it says nothing about the user.
 
-This gives:
+## 6. Versioning policy
 
-- `dmn_power`
-- `exec_power`
-- `control_power`
-- `visual_power`
-- `somot_power`
-- `salience_power`
-- `sensory_power`
+`SCORING_VERSION` follows semantic versioning and ships in every response.
 
-We also compute temporal variability:
+- **Patch:** refactors and fixes that change no output beyond floating-point noise (≤ 1e-6).
+- **Minor:** new output fields; existing fields keep their meaning and values.
+- **Major:** any change to an existing number or its meaning (a weight, a formula, the atlas, the profile rule).
 
-```text
-std(x)
-```
+Regression tests pin the full output of five seeded inputs at tolerance 1e-6 together with the version they were recorded under; changing an output without bumping the version fails CI (see [`docs/evals.md`](evals.md)). Results with different major versions must not be compared; the extension stores the version with each result.
 
-for:
+## 7. Known limitations
 
-- `dmn_var`
-- `control_var`
-- `salience_var`
-- `sensory_var`
-
-and define:
-
-```text
-cognitive_var = control_var + 0.5 * dmn_var
-```
-
-This says cognitive richness is mainly about structured control dynamics, with some contribution from internal / default-mode dynamics.
-
-## 6.5 Core Derived Metrics
-
-### 1. Network Coordination
-
-```text
-corr_val = corr(dmn_ts, control_ts)
-network_coordination = |corr_val|
-```
-
-Interpretation:
-
-- high absolute correlation means the large-scale systems are organized
-- negative correlation can reflect focused task-positive engagement
-- positive correlation can reflect internally structured reflective / narrative engagement
-- near-zero correlation suggests decoupled drift
-
-Scientific motivation:
-
-- Fox 2005
-- Beaty 2015
-- Menon 2023
-
-### 2. Internal-Control Balance
-
-```text
-internal_control_balance =
-  1 - |dmn_power - control_power| / (dmn_power + control_power + eps)
-```
-
-Interpretation:
-
-- high if DMN and control are both meaningfully present and not wildly imbalanced
-- low if one dominates completely
-
-This explicitly avoids treating DMN as inherently bad.
-
-### 3. Control Share
-
-```text
-control_share = control_power / (control_power + sensory_power + eps)
-```
-
-Interpretation:
-
-- high when cortical control exceeds raw sensory drive
-- low when content looks mostly sensory and not control-engaging
-
-### 4. Cognitive Dynamism
-
-```text
-cognitive_dynamism = cognitive_var / (cognitive_var + sensory_var + eps)
-```
-
-Interpretation:
-
-- high when higher-order dynamics carry more of the temporal structure
-- low when temporal structure is dominated by sensory volatility
-
-### 5. Sensory Dominance
-
-```text
-sensory_dominance = sensory_power / (sensory_power + control_power + eps)
-```
-
-Interpretation:
-
-- high when the content looks sensory-heavy relative to control engagement
-
-### 6. Sensory Fragmentation
-
-```text
-sensory_fragmentation = sensory_var / (sensory_var + cognitive_var + eps)
-```
-
-Interpretation:
-
-- high when temporal instability is mostly sensory
-- lower when dynamics are carried by higher-order cortical systems
-
-### 7. Salience Capture
-
-```text
-salience_capture =
-  (salience_power + 0.5 * salience_var) /
-  (salience_power + 0.5 * salience_var + control_power + 0.5 * control_var + eps)
-```
-
-Interpretation:
-
-- high when the signal looks attention-capturing and salience-heavy relative to control
-- this is a cortical proxy for attention capture, not a direct reward-system or addiction measure
-
-## 6.6 Composite Scores
-
-We define two latent composites.
-
-### Enrichment
-
-```text
-enrichment =
-  0.35 * network_coordination +
-  0.25 * control_share +
-  0.20 * cognitive_dynamism +
-  0.20 * internal_control_balance
-```
-
-Interpretation:
-
-- organized large-scale coordination matters most
-- control-over-sensory balance matters next
-- cognitive dynamism and balanced internal/external processing also matter
-
-### Passive Risk
-
-```text
-passive_risk =
-  0.40 * sensory_dominance +
-  0.30 * sensory_fragmentation +
-  0.30 * salience_capture
-```
-
-Interpretation:
-
-- the strongest negative signal is sensory dominance
-- fragmentation and salience capture also contribute
-
-## 6.7 Final 0-100 Enrichment Score
-
-```text
-enrichment_score = clip(50 + 50 * (enrichment - passive_risk), 0, 100)
-```
-
-Interpretation:
-
-- `50` is the neutral midpoint
-- more enrichment than passive risk pushes upward
-- more passive risk than enrichment pushes downward
-
-This is a transparent linear composite, not a trained latent model.
-
-## 6.8 Final 0-10 Brain Rot Display Score
-
-For UI continuity, we keep a display score:
-
-```text
-brain_rot = clip(10 - enrichment_score / 10, 0, 10)
-```
-
-Interpretation:
-
-- `0` = more enriching / organized
-- `10` = more passive-risk / sensory-dominant
-
-This is a display inversion of the enrichment score, not a separate scientific model.
-
-## 7. Pattern Labels
-
-The model also produces a qualitative label.
-
-### Sensory-dominant passive consumption
-
-Assigned when:
-
-```text
-passive_risk >= 0.62 and network_coordination < 0.40
-```
-
-### Reflective / narrative engagement
-
-Assigned when:
-
-```text
-corr_val >= 0.20 and
-internal_control_balance >= 0.55 and
-cognitive_dynamism >= 0.50
-```
-
-### Focused / task-positive engagement
-
-Assigned when:
-
-```text
-corr_val <= -0.15 and control_share >= 0.55
-```
-
-### Mixed engagement
-
-Assigned otherwise.
-
-These thresholds are heuristic. They are not learned from a labeled dataset yet.
-
-## 8. Why This Model Is More Honest Than the Old One
-
-The old approach implicitly drifted toward claims like:
-
-- reward measurement
-- hijack / addiction measurement
-- simple `DMN + reward / FPN` style reasoning
-
-The current model is more honest because:
-
-1. it stays on the cortical surface
-2. it only uses networks we actually extract
-3. it avoids fake precision about dopamine or subcortex
-4. it uses interpretable ratios and shares instead of clip-specific min-max hacks
-5. it distinguishes enrichment from passive-risk instead of pretending one scalar explains everything by itself
-
-## 9. Output Fields and Their Meaning
-
-The current API returns:
-
-- `health_score`
-  NeuralFeed's main `0-100` enrichment score
-- `enrichment_score`
-  Alias of `health_score`
-- `brain_rot`
-  UI-facing inverse `0-10` display score
-- `passive_risk`
-  `0-100` passive-risk composite
-- `dmn`
-  relative prominence of default-mode activity on a `0-10` display scale
-- `fpn`
-  relative prominence of frontoparietal control activity on a `0-10` display scale
-- `salience`
-  relative prominence of salience-network activity on a `0-10` display scale
-- `reward`
-  legacy alias of `salience` for backward compatibility only
-- `visual`
-  relative prominence of visual network activity
-- `somatomotor`
-  relative prominence of somatomotor network activity
-- `dominant_pattern`
-  qualitative label
-- `correlation`
-  signed `DMN-control` correlation
-- `metrics`
-  the underlying component metrics
-
-Important:
-
-The `dmn`, `fpn`, `salience`, `visual`, and `somatomotor` display values are **relative prominence scores within a clip**, not absolute calibrated neuroscientific quantities.
-
-## 10. Current Limitations
-
-This model is more coherent than the old one, but it still has real limitations.
-
-### 10.1 Heuristic weights
-
-The weights are theory-driven design choices, not fitted coefficients.
-
-### 10.2 No calibration corpus yet
-
-The model is not yet calibrated against a hand-labeled reference set of clips.
-
-### 10.3 No clean language or auditory network in current atlas
-
-That means the present version cannot fully implement a richer language/narrative model.
-
-### 10.4 TRIBE predictions are simulated population averages
-
-They are useful proxies, but they are not direct measurements of the user.
-
-### 10.5 Audio-only mode is weaker
-
-When the runtime only uses audio, any metric involving sensory structure is less informative than in a true audiovisual path.
-
-## 11. What Future Improvements Should Look Like
-
-The next scientifically honest improvements are:
-
-1. add a small handpicked calibration corpus
-2. collect human ratings for engagement, coherence, and passive attention-capture
-3. check whether the current score ordering passes basic face-validity tests
-4. move to a richer atlas if language and auditory systems are important
-5. add confidence estimates based on clip length, modality, and signal stability
-
-## 12. Plain-Language Summary
-
-NeuralFeed does not claim to read your brain directly.
-
-It uses `TRIBE v2` to predict how an average cortex might respond to a piece of content, then summarizes that cortical response into interpretable dimensions:
-
-- how coordinated the large-scale networks are
-- how much control engagement outweighs sensory drive
-- how dynamic the cognitive systems are over time
-- how fragmented the sensory response is
-- how much the salience system dominates relative to control
-
-Those dimensions are then combined into:
-
-- an `enrichment score`
-- a `passive-risk score`
-- a UI-facing `brain rot score`
-
-That is the honest claim.
+- Group-average cortical prediction only; no individual differences and no subcortex.
+- The signal has not been shown to predict viewing behaviour, and sensory share is likely confounded by motion and loudness.
+- Composite weights and the profile margin are heuristic, not fitted.
+- Schaefer-7 has no auditory or language network; the volume-to-surface projection blurs parcel borders.
+- Non-English speech is outside the model's validated range.
+- TRIBE v2 is licensed CC BY-NC 4.0, so deployments that run it must be non-commercial.
 
 ## References
 
-- TRIBE v2 model card: https://huggingface.co/facebook/tribev2
-- d'Ascoli et al. 2026, *A foundation model of vision, audition, and language for in-silico neuroscience*: cited from the TRIBE v2 model card above
-- Fox MD, Snyder AZ, Vincent JL, et al. 2005. *The human brain is intrinsically organized into dynamic, anticorrelated functional networks.* PNAS. https://pubmed.ncbi.nlm.nih.gov/15976020/
-- Menon V. 2023. *20 years of the default mode network: A review and synthesis.* Neuron. https://pubmed.ncbi.nlm.nih.gov/37167968/
-- Beaty RE, Benedek M, Kaufman SB, Silvia PJ. 2015. *Default and Executive Network Coupling Supports Creative Idea Production.* Scientific Reports. https://pubmed.ncbi.nlm.nih.gov/26084037/
-- Seeley WW, Menon V, Schatzberg AF, et al. 2007. *Dissociable intrinsic connectivity networks for salience processing and executive control.* J Neurosci. https://pubmed.ncbi.nlm.nih.gov/17329432/
-- Menon V. 2011. *Large-scale brain networks and psychopathology: a unifying triple network model.* Trends Cogn Sci. https://pubmed.ncbi.nlm.nih.gov/21908230/
-- Seeley WW. 2019. *The Salience Network: A Neural System for Perceiving and Responding to Homeostatic Demands.* J Neurosci. https://pubmed.ncbi.nlm.nih.gov/31676604/
-- Schaefer A, Kong R, Gordon EM, et al. 2018. *Local-Global Parcellation of the Human Cerebral Cortex from Intrinsic Functional Connectivity MRI.* Cerebral Cortex. https://pubmed.ncbi.nlm.nih.gov/28981612/
+- d'Ascoli S. et al. 2026. TRIBE v2. [arXiv 2605.04326](https://arxiv.org/abs/2605.04326); model card: https://huggingface.co/facebook/tribev2
+- [arXiv 2607.01400](https://arxiv.org/abs/2607.01400). TRIBE predictions versus YouTube "most replayed" moments, with loudness and motion baselines.
+- tribe-social pre-registered pilot: https://github.com/rippere/tribe-social
+- Schaefer A. et al. 2018. Local-global parcellation of the human cerebral cortex from intrinsic functional connectivity MRI. *Cerebral Cortex*. https://pubmed.ncbi.nlm.nih.gov/28981612/
+- Yeo B.T.T. et al. 2011. The organization of the human cerebral cortex estimated by intrinsic functional connectivity. *J Neurophysiol*. https://pubmed.ncbi.nlm.nih.gov/21653723/
+- Poldrack R.A. 2006. Can cognitive processes be inferred from neuroimaging data? *Trends Cogn Sci*. https://pubmed.ncbi.nlm.nih.gov/16406760/
+- Fox M.D. et al. 2005. The human brain is intrinsically organized into dynamic, anticorrelated functional networks. *PNAS*. https://pubmed.ncbi.nlm.nih.gov/15976020/
+- Menon V. 2023. 20 years of the default mode network. *Neuron*. https://pubmed.ncbi.nlm.nih.gov/37167968/
+- Seeley W.W. et al. 2007. Dissociable intrinsic connectivity networks for salience processing and executive control. *J Neurosci*. https://pubmed.ncbi.nlm.nih.gov/17329432/
+- Schaefer 2018 fsaverage5 annotation files (CBIG, MIT License): https://github.com/ThomasYeoLab/CBIG/tree/master/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/FreeSurfer5.3/fsaverage5/label
