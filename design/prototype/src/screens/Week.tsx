@@ -312,7 +312,7 @@ function Drill({ id }: { id: WeekDrill }) {
 
 const ptsDelta = (now: number, before: number) => {
   const d = Math.round(now * 100) - Math.round(before * 100);
-  return d === 0 ? 'same' : (d > 0 ? '+' : '−') + Math.abs(d) + ' pts';
+  return d === 0 ? 'same' : (d > 0 ? '+' : '−') + Math.abs(d) + (Math.abs(d) === 1 ? ' pt' : ' pts');
 };
 
 function ModesDrill() {
@@ -393,7 +393,7 @@ function TopicsDrill() {
         <BarList
           label="Topics this week, with last week marked"
           delta={ptsDelta}
-          rows={TOPICS.map((t) => ({
+          rows={[...TOPICS].sort((a, b) => (a.name === 'Other' ? 1 : b.name === 'Other' ? -1 : b.share - a.share)).map((t) => ({
             key: t.name,
             label: (
               <span className="barlist-label-swatch">
