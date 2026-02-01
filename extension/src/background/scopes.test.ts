@@ -1,0 +1,45 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import {
+  DEFAULT_TRACKING_SETTINGS,
+  isExcluded,
+  isPaused,
+  loadTrackingSettings,
+  trackingSettings,
+  type TrackingSettings,
+} from './scopes';
+
+beforeEach(() => {
+  fakeBrowser.reset();
+});
+
+describe('tracking settings', () => {
+  it('defaults to Feeds only, every platform on and sensitive sites excluded', async () => {
+    const settings = await loadTrackingSettings();
+    expect(settings.scope).toBe('feeds');
+    expect(Object.values(settings.platforms).every(Boolean)).toBe(true);
+    expect(settings.excludedSensitive).toEqual(['banking', 'health', 'adult']);
+  });
+
+  it('falls back to the defaults when the stored value is unreadable', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await trackingSettings.setValue({ scope: 'everything' } as unknown as TrackingSettings);
+    await expect(loadTrackingSettings()).resolves.toEqual(DEFAULT_TRACKING_SETTINGS);
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('pauses until the given time', () => {
+    expect(isPaused(DEFAULT_TRACKING_SETTINGS, 5)).toBe(false);
+    const paused = { ...DEFAULT_TRACKING_SETTINGS, pausedUntil: 10 };
+    expect(isPaused(paused, 9)).toBe(true);
+    expect(isPaused(paused, 10)).toBe(false);
+  });
+
+  it('excludes listed domains and sensitive categories', () => {
+    const settings = { ...DEFAULT_TRACKING_SETTINGS, excludedDomains: ['example.com'] };
+    expect(isExcluded(settings, 'example.com', 'news')).toBe(true);
+    expect(isExcluded(settings, 'bank.com', 'banking')).toBe(true);
+    expect(isExcluded({ ...settings, excludedSensitive: [] }, 'bank.com', 'banking')).toBe(false);
+    expect(isExcluded(settings, 'other.com', 'news')).toBe(false);
+  });
+});
