@@ -290,8 +290,8 @@ describe('attention tracker modes', () => {
     p.tracker.stop();
     const totals = p.modeTotals();
     // The main content is measured after MEASURE_AFTER_MS; the ticks before count as other.
-    expect(totals.other).toBe(MEASURE_AFTER_MS - TICK_MS);
-    expect(totals.deep_read).toBe(DEEP_READ_AFTER_MS + 30_000 - (MEASURE_AFTER_MS - TICK_MS));
+    expect(totals.other).toBe(MEASURE_AFTER_MS);
+    expect(totals.deep_read).toBe(DEEP_READ_AFTER_MS + 30_000 - MEASURE_AFTER_MS);
     const last = ofType(p.events, 'activity').at(-1);
     expect(last?.wordCount).toBeGreaterThanOrEqual(600);
     expect(last?.categoryHint).toBe('longform');
@@ -359,6 +359,30 @@ describe('attention tracker modes', () => {
     p.advance(5_000);
     p.tracker.stop();
     expect(p.modeTotals().scroll).toBeGreaterThan(0);
+  });
+
+  it('never measures feed pages, and drops a measurement for a page already left', () => {
+    const p = feed();
+    p.advance(MEASURE_AFTER_MS * 3);
+    p.tracker.stop();
+    expect(ofType(p.events, 'activity').every((e) => e.wordCount === undefined)).toBe(true);
+
+    page = openPage({ url: 'https://blog.example.org/a', adapter: null, html: articleHtml(900) });
+    let idle: (() => void) | undefined;
+    Object.defineProperty(window, 'requestIdleCallback', {
+      configurable: true,
+      value: (callback: () => void) => (idle = callback),
+    });
+    page.tracker.start();
+    page.poke();
+    page.advance(MEASURE_AFTER_MS);
+    page.navigate('https://blog.example.org/b');
+    page.advance(TICK_MS);
+    idle?.();
+    page.advance(TICK_MS);
+    page.tracker.stop();
+    expect(idle).toBeDefined();
+    expect(ofType(page.events, 'activity').every((e) => e.wordCount === undefined)).toBe(true);
   });
 
   it('does not take a page scrolling itself for input', () => {
