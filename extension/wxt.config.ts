@@ -24,6 +24,7 @@ export default defineConfig({
     web_accessible_resources: [
       { resources: ['blocked.html'], matches: ['<all_urls>'], use_dynamic_url: true },
     ],
+    action: { default_title: 'Open NeuralFeed' },
     incognito: 'not_allowed',
     // For the desktop companion (D36), requested only when the user installs it.
     optional_permissions: ['nativeMessaging'],
