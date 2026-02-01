@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { Category, DailyRollup, Intention, Platform, Scope } from '@neuralfeed/core/domain';
 import type { DayKey } from '@neuralfeed/core/time';
+import type { SiteTime } from './dashboard/model';
 import type { DaySpan } from './modes';
 import type { ThemePreference } from './theme';
 
@@ -82,6 +83,11 @@ export interface Creators {
  */
 export interface DataSource {
   getRollups(range: DayRange, scope: Scope | 'all'): Promise<DailyRollup[]>;
+  /**
+   * Time per site and app in the range, when the host has totals the spans don't hold (the Mac
+   * app gets Chrome's per site); otherwise the screens sum getSpans.
+   */
+  getSiteTimes?(range: DayRange): Promise<SiteTime[]>;
   /** Each day's stretches in one mode, for the day and week strips. Days with none are absent. */
   getSpans(range: DayRange): Promise<ReadonlyMap<DayKey, readonly DaySpan[]>>;
   getTodayLive(): Promise<TodayLive>;

@@ -10,6 +10,7 @@ import {
   localTime,
   rangeLabel,
   siteTimes,
+  siteTotals,
   sourceShares,
   stretches,
   summarise,
@@ -105,6 +106,27 @@ describe('siteTimes', () => {
     ]);
     expect(rows.map((r) => r.site)).toEqual(['a.com', 'b.com']);
     expect(rows[0]?.modes.create).toBeCloseTo(0.75);
+  });
+});
+
+describe('siteTotals', () => {
+  it('sums rows per site and keeps the first row’s category and app', () => {
+    const rows = siteTotals([
+      { site: 'Code', mode: 'create', ms: 30, category: 'work', bundleId: 'com.microsoft.VSCode' },
+      { site: 'a.com', mode: 'scroll', ms: 10, category: 'social' },
+      { site: 'Code', mode: 'learn', ms: 10, category: 'work', bundleId: 'com.microsoft.VSCode' },
+      { site: 'empty.com', mode: 'other', ms: 0 },
+    ]);
+    expect(rows).toEqual([
+      {
+        site: 'Code',
+        ms: 40,
+        category: 'work',
+        modes: { create: 0.75, learn: 0.25 },
+        bundleId: 'com.microsoft.VSCode',
+      },
+      { site: 'a.com', ms: 10, category: 'social', modes: { scroll: 1 } },
+    ]);
   });
 });
 

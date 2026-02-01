@@ -8,6 +8,7 @@ import { SiteMark } from '../marks/SiteMark';
 import { CategoryGlyph, GLYPH_FOR } from '../marks/glyphs';
 import { IconButton, LinkButton } from '../primitives/Button';
 import { COVERAGE_LABEL, FIRST_WEEK_ARC, type Coverage } from './copy';
+import { useHost } from './host';
 import { isFocusBlock } from './model';
 import { href } from './router';
 import { isFeedDomain } from './spans';
@@ -145,16 +146,23 @@ export function ModeLegend() {
 
 const GLYPH_PX = { 20: 12, 24: 14, 32: 20 } as const;
 
-/** A site, or an app by its category: apps have no dot in their name. */
+/**
+ * A site, an app by its own icon where the host draws one, or an app by its category: apps
+ * have no dot in their category name.
+ */
 export function PlaceMark({
   site,
   category,
+  bundleId,
   size = 24,
 }: {
   site: string;
   category?: DaySpan['category'];
+  bundleId?: string;
   size?: 20 | 24 | 32;
 }) {
+  const { appIcon } = useHost();
+  if (bundleId !== undefined && appIcon) return appIcon(bundleId, size);
   return site.includes('.') ? (
     <SiteMark domain={site} category={category} size={size} />
   ) : (

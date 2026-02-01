@@ -1,15 +1,18 @@
 import { weekReadout } from '@neuralfeed/core/readout';
 import type { DailyRollup } from '@neuralfeed/core/domain';
 import { addDays, type DayKey } from '@neuralfeed/core/time';
-import type { DataSource } from '../data';
+import type { DataSource, DayRange } from '../data';
+import type { DaySpan } from '../modes';
 import type { Delta } from '../format';
 import {
   coverageOf,
   feedRollups,
   metrics,
+  siteTimes,
   sourceShares,
   totals,
   weekStart,
+  type SiteTime,
 } from '../dashboard/model';
 
 /** Weeks of history the readout and the trend look at. */
@@ -21,6 +24,15 @@ export function chosenWeek(param: string | null, today: DayKey): DayKey {
   if (!param || !/^\d{4}-\d{2}-\d{2}$/.test(param)) return current;
   const start = weekStart(param as DayKey);
   return start > current ? current : start;
+}
+
+/** Time per site and app: the host's totals where it has them, otherwise summed from spans. */
+export function siteTimesOf(
+  source: DataSource,
+  range: DayRange,
+  spans: ReadonlyMap<DayKey, readonly DaySpan[]>,
+): Promise<SiteTime[]> {
+  return source.getSiteTimes?.(range) ?? Promise.resolve(siteTimes([...spans.values()].flat()));
 }
 
 /** Everything the Week screens read for one week: its rollups and spans, and four weeks before. */
@@ -41,6 +53,7 @@ export async function loadWeek(source: DataSource, param: string | null) {
     return history.filter((r) => r.day >= from && r.day <= to);
   });
   const readout = weekReadout({ week, previousWeeks, today: live.day });
+  const sites = await siteTimesOf(source, { from: start, to: end }, spans);
   const coverage = coverageOf(week);
   return {
     live,
@@ -50,6 +63,7 @@ export async function loadWeek(source: DataSource, param: string | null) {
     week,
     previousWeeks,
     spans,
+    sites,
     readout,
   };
 }

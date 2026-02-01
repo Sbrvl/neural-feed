@@ -11,6 +11,8 @@ export interface DashboardHost {
   excludeSite?: (domain: string) => Promise<void>;
   /** Tracks an excluded site again. */
   includeSite?: (domain: string) => Promise<void>;
+  /** An app's own icon, by bundle id, where the host can read it. */
+  appIcon?: (bundleId: string, size: 20 | 24 | 32) => ReactNode;
 }
 
 const HostContext = createContext<DashboardHost>({});

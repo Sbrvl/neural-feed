@@ -24,7 +24,6 @@ import {
   metrics,
   rangeLabel,
   shortDate,
-  siteTimes,
   summarise,
   weekDays,
 } from '../dashboard/model';
@@ -131,7 +130,7 @@ function Readout({ data }: { data: WeekData }) {
     const v = metrics(r).switches_per_hour;
     return v === null ? null : Math.round(v);
   });
-  const sites = siteTimes([...data.spans.values()].flat()).slice(0, 6);
+  const sites = data.sites.slice(0, 6);
   return (
     <div className="page">
       <PageHeader
@@ -284,7 +283,7 @@ function Readout({ data }: { data: WeekData }) {
             <ol className="site-mini">
               {sites.map((s) => (
                 <li key={s.site}>
-                  <PlaceMark site={s.site} category={s.category} size={20} />
+                  <PlaceMark site={s.site} category={s.category} bundleId={s.bundleId} size={20} />
                   <span className="site-mini-domain">{s.site}</span>
                   <span className="site-mini-modes" aria-hidden="true">
                     {MODES.filter((m) => s.modes[m]).map((m) => (
