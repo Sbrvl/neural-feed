@@ -37,7 +37,8 @@ FROM python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --uid 1000 --create-home app
+    && useradd --uid 1000 --create-home app \
+    && install -d -o 1000 -g 1000 /home/app/.cache
 COPY --from=build --chown=1000:1000 /app/.venv /app/.venv
 COPY --from=build --chown=1000:1000 /app/atlas /app/atlas
 ENV PATH=/app/.venv/bin:$PATH \
