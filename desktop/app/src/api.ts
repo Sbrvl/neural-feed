@@ -20,6 +20,8 @@ export interface Today {
   current: Mode | null;
   pausedUntil: number | null;
   focusUntil: number | null;
+  /** Problems to show, such as a settings file that could not be used. */
+  notices: string[];
 }
 
 export interface SettingsView {

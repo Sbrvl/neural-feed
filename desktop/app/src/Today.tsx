@@ -17,6 +17,16 @@ export function Today({ today, onPause, onResume, onOpenApp }: Props) {
 
   return (
     <>
+      {today.notices.length > 0 && (
+        <ul className="notices" role="status">
+          {today.notices.map((notice) => (
+            <li key={notice} className="notice">
+              <Icon name="warning" size={14} />
+              {notice}
+            </li>
+          ))}
+        </ul>
+      )}
       {paused ? (
         <section className="panel-body paused view-enter" aria-live="polite">
           <span className="paused-icon" aria-hidden="true">

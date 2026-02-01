@@ -23,6 +23,8 @@ pub struct Today {
     current: Option<Mode>,
     paused_until: Option<i64>,
     focus_until: Option<i64>,
+    /// Problems to show, such as a settings file that could not be used.
+    notices: Vec<String>,
 }
 
 #[tauri::command]
@@ -43,6 +45,7 @@ pub fn today(recorder: State<'_, Arc<Recorder>>, since: i64) -> AppResult<Today>
         current: current.map(|(mode, _, _)| mode),
         paused_until,
         focus_until,
+        notices: recorder.notices.clone(),
     })
 }
 
