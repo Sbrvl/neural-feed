@@ -19,12 +19,12 @@ export function chromeLink(seenAt: number | null, now: number) {
   const connected = seenAt !== null && now - seenAt < CONNECTED_WITHIN_MS;
   return {
     connected,
-    text: connected ? `Chrome connected · synced ${ago(now - seenAt)}` : 'Chrome not connected',
+    text: connected ? 'Chrome connected' : 'Chrome not connected',
     detail:
       seenAt === null
         ? 'Add the extension to count sites.'
         : connected
-          ? null
+          ? `Synced ${ago(now - seenAt)}`
           : `Last synced ${ago(now - seenAt)}. Open Chrome to sync.`,
   };
 }
@@ -36,7 +36,7 @@ export function ChromeStatus({ seenAt, now }: { seenAt: number | null; now: numb
     <p className={`chrome-status${link.connected ? ' is-connected' : ''}`}>
       <span>
         {link.text}
-        {link.detail && <small>{link.detail}</small>}
+        <small>{link.detail}</small>
       </span>
       {!link.connected && (
         <button

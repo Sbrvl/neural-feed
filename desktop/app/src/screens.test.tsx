@@ -119,7 +119,7 @@ describe('menu bar panel', () => {
     const split = await screen.findByText(/^Chrome \d/);
     expect(split.textContent).toBe('Chrome 2 h (feeds 30 min)');
     expect(screen.getByText(/^Chrome connected/).textContent).toBe(
-      'Chrome connected · synced 1 min ago',
+      'Chrome connectedSynced 1 min ago',
     );
     expect(screen.getByText(/^Apps/).textContent).toBe('Apps 40 min');
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
@@ -240,7 +240,7 @@ describe('app window', () => {
     expect(nav.getByRole('link', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
     await screen.findByText('Recording');
     expect((await screen.findByText(/^Chrome connected/)).textContent).toBe(
-      'Chrome connected · synced 1 min ago',
+      'Chrome connectedSynced 1 min ago',
     );
     await screen.findByRole('heading', { level: 1 }, { timeout: 3000 });
     await expectAccessible(container);
