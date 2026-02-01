@@ -156,3 +156,28 @@ Screens: `design/prototype/screenshots/round-10` (local, 162 shots). The committ
    - The Settings index stays sticky at 390.
    - The nudge sample is a TikTok feed.
 10. **Repo weight.** The design branch was rebuilt without generated screenshots and pushed as `design/v3-clean`; the old head is tagged `backup/design-v3-before-rebuild`. Only `screenshots/key` is tracked.
+
+## Round 11 (fourth independent critique)
+
+Screens: `design/prototype/screenshots/round-11` (local, 168 shots). The committed set is 41 lossless WebP files in `design/prototype/screenshots/key`. Every item, in the critique's order:
+
+1. **Merged timeline.** Spans in one mode with under a minute between them merge into one stretch before counting, so focus blocks, longest stretch, the evening notification and nudges agree. `check:data` recomputes blocks per day independently, and checks notifications and nudges against the log.
+2. **"Focus timer ended" is rebuilt from the log**: Mac, "50 min: 40 in Xcode, 10 on figma.com, all creating." at 15:30; Chrome, "50 min creating on figma.com." at 16:10. Moving the timer start in the data fails the check.
+3. **The current week is the default.** Week opens on 14 – 20 Dec so far against Monday to Saturday last week; Week 50 figures are labelled "Last week" everywhere, with its readout at `/week/50` (and `/mac/week/50`).
+4. **Sites.** The Modes column shows each site's mode split, and the footer adds the rest so the table and the rest make the week's 52 h 38 min exactly.
+5. **A goal and a limit on one site.** The goal becomes the limit's warning step ("30 min a day, a nudge at 20"), with a tick on the meter; the check rejects both on one site. The nudge sample is a goal with no limit (after bedtime on youtube.com), from the log.
+6. **The Week hero matches its sparkline**, and the sentence names the tallest focus-blocks column.
+7. **First week.** "Active share since Thursday", with Monday to Wednesday hatched and labelled "Not installed yet". The pending delta now says "Compared from Monday" rather than "From Monday".
+8. **Limits has the focus timer**: 25, 50 or 90 min and Start timer, with a running state and what it blocks.
+9. **Copy.** Digits throughout; onboarding no longer promises nudge cards that are off by default; the popup timer summary comes from the same source as Limits; "Switches per hour" everywhere, with the gloss on its own line on the share card.
+10. **macOS.** The menu-bar glyph is 8 solid segments round a centre dot, so it can't pass for a spinner. Switches are system blue in the first run and in Settings.
+11. **390 px.**
+    - Today keeps the grey typical-day key and drops only the drag hint.
+    - Week strips keep the 08:00 tick.
+    - Feeds Sessions stacks "N% chosen for you · intention" under each feed.
+    - Last week's readout and the error state no longer scroll sideways: single columns use `minmax(0, 1fr)`, and deltas wrap before their context.
+12. **Polish.**
+    - Never tracked puts each note under its name, so "Banking and payments" is never cut.
+    - First-week arc steps align to the top, so Day 2 lines up.
+    - Creators is one full-width panel.
+    - Every feed insight card leads with "N% chosen for you", worked out from the log, then one fact about that feed, with posts and sessions in the foot.
