@@ -15,7 +15,7 @@ Thanks for helping. Please open an issue to discuss anything larger than a small
 
 ## Checks
 
-Run before opening a pull request. GitHub Actions is not running at the moment, so these local checks are the gate; paste their results in the pull request.
+GitHub Actions runs these checks on every pull request. Run them locally before you open one, so CI passes the first time.
 
 ```sh
 pnpm install

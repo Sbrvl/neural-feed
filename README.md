@@ -216,7 +216,7 @@ Run from the repository root unless noted.
 | Contract test against the real Rust host                | `cd desktop && cargo build -p neuralfeed-desktop-core --bin neuralfeed-native-host`, then `cd extension && NEURALFEED_NATIVE_HOST=../desktop/target/debug/neuralfeed-native-host pnpm exec vitest run src/bridge/contract.test.ts` |
 | Live-site checks that need a person                     | [docs/manual-testing.md](docs/manual-testing.md)                                                                                                                                                                                   |
 
-A pre-commit config runs gitleaks against committed secrets. The GitHub Actions workflows in `.github/workflows/` define the same jobs.
+A pre-commit config runs gitleaks against committed secrets. GitHub Actions runs the same jobs on every pull request (`.github/workflows/`).
 
 ## Repository map
 
@@ -263,7 +263,6 @@ A pre-commit config runs gitleaks against committed secrets. The GitHub Actions 
 - Feed detection breaks when a platform changes its page. Each platform's adapter is one folder with fixture tests, so a fix stays small.
 - Windows and Linux builds of the app compile but record nothing.
 - Some budgets are measured by hand only: window open to numbers in the Mac app, and the rollup rebuild time in Chrome (checked in a Node benchmark so far).
-- CI workflows are defined but not running on GitHub at the moment; run the checks above locally.
 
 ## Contributing, security and license
 
