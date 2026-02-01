@@ -172,20 +172,36 @@ pub fn install_in(dir: &Path, host_path: &Path, extension_id: &str) -> Result<Pa
         origins.push(origin);
     }
     manifest["allowed_origins"] = json!(origins);
+    write_atomically(&path, &serde_json::to_vec_pretty(&manifest)?)?;
+    tracing::info!(path = %path.display(), "installed the native messaging manifest");
+    Ok(path)
+}
+
+/// Writes `bytes` to a temporary file next to `path` and renames it over `path`, so Chrome never
+/// reads a half-written manifest and a crash never leaves a truncated one.
+fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(".tmp");
+    let temp = PathBuf::from(temp);
     let file_error = |source| Error::File {
-        path: path.clone(),
+        path: temp.clone(),
         source,
     };
-    std::fs::write(&path, serde_json::to_vec_pretty(&manifest)?).map_err(file_error)?;
+    std::fs::write(&temp, bytes).map_err(file_error)?;
     // Chrome reads it as the user; nobody else needs to write it.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
+        std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o644))
             .map_err(file_error)?;
     }
-    tracing::info!(path = %path.display(), "installed the native messaging manifest");
-    Ok(path)
+    std::fs::rename(&temp, path).map_err(|source| {
+        let _ = std::fs::remove_file(&temp);
+        Error::File {
+            path: path.to_owned(),
+            source,
+        }
+    })
 }
 
 /// Writes the manifest where Chrome and the other installed browsers look for it.
@@ -323,5 +339,17 @@ mod tests {
         let path = install_in(dir.path(), Path::new("/new"), ID).unwrap();
         let mode = std::fs::metadata(path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o644);
+    }
+
+    #[test]
+    fn replaces_the_manifest_without_leaving_a_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        install_in(dir.path(), Path::new("/old"), ID).unwrap();
+        install_in(dir.path(), Path::new("/new"), ID).unwrap();
+        let names: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(names, vec![format!("{HOST_NAME}.json")]);
     }
 }
