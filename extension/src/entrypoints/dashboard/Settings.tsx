@@ -402,7 +402,41 @@ function ScopeCard({
 
 /* ---------- The Mac app (D36, PR #38's native messaging bridge) ---------- */
 
-function CompanionCard() {
+/** This extension's id, to paste in the Mac app's Settings, Chrome, so it may start the app. */
+function ExtensionId() {
+  const id = browser.runtime.id;
+  const [copied, setCopied] = useState<boolean | null>(null);
+  return (
+    <div className="companion-id">
+      <span className="companion-id-label">Extension ID</span>
+      <code className="companion-id-value">{id}</code>
+      <Button
+        size="sm"
+        variant="secondary"
+        aria-label="Copy the extension ID"
+        onClick={() => {
+          navigator.clipboard.writeText(id).then(
+            () => {
+              setCopied(true);
+            },
+            () => {
+              setCopied(false);
+            },
+          );
+        }}
+      >
+        {copied ? 'Copied' : 'Copy'}
+      </Button>
+      {copied === false && (
+        <span role="alert" className="companion-id-error">
+          Could not copy. Select the ID and copy it yourself.
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function CompanionCard() {
   const connected = useStored(desktopConnected, false);
   const lastSync = useStored(desktopLastSyncAt, null);
   const [allowed, setAllowed] = useState<boolean | null>(null);
@@ -419,7 +453,10 @@ function CompanionCard() {
       'Time outside Chrome',
       'Chrome can’t record while it’s closed. The NeuralFeed Mac app adds which app is in front, never window titles or screen contents.',
     ],
-    waiting: ['Waiting for the Mac app', 'Open NeuralFeed on your Mac. It connects on its own.'],
+    waiting: [
+      'Waiting for the Mac app',
+      'In NeuralFeed on your Mac, open Settings, Chrome, paste this ID and click Connect. Then reload this extension.',
+    ],
     connected: [
       'Mac app connected',
       lastSync
@@ -441,6 +478,7 @@ function CompanionCard() {
       <div>
         <p className="row-card-title">{copy[state][0]}</p>
         <p className="row-card-sub">{copy[state][1]}</p>
+        {state !== 'connected' && <ExtensionId />}
       </div>
       {state === 'none' && (
         <Button icon="external" onClick={() => void connect()}>
