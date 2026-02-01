@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
   <body>
     <ytd-watch-flexy role="main" video-id="WATCHVIDEO1">
       <div id="columns">
@@ -16,6 +16,20 @@
           </ytd-watch-metadata>
         </div>
         <div id="secondary">
+          <ytd-ad-slot-renderer>
+            <ytd-in-feed-ad-layout-renderer>
+              <a href="https://ads.example.test/sidebar">Synthetic sidebar ad</a>
+              <span>Sponsored</span>
+            </ytd-in-feed-ad-layout-renderer>
+          </ytd-ad-slot-renderer>
+          <yt-lockup-view-model>
+            <a href="/watch?v=LIVESIDEBAR">
+              <yt-thumbnail-badge-view-model>
+                <badge-shape role="img"><div aria-hidden="true">LIVE</div></badge-shape>
+              </yt-thumbnail-badge-view-model>
+            </a>
+            <h3>Live now: a bridge cam</h3>
+          </yt-lockup-view-model>
           <yt-lockup-view-model>
             <a href="/shorts/SIDEBARSHO1"></a>
             <h3>Up next: rope bridges</h3>

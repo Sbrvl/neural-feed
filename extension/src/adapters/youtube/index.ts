@@ -12,6 +12,7 @@ import {
   pageUrl,
   videoMs,
 } from '../dom';
+import { labelsFor } from '../labels';
 
 const FEED_PAGES = /^\/(?:$|shorts\/|watch$|feed\/subscriptions\/?$|results$)/;
 /** Home and subscription grids, search results, the Shorts player, ads and the watch page. */
@@ -63,7 +64,7 @@ function videoId(el: Element): string | null {
 }
 
 function isShort(el: Element): boolean {
-  if (el.localName === 'ytd-watch-flexy') return false;
+  if (isWatchPage(el)) return false;
   return (
     el.localName === 'ytd-reel-video-renderer' ||
     el.querySelector('ytm-shorts-lockup-view-model, a[href^="/shorts/"]') !== null
@@ -78,16 +79,37 @@ function clockMs(text: string): number | undefined {
 }
 
 function mediaMs(el: Element): number | undefined {
-  const fromPlayer = videoMs(el.querySelector('video'));
+  const fromPlayer = videoMs(player(el));
   if (fromPlayer !== undefined) return fromPlayer;
   const badge = el.querySelector(THUMBNAIL_BADGE);
   return badge ? clockMs(badge.textContent) : undefined;
 }
 
-/** Live streams carry LIVE in the thumbnail badge; a LIVE ring on the avatar is the channel. */
+const isWatchPage = (el: Element) => el.localName === 'ytd-watch-flexy';
+
+/** The item's own video: on the watch page, the main player's, never a sidebar preview's. */
+function player(el: Element): HTMLVideoElement | null {
+  return el.querySelector(isWatchPage(el) ? '#primary ytd-player video' : 'video');
+}
+
+/**
+ * Where the watched video's own badges live. The rest of the watch page (recommendations,
+ * comments) holds other videos' badges and ads.
+ */
+function watchedVideo(el: Element): Element[] {
+  return Array.from(el.querySelectorAll('#primary ytd-player, ytd-watch-metadata'));
+}
+
+/**
+ * Live streams carry LIVE in the thumbnail badge (a LIVE ring on the avatar is the channel);
+ * on the watch page, in the player or the video's metadata. Unknown languages read as not live.
+ */
 function format(el: Element): Format {
-  const badges = el.querySelectorAll(THUMBNAIL_BADGE);
-  if (Array.from(badges).some((badge) => hasLabel(badge, ['LIVE', 'Live']))) return 'live';
+  const live = labelsFor(el)?.live ?? [];
+  const badges = isWatchPage(el)
+    ? watchedVideo(el)
+    : Array.from(el.querySelectorAll(THUMBNAIL_BADGE));
+  if (badges.some((badge) => hasLabel(badge, live))) return 'live';
   return isShort(el) ? 'short_video' : 'long_video';
 }
 
@@ -107,8 +129,17 @@ function title(el: Element): string | undefined {
   return clipText(heading?.textContent);
 }
 
+/**
+ * Ad renderers mark ads in any language; the Sponsored label backs them up where the tables
+ * cover the page's language. The watched video is never an ad: a pre-roll plays inside its
+ * player and sidebar ads are other items, so only its metadata is read.
+ */
 function isSponsored(el: Element): boolean {
-  return el.matches(AD) || el.querySelector(AD) !== null || hasLabel(el, ['Sponsored', 'Ad']);
+  const scopes = isWatchPage(el) ? Array.from(el.querySelectorAll('ytd-watch-metadata')) : [el];
+  const labels = labelsFor(el)?.sponsored ?? [];
+  return scopes.some(
+    (scope) => scope.matches(AD) || scope.querySelector(AD) !== null || hasLabel(scope, labels),
+  );
 }
 
 function surfaceSource(url: URL): Source {
@@ -144,5 +175,5 @@ export const youtubeAdapter: PlatformAdapter = {
     };
   },
   isExpanded: (el) => el.querySelector('ytd-text-inline-expander[is-expanded]') !== null,
-  media: (el) => el.querySelector('video'),
+  media: player,
 };
