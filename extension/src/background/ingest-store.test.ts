@@ -223,7 +223,8 @@ describe('ingest pipeline', () => {
   it('classifies a long page text sample into the visit topic and keeps no text', async () => {
     grant('https://*/*');
     await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, scope: 'browser' });
-    const ingest = createIngest(deps);
+    // A listed site: text from sites on no list is never classified.
+    const ingest = createIngest({ ...deps, categories: { category: () => 'longform' } });
     await ingest(
       batch('web', [
         activity('example.org', [seg('deep_read', NOW - 200_000, 150_000)], {
@@ -352,7 +353,8 @@ describe('ingest pipeline', () => {
   it('classifies item text and page samples in memory, storing only the topic and model', async () => {
     grant('https://*/*', 'https://www.youtube.com/*');
     await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, scope: 'browser' });
-    const ingest = createIngest(deps);
+    // A listed site: text from sites on no list is never classified.
+    const ingest = createIngest({ ...deps, categories: { category: () => 'longform' } });
     const t = NOW - 60_000;
     await ingest(batch('youtube', [page(t), item('a', t, 'zebra-item-text')]), sender(YOUTUBE));
     await ingest(
@@ -420,6 +422,33 @@ describe('ingest pipeline', () => {
       sender(YOUTUBE),
     );
     expect(await liveUsage.attendedMinutesToday('youtube.com', NOW, TZ)).toBe(3);
+  });
+
+  it('never stores unlisted sensitive sites, and stores an unlisted blog without a topic', async () => {
+    grant('https://*/*');
+    await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, scope: 'browser' });
+    const ingest = createIngest({ ...deps, categories: bundledCategories });
+    const visit = (domain: string, extra: object = {}) =>
+      batch('web', [activity(domain, [seg('deep_read', NOW - 5_000, 1_000)], extra)]);
+    // The content script saw BankOrCreditUnion JSON-LD and sent only the hint.
+    await ingest(
+      visit('lakeside-savings.org', { categoryHint: 'banking' }),
+      sender('https://www.lakeside-savings.org/'),
+    );
+    await ingest(visit('example-hospital.org'), sender('https://mychart.example-hospital.org/'));
+    expect(await db.count('visits')).toBe(0);
+    await ingest(
+      visit('quiet-blog.org', {
+        categoryHint: 'longform',
+        wordCount: 900,
+        textSample: 'zebra blog text',
+      }),
+      sender('https://www.quiet-blog.org/'),
+    );
+    expect(deps.classifier.classify).not.toHaveBeenCalled();
+    const [stored] = await db.getAll('visits');
+    expect(stored).toMatchObject({ domain: 'quiet-blog.org', category: 'longform' });
+    expect(stored).not.toHaveProperty('topic');
   });
 
   it('never stores a banking site the bundled lists name, and stores other web visits', async () => {
