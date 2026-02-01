@@ -134,7 +134,7 @@ Goals are opt-in and evaluated on one day's rollups (`evaluateGoal`):
 | Active-share minimum | active share                                          | at or above the minimum               |
 | Bedtime              | feed minutes after bedtime                            | at or under the allowance (default 0) |
 
-Share goals wait until their denominator holds **10 minutes**, so the first few posts of a day cannot trip a cap. `goalCrossings` reports a goal the moment it goes over or is reached, which is what nudges use; nudges ask rather than scold (D32).
+Share goals wait until their denominator holds **10 minutes**, so the first few posts of a day cannot trip a cap. `goalCrossings` reports a goal the moment it goes over or is reached, at most once per goal per day however often progress crosses back and forth (the caller passes back what it already announced today), which is what nudges use; nudges ask rather than scold (D32).
 
 `suggestGoal` proposes at most one goal from a week with at least 3 days of data, first match wins:
 
