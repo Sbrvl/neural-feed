@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Button, Icon, Mark, Switch } from '@neuralfeed/ui';
 import { api, configOf, errorMessage } from '../api';
+import { ConnectChrome } from '../ConnectChrome';
 import { useLive } from '../useLive';
 
 /**
@@ -12,9 +13,11 @@ const STEPS = 3;
 
 function WelcomeChrome({
   connected,
+  savedId,
   onError,
 }: {
   connected: boolean;
+  savedId: string | null;
   onError: (e: string) => void;
 }) {
   return (
@@ -55,6 +58,7 @@ function WelcomeChrome({
             Add to Chrome
           </Button>
         )}
+        {!connected && <ConnectChrome savedId={savedId} />}
       </div>
     </>
   );
@@ -91,7 +95,11 @@ export function Welcome() {
       <div className="welcome-top" data-tauri-drag-region />
       <main className={`welcome-body welcome-step-${String(step)}`}>
         {step === 1 && (
-          <WelcomeChrome connected={settings?.extensionSeenAt != null} onError={setError} />
+          <WelcomeChrome
+            connected={settings?.extensionSeenAt != null}
+            savedId={settings?.extensionId ?? null}
+            onError={setError}
+          />
         )}
         {step === 2 && settings && (
           <>

@@ -154,6 +154,47 @@ describe('Settings', () => {
     expect((saved?.[1] as { config: BrowserConfig }).config.settings.excludedDomains).toEqual([]);
   });
 
+  it('connects an extension id and lists the browsers it went into', async () => {
+    responses.connect_chrome = ['Chrome', 'Brave'];
+    const { container } = render(<Settings initial="chrome" />);
+    const field = await screen.findByRole('textbox', { name: 'Extension ID' });
+    await userEvent.type(field, ` ${'a'.repeat(32)} `);
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(invoke).toHaveBeenCalledWith('connect_chrome', { extensionId: 'a'.repeat(32) });
+    expect((await screen.findByRole('status')).textContent).toMatch(
+      /^Connected in Chrome, Brave\./,
+    );
+    expect((field as HTMLInputElement).value).toBe('');
+    expect(screen.getByText(/^Chrome connected\. Synced 1 min ago/)).toBeTruthy();
+    await expectAccessible(container);
+  });
+
+  it('refuses an id that is not one, without calling the app', async () => {
+    render(<Settings initial="chrome" />);
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Extension ID' }), 'not-an-id');
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/32 letters from a to p/);
+    expect(invoke).not.toHaveBeenCalledWith('connect_chrome', expect.anything());
+  });
+
+  it('shows why connecting failed', async () => {
+    invoke.mockImplementation((command: string) =>
+      command === 'connect_chrome'
+        ? Promise.reject(new Error('Move NeuralFeed to Applications first'))
+        : Promise.resolve(command in responses ? responses[command] : null),
+    );
+    render(<Settings initial="chrome" />);
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'Extension ID' }),
+      'p'.repeat(32),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Move NeuralFeed to Applications first',
+    );
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('asks before deleting everything', async () => {
     render(<Settings initial="data" />);
     await userEvent.click(screen.getByRole('button', { name: 'Delete…' }));
@@ -176,6 +217,20 @@ describe('first run', () => {
     expect(invoke).toHaveBeenCalledWith('update_preferences', {
       preferences: { recordApps: true },
     });
+  });
+
+  it('connects Chrome from the first step with the same field', async () => {
+    responses.get_settings = settings({ onboarded: false, extensionSeenAt: null });
+    responses.connect_chrome = ['Chrome'];
+    const { container } = render(<Welcome />);
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'Extension ID' }),
+      'b'.repeat(32),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(invoke).toHaveBeenCalledWith('connect_chrome', { extensionId: 'b'.repeat(32) });
+    await screen.findByText(/^Connected in Chrome\./);
+    await expectAccessible(container);
   });
 
   it('starts with only the Sunday readout on, and finishes on Today', async () => {
