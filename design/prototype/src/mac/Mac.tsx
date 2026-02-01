@@ -73,7 +73,7 @@ const MAC_NAV: { id: string; label: string; icon: IconName }[] = [
   { id: 'week', label: 'Week', icon: 'week' },
   { id: 'sites', label: 'Sites and apps', icon: 'platforms' },
   { id: 'feeds', label: 'Feeds', icon: 'feeds' },
-  { id: 'focus', label: 'Focus', icon: 'target' },
+  { id: 'focus', label: 'Limits', icon: 'target' },
 ];
 
 /**
@@ -123,7 +123,7 @@ const MAC_TITLES: Record<string, { title: string; sub: string; dated: boolean }>
   week: { title: 'Week 50', sub: 'Dec 7 – 13', dated: true },
   sites: { title: 'Sites and apps', sub: 'Dec 7 – 13', dated: true },
   feeds: { title: 'Feeds', sub: 'Dec 7 – 13', dated: true },
-  focus: { title: 'Focus', sub: 'Rules and the focus timer', dated: false },
+  focus: { title: 'Limits', sub: 'Apps, sites and the focus timer', dated: false },
 };
 
 /** A unified title bar and toolbar, as in Notes or Calendar: the title, the date arrows, Share. */
@@ -456,7 +456,7 @@ function WelcomeNotifications() {
 
 /* ---------- Apps in focus sessions ---------- */
 
-/** Distraction apps: hidden during a focus session, back when it ends. Shown on the Mac app's Focus page. */
+/** Distraction apps: hidden during a focus session, back when it ends. Shown first on the Mac app's Limits page. */
 export function AppFocusSection() {
   const [rules, setRules] = useState(() => Object.fromEntries(DESKTOP_APPS.map((a) => [a.id, a.rule])) as Record<string, AppRule>);
   const hidden = Object.values(rules).filter((r) => r === 'hide').length;
