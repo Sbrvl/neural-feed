@@ -4,6 +4,7 @@ import {
   eventSpan,
   MAX_CLOCK_SKEW_MS,
   RAW_RETENTION_MS,
+  SENSITIVE_CATEGORIES,
   type Batch,
   type Category,
   type FeedItem,
@@ -21,6 +22,7 @@ import {
   type RollupRefresher,
 } from '../storage/repo';
 import type { CategoryLookup } from '../tracking/domains';
+import { sensitiveFromHost, type SensitiveCategory } from '../tracking/sensitive';
 import { scopeAllowed } from './platforms';
 import { isExcluded, isPaused, loadTrackingSettings } from './scopes';
 
@@ -143,10 +145,19 @@ async function ingestOne(
 
   const settings = await loadTrackingSettings();
   if (isPaused(settings, now)) return { accepted: 0 };
-  const categories = deps.categories;
-  const pageHint = batch.events.find((event) => event.type === 'activity')?.categoryHint;
-  const category: Category = categories.category(pageDomain) ?? pageHint ?? 'other';
-  if (isExcluded(settings, pageDomain, category)) return { accepted: 0 };
+  // The full host, so the lists' private-suffix entries (`x.blogspot.com`) match.
+  const listed = deps.categories.category(host);
+  const hints = batch.events.flatMap((event) =>
+    event.type === 'activity' && event.categoryHint !== undefined ? [event.categoryHint] : [],
+  );
+  // Any sensitive signal, from the host or the page, excludes the visit as the list would.
+  const sensitive =
+    sensitiveFromHost(host) ??
+    hints.find((hint): hint is SensitiveCategory =>
+      (SENSITIVE_CATEGORIES as readonly Category[]).includes(hint),
+    );
+  const pageCategory: Category | null = sensitive ?? listed;
+  if (isExcluded(settings, pageDomain, pageCategory ?? hints[0] ?? 'other')) return { accepted: 0 };
 
   const db = await deps.db;
   const items: FeedItem[] = [];
@@ -172,10 +183,11 @@ async function ingestOne(
         firstSeenAt: event.at,
       });
     } else {
-      const topic = await classify(deps.classifier, event.textSample);
+      // A site on no list could be anything, sensitive included: its text is never classified.
+      const topic = listed === null ? undefined : await classify(deps.classifier, event.textSample);
       activity.push({
         domain: event.domain,
-        category: categories.category(event.domain) ?? event.categoryHint ?? 'other',
+        category: pageCategory ?? event.categoryHint ?? 'other',
         segments: event.segments,
         ...(event.wordCount !== undefined && { wordCount: event.wordCount }),
         ...(topic !== undefined && { topic: topic.topic }),
