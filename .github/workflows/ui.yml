@@ -2,7 +2,7 @@ name: ui
 
 on:
   push:
-    branches: [main, clean-main]
+    branches: [main]
     paths:
       - ui/**
       - packages/core/**
