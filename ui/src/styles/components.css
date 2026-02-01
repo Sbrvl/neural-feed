@@ -1358,8 +1358,8 @@
   place-items: center;
   flex: none;
   color: var(--text-2);
-  background: light-dark(var(--surface-sunken), var(--surface-raised));
-  box-shadow: inset 0 0 0 1px light-dark(transparent, var(--border));
+  background: var(--logo-bg);
+  box-shadow: inset 0 0 0 1px var(--logo-ring);
   font-weight: var(--weight-semibold);
   line-height: 1;
 }
@@ -1450,7 +1450,7 @@
   padding: 4px 8px;
   border-radius: var(--radius-sm);
   background: var(--data-ink);
-  color: light-dark(var(--surface), var(--bg));
+  color: var(--chart-tip-text);
   font-size: var(--type-label-size);
   line-height: var(--type-label-line);
   font-variant-numeric: tabular-nums;
@@ -1484,7 +1484,7 @@
 
 /* ---------- Mode ring (the toolbar icon) ---------- */
 .modering-track {
-  stroke: light-dark(var(--data-track), var(--border-strong));
+  stroke: var(--modering-track);
 }
 .modering-now {
   fill: var(--text);
