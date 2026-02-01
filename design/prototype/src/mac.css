@@ -1,0 +1,893 @@
+/* Mac app (D44). The shared tokens and components are unchanged; the platform layer swaps the type
+   to the system font (SF Pro) and adds the window, sidebar vibrancy, menu bar and notifications. */
+
+.platform-mac {
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --mac-vibrancy: light-dark(rgb(236 234 229 / 0.7), rgb(38 38 36 / 0.72));
+  --mac-hairline: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
+  --mac-selection: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1));
+  /* One accent app-wide, as AccentColor set to follow the system (blue unless the user picked another).
+     Indigo stays only where it is data. */
+  --accent: light-dark(#007aff, #0a84ff);
+  --accent-hover: light-dark(#0066d6, #3399ff);
+  --accent-tint: light-dark(#e5f0ff, #0f2a4a);
+  --accent-text: light-dark(#0062cc, #4da3ff);
+  --on-accent: #ffffff;
+  --focus-ring-color: var(--accent);
+  font-family: var(--font-ui);
+}
+
+/* ---------- Desktop ---------- */
+.mac-desktop {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 70% at 85% 90%, light-dark(#c9d6e8, #1d2a3d) 0%, transparent 60%),
+    radial-gradient(110% 80% at 10% 5%, light-dark(#f1d7c2, #3a2b3c) 0%, transparent 55%),
+    linear-gradient(160deg, light-dark(#e9e2d6, #1b1a1f), light-dark(#d7dbe0, #121418));
+}
+.mac-desktop-body {
+  display: grid;
+  place-items: center;
+  min-height: calc(100vh - 24px);
+  padding: var(--space-8);
+}
+.menubar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 24px;
+  padding: 0 14px;
+  background: light-dark(rgb(246 244 240 / 0.6), rgb(30 30 30 / 0.55));
+  backdrop-filter: blur(30px) saturate(1.6);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.menubar-app {
+  font-weight: 700;
+}
+.menubar-spacer {
+  flex: 1;
+}
+.menubar-ring {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 20px;
+  border-radius: 5px;
+}
+.menubar-ring.is-open {
+  background: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.18));
+}
+.menubar-clock {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Window ---------- */
+.macwin {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  width: min(1240px, 100%);
+  height: min(800px, calc(100vh - 88px));
+  overflow: hidden;
+  border-radius: 12px;
+  /* Clear behind the sidebar so its vibrancy shows the desktop; the content pane is opaque. */
+  background: transparent;
+  box-shadow:
+    0 0 0 0.5px light-dark(rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.18)),
+    0 24px 70px rgb(0 0 0 / 0.3),
+    0 8px 20px rgb(0 0 0 / 0.12);
+}
+.macwin-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 18px 10px 14px;
+  background: var(--mac-vibrancy);
+  backdrop-filter: blur(40px) saturate(1.8);
+  border-right: 0.5px solid var(--mac-hairline);
+}
+.traffic {
+  display: flex;
+  gap: 8px;
+  padding: 0 10px;
+  margin-bottom: var(--space-4);
+}
+.traffic span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.18);
+}
+.traffic span:nth-child(2) {
+  background: #febc2e;
+}
+.traffic span:nth-child(3) {
+  background: #28c840;
+}
+.macnav {
+  display: grid;
+  gap: 1px;
+}
+.macnav-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: none;
+}
+.macnav-link svg {
+  color: var(--accent);
+}
+.macnav-link:hover {
+  background: var(--mac-selection);
+}
+.macnav-link[aria-current='page'] {
+  background: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.14));
+  font-weight: 500;
+}
+.macnav-group {
+  margin: var(--space-4) 10px var(--space-1);
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+.macwin-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.macwin-status .menubar-glyph {
+  flex: none;
+  color: var(--accent);
+}
+.macwin-status small {
+  display: block;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 400;
+}
+.macwin-content {
+  position: relative;
+  min-width: 0;
+  overflow: auto;
+}
+/* Unified title bar and toolbar: one 52 px strip, translucent over the scrolling content. */
+.macwin-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 52px;
+  padding: 0 14px 0 24px;
+  background: light-dark(rgb(247 246 243 / 0.8), rgb(28 28 26 / 0.8));
+  backdrop-filter: blur(30px) saturate(1.8);
+  border-bottom: 0.5px solid var(--mac-hairline);
+}
+.macwin-toolbar-title {
+  flex: 1;
+  min-width: 0;
+}
+.macwin-toolbar-title h1 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.macwin-toolbar-title p {
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 14px;
+}
+.macwin-toolbar-group {
+  display: flex;
+}
+.mac-tool {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+}
+.mac-tool:hover:not(:disabled) {
+  background: var(--mac-selection);
+  color: var(--text);
+}
+.mac-tool:disabled {
+  opacity: 0.35;
+}
+.macwin-main {
+  padding: 0;
+}
+.macwin-main .page {
+  gap: var(--space-5);
+  max-width: 1040px;
+  padding: var(--space-5) var(--space-6) var(--space-10);
+}
+/* The toolbar carries the title, the period and Share; the page keeps only its description. */
+.macwin-main .page-head .eyebrow,
+.macwin-main .page-title,
+.macwin-main .page-actions {
+  display: none;
+}
+.macwin-main .page-head:not(:has(.page-sub)) {
+  display: none;
+}
+/* A 1240 px window: the mode legend in two rows of four and three, a tighter hero. */
+.platform-mac .mode-legend {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: var(--space-3);
+}
+.platform-mac .hero {
+  row-gap: var(--space-5);
+  padding: var(--space-6);
+}
+.platform-mac .tile .metric-label {
+  white-space: nowrap;
+}
+.menubar-glyph {
+  color: var(--text);
+}
+.macnote-time {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Settings window (Command-comma) ---------- */
+.macsettings {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: calc(100vh - 88px);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 0.5px light-dark(rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.18)),
+    0 24px 70px rgb(0 0 0 / 0.3),
+    0 8px 20px rgb(0 0 0 / 0.12);
+}
+.macsettings-toolbar {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px 12px 8px;
+  background: var(--mac-vibrancy);
+  backdrop-filter: blur(40px) saturate(1.8);
+  border-bottom: 0.5px solid var(--mac-hairline);
+}
+.macsettings-toolbar .traffic {
+  justify-self: start;
+  margin: 0;
+}
+.macsettings-title {
+  margin-top: -18px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.macsettings-panes {
+  display: flex;
+  gap: 2px;
+}
+.macsettings-pane {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 72px;
+  padding: 6px 8px 4px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-size: 11px;
+  text-decoration: none;
+}
+.macsettings-pane:hover {
+  background: var(--mac-selection);
+}
+.macsettings-pane[aria-current='page'] {
+  background: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.12));
+  color: var(--accent-text);
+}
+.macsettings-body {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-8) var(--space-8);
+  overflow: auto;
+}
+.mform {
+  display: grid;
+  gap: 6px;
+}
+.mform-title {
+  padding-left: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mform-group {
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 0 0 0.5px var(--mac-hairline);
+}
+.mform-group .toggles {
+  border: 0;
+  background: transparent;
+}
+.mform-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.mform-row + .mform-row {
+  border-top: 0.5px solid var(--mac-hairline);
+}
+.mform-row > .switch-row {
+  flex: 1;
+  align-items: center;
+  padding: 0;
+}
+.mform-row .switch-label {
+  font-size: 13px;
+  font-weight: 400;
+}
+.mform-row .switch-description,
+.mform-group .toggle-note {
+  color: var(--text-3);
+  font-size: 11px;
+}
+.mform-label small {
+  display: block;
+  color: var(--text-3);
+  font-size: 11px;
+}
+.mform-value {
+  color: var(--text-2);
+}
+/* NSPopUpButton: a raised button whose accent cap on the right holds the up-and-down chevron. */
+.mform-select {
+  appearance: none;
+  height: 22px;
+  padding: 0 28px 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 6.5 8 4l2.5 2.5M5.5 9.5 8 12l2.5-2.5' fill='none' stroke='white' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 3px center / 16px 16px,
+    linear-gradient(var(--accent), var(--accent)) no-repeat right 3px center / 16px 16px,
+    light-dark(#fff, rgb(255 255 255 / 0.14));
+  box-shadow:
+    0 0 0 0.5px light-dark(rgb(0 0 0 / 0.18), rgb(255 255 255 / 0.12)),
+    0 0.5px 1.5px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.4));
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.mform-foot {
+  padding: 0 10px;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 15px;
+}
+.btn.is-danger {
+  color: var(--danger);
+}
+
+/* ---------- Menu bar panel ---------- */
+.mac-boards {
+  display: grid;
+}
+.menupanel-anchor {
+  position: absolute;
+  top: 30px;
+  right: 120px;
+}
+.mac-board-row {
+  padding: var(--space-10);
+  background: var(--bg);
+}
+/* 16 px inside on both sides in every state: no row, divider or shortcut reaches the edge. */
+.menupanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  box-sizing: border-box;
+  width: 360px;
+  padding: var(--space-4);
+  border-radius: 10px; /* NSPopover-style menu bar extra */
+  background: light-dark(rgb(246 245 242 / 0.72), rgb(40 40 38 / 0.7));
+  backdrop-filter: blur(50px) saturate(1.9);
+  box-shadow:
+    0 0 0 0.5px light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.18)),
+    0 12px 40px rgb(0 0 0 / 0.22);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+}
+.menupanel-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.menupanel-sub {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.menupanel-split {
+  display: flex;
+  white-space: nowrap;
+  gap: var(--space-1-5);
+  padding: var(--space-2-5, 10px) 0;
+  border-block: 0.5px solid var(--mac-hairline);
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 500;
+}
+.menupanel-feeds {
+  color: var(--text-2);
+  font-weight: 400;
+}
+.menupanel-focus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.menupanel-running {
+  display: grid;
+  font-size: 13px;
+}
+.menupanel-running span {
+  color: var(--text-3);
+  font-size: 11px;
+}
+.menupanel-menu {
+  display: grid;
+  /* Rows highlight 8 px from the panel edge; their text lines up with everything else at 16 px. */
+  margin: 0 calc(-1 * var(--space-2));
+  padding-top: var(--space-2);
+  border-top: 0.5px solid var(--mac-hairline);
+}
+.menupanel-menu li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: 5px;
+  font-size: 13px;
+  cursor: default;
+}
+.menupanel-menu li:hover,
+.menupanel-menu li:focus-visible {
+  background: var(--accent);
+  color: light-dark(#fff, #111);
+  outline: none;
+}
+.menupanel-menu li:hover kbd,
+.menupanel-menu li:focus-visible kbd,
+.menupanel-menu li:hover .menupanel-meta {
+  color: inherit;
+  opacity: 0.8;
+}
+.menupanel-menu kbd,
+.menupanel-meta {
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+/* ---------- Notifications ---------- */
+.mac-notes {
+  position: absolute;
+  top: 36px;
+  right: 14px;
+  display: grid;
+  gap: 10px;
+}
+.mac-notes-caption {
+  max-width: 520px;
+  justify-self: start;
+  align-self: end;
+}
+.macnote-native {
+  grid-template-columns: 32px minmax(0, 1fr);
+}
+.macnote-native .macnote-app {
+  width: 32px;
+  height: 32px;
+  background: none;
+}
+.macnote-actions {
+  grid-column: 2 / -1;
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.macnote-action {
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.1));
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ---------- App icon ---------- */
+.appicon-auto {
+  display: inline-grid;
+}
+.appicon-auto > * {
+  grid-area: 1 / 1;
+}
+.appicon-auto .appicon-dark {
+  visibility: hidden;
+}
+:root[data-theme='dark'] .appicon-auto .appicon-dark {
+  visibility: visible;
+}
+:root[data-theme='dark'] .appicon-auto .appicon-light {
+  visibility: hidden;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .appicon-auto .appicon-dark {
+    visibility: visible;
+  }
+  :root:not([data-theme='light']) .appicon-auto .appicon-light {
+    visibility: hidden;
+  }
+}
+.icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+.icon-tile {
+  padding: var(--space-6);
+  border-radius: var(--radius-xl);
+}
+.icon-tile-light {
+  background: #f2f0ea;
+}
+.icon-tile-dark {
+  background: #1a1a19;
+}
+.icon-tile-dark figcaption {
+  color: #a8a59d;
+}
+.icon-tile-grid {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.icon-sizes {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-8);
+  margin-top: var(--space-10);
+}
+.icon-size {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  color: var(--text-3);
+  font-size: var(--type-label-size);
+}
+.dock {
+  display: flex;
+  width: max-content;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: var(--space-10);
+  padding: 8px 12px 6px;
+  border-radius: 18px;
+  background: light-dark(rgb(255 255 255 / 0.5), rgb(40 40 40 / 0.6));
+  box-shadow: 0 0 0 0.5px var(--border-strong), 0 10px 30px rgb(0 0 0 / 0.15);
+  backdrop-filter: blur(30px);
+}
+.dock .apptile {
+  width: 52px;
+  height: 52px;
+}
+.dock-nf {
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+.dock-dot {
+  width: 4px;
+  height: 4px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+
+/* ---------- App tiles (simulated app icons) ---------- */
+.apptile {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 22.5%;
+  color: #fff;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 2px rgb(0 0 0 / 0.15);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.18), rgb(0 0 0 / 0.08));
+}
+.apptile-20 {
+  width: 20px;
+  height: 20px;
+}
+.apptile-32 {
+  width: 32px;
+  height: 32px;
+}
+.apptile-40 {
+  width: 40px;
+  height: 40px;
+}
+.apptile-ink {
+  background: linear-gradient(180deg, #3b3b3b, #111);
+}
+.apptile-neutral {
+  background: light-dark(#e9e7e2, #3a3a3c);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.25), rgb(0 0 0 / 0.04));
+  color: light-dark(#55524c, #d0cfcb);
+}
+
+/* ---------- Focus: apps ---------- */
+.apprules {
+  display: grid;
+}
+.apprule {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 56px;
+  padding: var(--space-2) var(--space-6);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.apprule:last-child {
+  border-bottom: 0;
+}
+.apprule-main {
+  display: grid;
+  min-width: 0;
+}
+.apprule-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.apprule-name {
+  font-weight: 500;
+}
+.apprule-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--type-label-size);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mode-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 2px;
+}
+
+/* ---------- First run ---------- */
+.macwin-welcome {
+  display: flex;
+  flex-direction: column;
+  grid-template-columns: none;
+  width: 640px;
+  height: 680px;
+}
+.welcome-top {
+  display: flex;
+  align-items: center;
+  padding: 16px 20px 0 10px;
+}
+.welcome-top .traffic {
+  margin: 0;
+}
+.welcome-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding-top: var(--space-4);
+}
+.welcome-dots li {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.welcome-dots li.is-done {
+  background: var(--text);
+}
+.welcome-body {
+  display: grid;
+  justify-items: center;
+  align-content: safe center;
+  gap: var(--space-4);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-10) var(--space-12) var(--space-6);
+  text-align: center;
+}
+.welcome-title {
+  font-size: 26px;
+  line-height: 32px;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.welcome-lede {
+  max-width: 44ch;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+  text-wrap: pretty;
+}
+.welcome-demo {
+  width: 100%;
+  margin-top: var(--space-4);
+  text-align: left;
+}
+.welcome-pair {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.welcome-link {
+  width: 56px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--border-strong) 0 6px, transparent 6px 10px);
+}
+.welcome-link.is-on {
+  background: var(--data-ink);
+}
+.welcome-card {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  margin-top: var(--space-2);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface-sunken);
+}
+.welcome-switches {
+  justify-items: stretch;
+  text-align: left;
+}
+.welcome-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--type-small-size);
+}
+.welcome-status.is-ok {
+  color: var(--text);
+  font-weight: 500;
+}
+.welcome-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-3);
+  font-size: var(--type-label-size);
+}
+.welcome-body .toggles {
+  width: 100%;
+  text-align: left;
+}
+.welcome-body .toggle-note {
+  display: none; /* first run: the name and the switch are enough; notes live in Settings */
+}
+.welcome-body .toggle-row {
+  min-height: 48px;
+}
+.welcome-body .macnote {
+  text-align: left;
+}
+.welcome-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+.welcome-skip {
+  margin-left: auto;
+}
+
+/* First run, step 1: Chrome as one optional row under the welcome. */
+.welcome-chrome {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: start;
+}
+.welcome-chrome .welcome-pair {
+  gap: var(--space-2);
+}
+.welcome-chrome-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+.welcome-chrome .welcome-note {
+  margin: 2px 0 0;
+}
+.welcome-section {
+  align-self: stretch;
+  margin-top: var(--space-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+}
+.welcome-chrome .welcome-note {
+  display: block;
+  line-height: 1.45;
+}
+/* Step 2 holds two switches and six feeds without scrolling: the feeds sit in two columns. */
+.welcome-step-2 {
+  gap: var(--space-3);
+  padding-top: var(--space-8);
+}
+.welcome-step-2 .welcome-switches {
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+}
+.welcome-step-2 .toggles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.welcome-step-2 .toggle-row {
+  min-height: 44px;
+  padding-block: 6px;
+}
+.welcome-step-2 .toggle-row:nth-child(odd) {
+  border-inline-end: 1px solid var(--border);
+}
+
+.macwin-content {
+  background: var(--bg);
+}
+.macwin-sidebar {
+  background: light-dark(rgb(236 234 229 / 0.62), rgb(38 38 36 / 0.62));
+}
+/* Settings windows can't zoom: the green button is disabled. */
+.macsettings-toolbar .traffic span:nth-child(3) {
+  background: light-dark(#d5d3ce, #56544f);
+}
+
+.welcome-continue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.welcome-why {
+  color: var(--text-2);
+  font-size: var(--type-small-size);
+}
