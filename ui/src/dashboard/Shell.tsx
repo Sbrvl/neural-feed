@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Icon, Mark, type IconName } from '../icons';
 import { Kbd } from '../primitives/States';
-import { href, navigate } from './router';
+import { href, navigate, useRoute } from './router';
 
 export const NAV: readonly { id: string; label: string; icon: IconName; key: string }[] = [
   { id: 'today', label: 'Today', icon: 'clock', key: '1' },
@@ -44,6 +44,8 @@ export function DashboardShell({
   children: ReactNode;
 }) {
   useNavKeys();
+  // The links carry the week being looked at, so they redraw when the route changes.
+  useRoute();
   const brand = (
     <a className="brand" href={href('/today')}>
       <Mark />

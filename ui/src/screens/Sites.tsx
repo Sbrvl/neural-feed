@@ -214,7 +214,7 @@ function Sites({ data }: { data: SitesData }) {
           )}
         </section>
 
-        <aside className="sites-side">
+        <aside className="sites-side" aria-label="Categories and sites never tracked">
           {categories.length > 0 && (
             <section className="panel" aria-labelledby="cat-title">
               <h2 id="cat-title" className="panel-title">
