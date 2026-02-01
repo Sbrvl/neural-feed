@@ -24,6 +24,7 @@ def test_real_backend_refuses_to_start_without_a_key(monkeypatch: pytest.MonkeyP
 def test_environment_is_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BACKEND", "tribe")
     monkeypatch.setenv("API_KEY", "k" * 32)
+    monkeypatch.setenv("HF_TOKEN", "hf_test")
     monkeypatch.setenv("ALLOWED_ORIGINS", "chrome-extension://abc, chrome-extension://def")
     monkeypatch.setenv("RATE_LIMIT", "5/minute")
     settings = Settings()
