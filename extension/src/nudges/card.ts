@@ -3,14 +3,22 @@ import { z } from 'zod';
 export const CardAnswerSchema = z.enum(['done', 'snooze', 'dismiss']);
 export type CardAnswer = z.infer<typeof CardAnswerSchema>;
 
+/** The key of the message a card sends back with its answer, holding the nonce it was shown with. */
+export const CARD_MESSAGE = 'neuralfeedNudgeCard';
+export const CardAnswerMessageSchema = z.object({
+  [CARD_MESSAGE]: z.string().min(1).max(64),
+  answer: CardAnswerSchema,
+});
+
 /**
  * The in-page reminder card. Injected with chrome.scripting.executeScript, so it must be
  * self-contained: no imports, no closures. A closed shadow root keeps the page's CSS out and the
  * page's scripts away from the text. It never takes focus or blocks the page; it is announced
  * politely, answered by Done, Snooze 30 min, Dismiss or Escape, and only fades in when the user
- * allows motion. Resolves with the answer.
+ * allows motion. The answer goes back to the background by message, with the nonce, so it
+ * survives a service worker restart; it returns true once shown.
  */
-export function showNudgeCard(header: string, title: string, body: string): Promise<CardAnswer> {
+export function showNudgeCard(header: string, title: string, body: string, nonce: string): boolean {
   const HOST_ID = 'neuralfeed-nudge-card';
   document.getElementById(HOST_ID)?.remove();
   const host = document.createElement('div');
@@ -80,29 +88,34 @@ export function showNudgeCard(header: string, title: string, body: string): Prom
   card.append(actions);
   root.append(style, card);
   document.documentElement.append(host);
-  return new Promise((resolve) => {
-    const answer = (value: CardAnswer) => () => {
-      host.remove();
-      resolve(value);
-    };
-    done.addEventListener('click', answer('done'));
-    snooze.addEventListener('click', answer('snooze'));
-    close.addEventListener('click', answer('dismiss'));
-    card.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') answer('dismiss')();
-    });
+  const answer = (value: CardAnswer) => () => {
+    host.remove();
+    // The message key is CARD_MESSAGE; an injected function can't import it.
+    chrome.runtime
+      .sendMessage({ neuralfeedNudgeCard: nonce, answer: value })
+      .catch((error: unknown) => {
+        console.warn('NeuralFeed could not send the reminder answer', error);
+      });
+  };
+  done.addEventListener('click', answer('done'));
+  snooze.addEventListener('click', answer('snooze'));
+  close.addEventListener('click', answer('dismiss'));
+  card.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') answer('dismiss')();
   });
+  return true;
 }
 
-/** Shows the card in a tab and resolves with the user's answer; rejects when it can't inject. */
+/** Shows the card in a tab; resolves once it is on the page and rejects when it can't be. */
 export async function showCardInTab(
   tabId: number,
   copy: { header: string; title: string; body: string },
-): Promise<CardAnswer> {
+  nonce: string,
+): Promise<void> {
   const [injection] = await browser.scripting.executeScript({
     target: { tabId },
     func: showNudgeCard,
-    args: [copy.header, copy.title, copy.body],
+    args: [copy.header, copy.title, copy.body, nonce],
   });
-  return CardAnswerSchema.parse(injection?.result);
+  if (injection?.result !== true) throw new Error('The reminder card was not shown');
 }
