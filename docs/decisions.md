@@ -133,7 +133,7 @@ Its prohibited-software policy covers extensions that modify the appearance of i
 A bundled model2vec-style model in pure JS, with centroids built from labelled examples. Only English text is classified until other languages are evaluated. It is benchmarked against MiniLM before merging. *Why:* no WASM, CSP change, offscreen document or text storage is needed. (Engineering review.)
 
 ## D27. `src/core`, not a workspace package
-There is one TypeScript consumer. Lint rules keep `core` free of DOM and browser APIs, and it gets promoted to a package when a second consumer appears. (Engineering review.)
+There is one TypeScript consumer. Lint rules keep `core` free of DOM and browser APIs, and it gets promoted to a package when a second consumer appears. (Engineering review.) *Superseded by D44:* the Mac app is that second consumer, so the core is now the workspace package `packages/core` (`@neuralfeed/core`).
 
 ## D28. Batching in the content script
 Batches are flushed every 5 s, every 50 events, on hide and on `pagehide`. The service worker keeps no ingest state in memory, because MV3 workers die after about 30 s idle. (Engineering review.)
