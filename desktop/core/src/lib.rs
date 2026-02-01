@@ -4,6 +4,7 @@
 //! and mode, queues them in a local SQLite file, and hands them to the browser extension over
 //! Chrome native messaging. It never reads window titles or screen contents (D36).
 
+pub mod activity;
 pub mod catalogue;
 pub mod config;
 pub mod day;

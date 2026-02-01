@@ -33,6 +33,8 @@ pub enum Error {
     InvalidNotification(String),
     #[error("invalid browser config: {0}")]
     InvalidConfig(String),
+    #[error("invalid sites or sessions for {0}")]
+    InvalidActivity(String),
     #[error("invalid rollup or summary key {0:?}")]
     InvalidRollup(String),
     #[error("unknown {kind} {value:?} in the database")]
