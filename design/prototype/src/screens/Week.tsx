@@ -35,7 +35,7 @@ export function WeekView({ drill, state }: { drill: WeekDrill | null; state: Vie
   return <Readout monthMark={state === 'four-weeks'} />;
 }
 
-function Readout({ monthMark = false }: { monthMark?: boolean }) {
+function Readout({ monthMark = false, asOf }: { monthMark?: boolean; asOf?: string }) {
   const toast = useToast();
   const [goal, setGoal] = useState<'open' | 'set' | 'dismissed'>('open');
   const { weekDays, dayweek } = useScopeData();
@@ -44,7 +44,7 @@ function Readout({ monthMark = false }: { monthMark?: boolean }) {
   const effect = FOCUS_EFFECTS[0]!;
   return (
     <div className="page">
-      <PageHeader eyebrow={`Week ${WEEK.number} · compared with ${WEEK.previousLabel}`} title={WEEK.label} actions={<WeekActions />} />
+      <PageHeader eyebrow={`Week ${WEEK.number} · compared with ${WEEK.previousLabel}`} title={WEEK.label} badge={asOf} actions={<WeekActions />} />
 
       {monthMark && <ThenVsNow dayweek={dayweek} />}
 
@@ -588,10 +588,8 @@ function ErrorWeek() {
       >
         The browser’s local database didn’t answer. Nothing was lost, and recording continues. Below is the copy from 08:12 this morning.
       </Notice>
-      {/* Cached figures stay at full contrast; each card carries the time of the copy instead of being dimmed. */}
-      <div className="stale" style={{ '--as-of': '"As of 08:12"' } as React.CSSProperties}>
-        <Readout />
-      </div>
+      {/* Cached figures stay at full contrast; the time of the copy is said once, beside the title. */}
+      <Readout asOf="As of 08:12" />
     </div>
   );
 }
