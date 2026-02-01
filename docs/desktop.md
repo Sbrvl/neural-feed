@@ -178,8 +178,9 @@ permission is granted, and stops when it is revoked.
 - **Sites and sessions.** When the app's `hello` lists `activity`, the same days also go as
   `activity`: the browser visits' attended time per registrable domain by mode, and the day's
   feed sessions with their posts and chosen-for-you share. Excluded domains and excluded
-  sensitive categories are left out, as they are when recording; desktop visits (the app's own
-  spans) are left out, so app time is counted once. Only days the extension still has raw
+  sensitive categories are left out, as they are when recording, and so are the sessions of a
+  platform whose domain is excluded. A change to the exclusions sends every stored day again,
+  so the app drops what is newly excluded. Desktop visits (the app's own spans) are left out, so app time is counted once. Only days the extension still has raw
   records for (30 days) are sent, since an older day would arrive empty. The first sync with an
   app that newly takes `activity` sends every such day (`local:desktopActivityBackfilled`).
 - **Config.** The config holds the site rules, every hide switch and feature block by id, and
