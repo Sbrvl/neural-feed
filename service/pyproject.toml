@@ -17,6 +17,13 @@ dependencies = [
     "uvicorn[standard]>=0.34",
 ]
 
+[project.optional-dependencies]
+# The real model. Pinned to one upstream commit; torch range follows tribev2.
+tribe = [
+    "tribev2 @ git+https://github.com/facebookresearch/tribev2@af58661791a351a448a489042a28f6c37e1c14b7",
+    "torch>=2.5.1,<2.7",
+]
+
 [dependency-groups]
 dev = [
     "httpx>=0.28",
@@ -49,7 +56,7 @@ plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["nilearn.*"]
+module = ["nilearn.*", "pandas.*", "tribev2.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
