@@ -59,26 +59,72 @@ export function longestText(root: Element, selector: string): string | undefined
   return clipText(longest);
 }
 
+const SHOW_ELEMENT = 0x1;
+const FILTER_ACCEPT = 1;
+const FILTER_REJECT = 2;
+
 /**
- * True when an element under `root` with no element children reads exactly one of `labels`,
- * the way platforms print Sponsored or Promoted. Leaves inside `ignore` (the post's own text)
- * don't count, so a post that says "Ad" isn't an ad.
+ * The first element under `root` (root included) for which `test` holds, in document order.
+ * Subtrees matching `ignore` (the post's own text, comments) are skipped whole, and the walk
+ * stops at the first match, so callers pass the smallest block that can hold what they look for.
  */
-export function hasLabel(root: Element, labels: readonly string[], ignore?: string): boolean {
-  for (const el of root.querySelectorAll('*')) {
-    if (el.childElementCount > 0) continue;
-    if (!labels.includes(el.textContent.trim())) continue;
-    if (ignore === undefined || el.closest(ignore) === null) return true;
+export function findElement(
+  root: Element,
+  test: (el: Element) => boolean,
+  ignore?: string,
+): Element | null {
+  const walker = root.ownerDocument.createTreeWalker(root, SHOW_ELEMENT, {
+    acceptNode: (node) =>
+      ignore !== undefined && (node as Element).matches(ignore) ? FILTER_REJECT : FILTER_ACCEPT,
+  });
+  for (let node: Node | null = walker.currentNode; node; node = walker.nextNode()) {
+    const el = node as Element;
+    if (test(el)) return el;
   }
-  return false;
+  return null;
 }
 
-const FOLLOW = /^Follow(?:\s|$)/;
+/**
+ * True when an element under `root` with no element children reads exactly one of `labels`,
+ * the way platforms print Sponsored or Promoted. Leaves inside `ignore` don't count, so a
+ * post that says "Ad" isn't an ad.
+ */
+export function hasLabel(root: Element, labels: readonly string[], ignore?: string): boolean {
+  const isLabel = (el: Element) =>
+    el.childElementCount === 0 && labels.includes(el.textContent.trim());
+  return findElement(root, isLabel, ignore) !== null;
+}
 
-/** True when the item offers to follow its author ("Follow", "Follow Ada"), not "Following". */
-export function hasFollowButton(root: Element): boolean {
-  return Array.from(root.querySelectorAll('button, [role="button"]')).some((button) =>
-    FOLLOW.test(button.getAttribute('aria-label') ?? button.textContent.trim()),
+/** Texts this long or longer are post text, never a platform's own label or header line. */
+const MAX_PHRASE_CHARS = 160;
+
+/** The first short element under `root` whose text starts or ends with one of `phrases`. */
+export function findPhrase(
+  root: Element,
+  phrases: readonly string[],
+  at: 'start' | 'end',
+  ignore?: string,
+): Element | null {
+  const matches = (el: Element) => {
+    const text = el.textContent.replace(/\s+/g, ' ').trim();
+    if (text.length === 0 || text.length >= MAX_PHRASE_CHARS) return false;
+    return phrases.some((phrase) =>
+      at === 'start' ? text.startsWith(phrase) : text.endsWith(phrase),
+    );
+  };
+  return findElement(root, matches, ignore);
+}
+
+/**
+ * True when a button's text or label starts with one of `words` ("Follow", "Follow Ada"), as a
+ * whole word, so "Following" doesn't count.
+ */
+export function hasButton(root: Element, words: readonly string[]): boolean {
+  const offers = (label: string) =>
+    words.some((word) => label === word || label.startsWith(`${word} `));
+  return Array.from(root.querySelectorAll('button, [role="button"]')).some(
+    (button) =>
+      offers(button.textContent.trim()) || offers(button.getAttribute('aria-label')?.trim() ?? ''),
   );
 }
 
