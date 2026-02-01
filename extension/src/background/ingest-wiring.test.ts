@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../protocol', () => ({ onMessage: mocks.onMessage }));
 vi.mock('./platforms', () => ({ watchPlatforms: mocks.watchPlatforms }));
 vi.mock('./alarms', () => ({ scheduleRetention: mocks.scheduleRetention }));
+const packagedClassifier = { classify: vi.fn() };
+vi.mock('../classifier', () => ({ createPackagedTopicClassifier: () => packagedClassifier }));
 vi.mock('./ingest', () => ({
   createIngest: (deps: IngestDeps) => {
     mocks.deps = deps;
@@ -42,14 +44,11 @@ describe('startTracking', () => {
     expect(mocks.ingest).toHaveBeenCalledWith({ id: 'b' }, { id: 'x' });
   });
 
-  it('stands in for the classifier and rollups until they land', async () => {
+  it('uses the bundled classifier, and stands in for rollups until they land', async () => {
     startTracking(new Promise<Database>(() => undefined));
     const deps = mocks.deps;
     if (deps === undefined) throw new Error('createIngest was not called');
-    await expect(deps.classifier.classify('text')).resolves.toEqual({
-      topic: 'unclassified',
-      model: 'none',
-    });
+    expect(deps.classifier).toBe(packagedClassifier);
     await expect(deps.refreshRollups({} as never, [])).resolves.toBeUndefined();
     expect(deps.newId()).not.toBe(deps.newId());
     expect(deps.now()).toBeGreaterThan(0);
