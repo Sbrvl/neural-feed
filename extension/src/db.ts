@@ -3,8 +3,12 @@ import type { DBSchema, IDBPDatabase } from 'idb';
 import type { AnalysisResult } from './api/schema';
 import type { Platform } from './adapters';
 
+/** Where a result came from. "Your usual" only compares results from the same source. */
+export type ResultSource = 'demo' | 'server';
+
 export interface StoredClip {
   clipId: string;
+  source: ResultSource;
   sessionId: string;
   platform: Platform;
   recordedAt: number;
