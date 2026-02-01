@@ -1,4 +1,5 @@
 import { storage } from '@wxt-dev/storage';
+import type { Mode } from '@neuralfeed/core/domain';
 import { dayKey, type DayKey } from '@neuralfeed/core/time';
 import type { Database } from '../storage/db';
 
@@ -13,6 +14,14 @@ export interface AttendedSpan {
   day: DayKey;
   startedAt: number;
   endedAt: number;
+  /** The mode the time went to, for behaviour reminders. */
+  mode: Mode;
+}
+
+/** The tab and document whose content script reported the time. */
+export interface AttendedSource {
+  tabId: number;
+  documentId?: string;
 }
 
 /**
@@ -21,7 +30,11 @@ export interface AttendedSpan {
  */
 export interface AttendedTimeSink {
   /** Counts each batch id once, however often it is resent. */
-  addAttended(batchId: string, spans: readonly AttendedSpan[]): Promise<void>;
+  addAttended(
+    batchId: string,
+    spans: readonly AttendedSpan[],
+    source?: AttendedSource,
+  ): Promise<void>;
 }
 
 /** Batch ids remembered for de-duplication; content scripts resend within seconds. */
