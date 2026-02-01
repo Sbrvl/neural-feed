@@ -13,7 +13,7 @@ import { Segmented } from '../primitives/Segmented';
 import { useToast } from '../primitives/Toast';
 import { useHost } from '../dashboard/host';
 import { CATEGORY_LABELS } from '../dashboard/labels';
-import { isoWeek, rangeLabel, siteTimes, type SiteTime } from '../dashboard/model';
+import { coverageOf, isoWeek, rangeLabel, siteTimes, type SiteTime } from '../dashboard/model';
 import { PageHeader, PlaceMark, SectionHead, WeekActions } from '../dashboard/parts';
 import { useRoute } from '../dashboard/router';
 import { Loaded } from '../dashboard/states';
@@ -27,8 +27,17 @@ async function loadSites(source: DataSource, param: string | null) {
   const [live, settings] = await Promise.all([source.getTodayLive(), source.getSettings()]);
   const start = chosenWeek(param, live.day);
   const end = addDays(start, 6);
-  const spans = await source.getSpans({ from: start, to: end });
-  return { live, settings, start, end, sites: siteTimes([...spans.values()].flat()) };
+  const [spans, desktop] = await Promise.all([
+    source.getSpans({ from: start, to: end }),
+    source.getRollups({ from: start, to: end }, 'desktop'),
+  ]);
+  return {
+    live,
+    settings: { ...settings, coverage: coverageOf(desktop) },
+    start,
+    end,
+    sites: siteTimes([...spans.values()].flat()),
+  };
 }
 type SitesData = Awaited<ReturnType<typeof loadSites>>;
 

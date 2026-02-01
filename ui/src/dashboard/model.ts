@@ -4,6 +4,7 @@ import type { DailyRollup, Platform, Scope, Source } from '@neuralfeed/core/doma
 import { chosenForYou, computeMetrics, type MetricValues } from '@neuralfeed/core/metrics/registry';
 import { sumRollups, type RollupTotals } from '@neuralfeed/core/rollup/merge';
 import { addDays, type DayKey } from '@neuralfeed/core/time';
+import type { Coverage } from './copy';
 import { MODES, msByMode, spanMs, type DaySpan, type Mode } from '../modes';
 
 /*
@@ -71,6 +72,10 @@ export const feedRollups = (rollups: readonly DailyRollup[]): DailyRollup[] =>
   rollups.filter((r) => isFeedScope(r.scope));
 
 export const totals = (rollups: readonly DailyRollup[]): RollupTotals => sumRollups(rollups);
+
+/** The label follows the data: the whole Mac when the Mac app recorded any of these days. */
+export const coverageOf = (rollups: readonly DailyRollup[]): Coverage =>
+  rollups.some((r) => r.scope === 'desktop') ? 'mac' : 'browser';
 
 export const metrics = (rollups: readonly DailyRollup[]): MetricValues =>
   computeMetrics({ rollups });

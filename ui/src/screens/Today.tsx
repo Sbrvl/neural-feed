@@ -21,6 +21,7 @@ import {
   localTime,
   metrics,
   placeOf,
+  coverageOf,
   summarise,
   totals,
   typicalDay,
@@ -52,7 +53,7 @@ export async function loadToday(source: DataSource) {
     day.start,
     day.end,
   );
-  return { live, settings, day, ghost };
+  return { live, settings: { ...settings, coverage: coverageOf(live.rollups) }, day, ghost };
 }
 
 type TodayData = Awaited<ReturnType<typeof loadToday>>;
