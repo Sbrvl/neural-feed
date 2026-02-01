@@ -1212,6 +1212,21 @@
   background: var(--text-3);
 }
 /* Met: the goal tick takes the ink once, with one soft pulse. No confetti, no colour change. */
+.meter-labelled {
+  margin-top: 16px;
+}
+.meter-tick-label {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  transform: translateX(-50%);
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.meter-tick-label-target {
+  color: var(--text-2);
+}
 .meter-warn {
   position: absolute;
   top: 2px;
