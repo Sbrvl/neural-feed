@@ -35,13 +35,12 @@ People talk about "brain rot" as if feeds could be measured. They can't, yet. Wh
 ```mermaid
 flowchart LR
   subgraph Browser["Your browser"]
-    CS["Content script<br/>per-platform adapter<br/>detects clip changes"] -->|clipChanged| BG["Service worker<br/>session state, queue,<br/>backoff"]
-    BG -->|stream id| OFF["Offscreen document<br/>tabCapture + MediaRecorder"]
-    OFF -->|WebM clip| BG
-    BG --> DB[("IndexedDB<br/>results only")]
+    CS["Content script<br/>per-platform adapter<br/>detects clip changes"] -->|clipChanged| BG["Service worker<br/>session state"]
+    BG -->|stream id, clip splits| OFF["Offscreen document<br/>tabCapture + MediaRecorder,<br/>upload queue with backoff"]
+    OFF --> DB[("IndexedDB<br/>results, and clips<br/>waiting to upload")]
     DB --> UI["Popup and dashboard"]
   end
-  BG -->|"HTTPS, Bearer key<br/>clip + random clip id"| API
+  OFF -->|"HTTPS, Bearer key<br/>clip + random clip id"| API
   subgraph Server["Server you choose (or none: demo mode)"]
     API["FastAPI /v1/analyze<br/>auth, limits, queue"] --> M["TRIBE v2<br/>(or mock backend)"]
     M -->|"20,484 cortical vertices × time"| S["Scoring 2.0.0<br/>Schaefer 7 networks"]
@@ -63,6 +62,7 @@ Details and trade-offs: [docs/architecture.md](docs/architecture.md). The method
 |---|---|---|---|
 | Video and audio of the tab you start a session in | Only during a session | Only the server URL you set | Deleted by the server after scoring |
 | Page URL, account names, browsing history | Never | — | — |
+| Clips waiting to upload (at most five) | Only while the server is busy or unreachable | Stays in IndexedDB | Until uploaded, ten minutes after queueing (checked whenever a session runs), or Dashboard → Data |
 | Results (numbers) | Never | Stays in IndexedDB | Until you delete them (Dashboard → Data) |
 | Analytics, telemetry | None exist | — | — |
 

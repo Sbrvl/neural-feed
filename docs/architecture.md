@@ -27,7 +27,7 @@ sequenceDiagram
   C->>B: clipChanged
   B->>O: cut recording
   O->>B: clipRecorded(blob)
-  B->>S: POST /v1/analyze (queue, backoff)
+  B->>S: POST /v1/analyze (offscreen queue, backoff)
   S-->>B: AnalysisResult
   B->>B: validate (zod), store in IndexedDB
   B-->>P: analysisResult
@@ -39,7 +39,7 @@ sequenceDiagram
 
 **Why per-platform adapters.** Sites change their DOM without notice; that is the most common way feed extensions break. Each adapter implements one small interface (`matches`, `clipId`, `observe`) and has DOM-fixture tests, so a site change is a one-file fix.
 
-**Why a persisted queue.** Inference can take tens of seconds and servers return 429 or 503 under load. The queue survives worker restarts, retries only on network errors, 429 and 503, honours `Retry-After`, and uses exponential backoff with jitter. It never retries 4xx errors that would fail again.
+**Why a persisted queue.** Inference can take tens of seconds and servers return 429 or 503 under load. The queue lives in the offscreen recorder document and is persisted in IndexedDB, so it survives the document being replaced and the browser restarting. It retries only on network errors, 429 and 503, honours `Retry-After`, and uses exponential backoff with jitter capped at 60 s. A clip is retried for up to ten minutes after it was queued, long enough for a sleeping Space or a restarted server to come back, and clips past that window are dropped unsent when the queue next starts. While recording continues, the five-clip cap still drops the oldest waiting clip; it never retries 4xx errors that would fail again.
 
 **Storage.** Settings in `chrome.storage.local` (the API key never syncs); session state in `chrome.storage.session` (survives worker restarts, not browser restarts); results in IndexedDB, because history outgrows `storage.local` quotas and needs indexes.
 

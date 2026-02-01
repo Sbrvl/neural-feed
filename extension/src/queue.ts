@@ -33,7 +33,8 @@ export interface QueueOptions {
   analyze(upload: PendingUpload): Promise<AnalysisResult>;
   onSettled(upload: PendingUpload, outcome: UploadOutcome, pending: number): void;
   maxDepth?: number;
-  maxAttempts?: number;
+  /** How long a clip is retried, counted from when it was queued. */
+  maxRetryMs?: number;
   baseDelayMs?: number;
   maxDelayMs?: number;
   random?: () => number;
@@ -67,7 +68,8 @@ export class UploadQueue {
   constructor(options: QueueOptions) {
     this.opts = {
       maxDepth: 5,
-      maxAttempts: 5,
+      // Long enough for a sleeping Hugging Face Space or a restarted server to come back.
+      maxRetryMs: 10 * 60_000,
       baseDelayMs: 2_000,
       maxDelayMs: 60_000,
       random: Math.random,
@@ -80,7 +82,7 @@ export class UploadQueue {
     return (await this.opts.store.all()).length;
   }
 
-  async enqueue(upload: Omit<PendingUpload, 'attempts' | 'notBefore'>): Promise<void> {
+  async enqueue(upload: Omit<PendingUpload, 'attempts' | 'notBefore' | 'queuedAt'>): Promise<void> {
     const waiting = (await this.opts.store.all())
       .filter((u) => u.clipId !== this.inFlight)
       .sort(byAge);
@@ -94,7 +96,8 @@ export class UploadQueue {
         error: { kind: 'dropped', message: 'Skipped: too many clips were waiting for the server.' },
       });
     }
-    await this.opts.store.put({ ...upload, attempts: 0, notBefore: this.opts.now() });
+    const now = this.opts.now();
+    await this.opts.store.put({ ...upload, attempts: 0, notBefore: now, queuedAt: now });
     void this.drain();
   }
 
@@ -108,7 +111,7 @@ export class UploadQueue {
 
   private async runDue(): Promise<void> {
     for (;;) {
-      const pending = (await this.opts.store.all()).sort(byAge);
+      const pending = await this.purgeExpired((await this.opts.store.all()).sort(byAge));
       const due = pending.find((u) => u.notBefore <= this.opts.now());
       if (!due) {
         this.schedule(pending);
@@ -116,6 +119,27 @@ export class UploadQueue {
       }
       await this.attempt(due);
     }
+  }
+
+  /** Clips whose retry window ran out while nothing was uploading (e.g. Chrome was closed). */
+  private async purgeExpired(pending: PendingUpload[]): Promise<PendingUpload[]> {
+    const live: PendingUpload[] = [];
+    for (const upload of pending) {
+      if (this.expired(upload)) {
+        await this.opts.store.remove(upload.clipId);
+        this.settle(upload, {
+          ok: false,
+          error: { kind: 'dropped', message: 'Skipped: the server was unreachable for too long.' },
+        });
+      } else {
+        live.push(upload);
+      }
+    }
+    return live;
+  }
+
+  private expired(upload: PendingUpload): boolean {
+    return this.opts.now() - (upload.queuedAt ?? upload.recordedAt) >= this.opts.maxRetryMs;
   }
 
   private schedule(pending: PendingUpload[]): void {
@@ -140,9 +164,12 @@ export class UploadQueue {
 
   private async handleFailure(upload: PendingUpload, error: unknown): Promise<void> {
     const attempts = upload.attempts + 1;
-    if (error instanceof ApiError && error.retryable && attempts < this.opts.maxAttempts) {
-      const delay = backoffDelay(upload.attempts, error.retryAfterMs, this.opts);
-      await this.opts.store.put({ ...upload, attempts, notBefore: this.opts.now() + delay });
+    const delay =
+      error instanceof ApiError ? backoffDelay(upload.attempts, error.retryAfterMs, this.opts) : 0;
+    const retryAt = this.opts.now() + delay;
+    const deadline = (upload.queuedAt ?? upload.recordedAt) + this.opts.maxRetryMs;
+    if (error instanceof ApiError && error.retryable && retryAt < deadline) {
+      await this.opts.store.put({ ...upload, attempts, notBefore: retryAt });
       return;
     }
     await this.opts.store.remove(upload.clipId);

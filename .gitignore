@@ -22,7 +22,7 @@ CLAUDE.md
 Thumbs.db
 
 # Dependencies and builds
-node_modules/
+node_modules
 dist/
 build/
 __pycache__/
