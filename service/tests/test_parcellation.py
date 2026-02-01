@@ -10,7 +10,7 @@ import sys
 import os
 
 # Add hf_space to path so we can import parcellation
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'hf_space'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
