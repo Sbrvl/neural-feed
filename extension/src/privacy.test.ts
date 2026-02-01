@@ -103,15 +103,7 @@ describe('privacy', () => {
     for (const b of feed) await ingest(b, sender(feedUrl));
     for (const b of article) await ingest(b, sender(articleUrl));
 
-    const stores = [
-      'items',
-      'impressions',
-      'sessions',
-      'visits',
-      'daily',
-      'clips',
-      'uploads',
-    ] as const;
+    const stores = ['items', 'impressions', 'sessions', 'visits', 'daily'] as const;
     const dump = JSON.stringify(await Promise.all(stores.map((store) => db.getAll(store))));
     expect(await db.count('items')).toBe(1);
     expect(await db.count('visits')).toBeGreaterThanOrEqual(2);

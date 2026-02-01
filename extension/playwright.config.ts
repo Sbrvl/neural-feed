@@ -1,7 +1,4 @@
 import { defineConfig } from '@playwright/test';
-import { SERVICE_KEY, SERVICE_PORT } from './e2e/service';
-
-const serviceDir = process.env.NEURALFEED_SERVICE_DIR ?? '../service';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -12,12 +9,4 @@ export default defineConfig({
   timeout: 60_000,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: { trace: 'retain-on-failure' },
-  webServer: {
-    command: `uv run uvicorn --factory neuralfeed.main:build_app --host 127.0.0.1 --port ${SERVICE_PORT} --no-access-log`,
-    cwd: serviceDir,
-    url: `http://127.0.0.1:${SERVICE_PORT}/readyz`,
-    env: { BACKEND: 'mock', API_KEY: SERVICE_KEY, RATE_LIMIT: '1000/hour' },
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-  },
 });
