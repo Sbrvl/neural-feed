@@ -616,19 +616,20 @@
   /* Any minute at all starts at a visible tint, so a quiet hour never looks like an empty one. */
   background: color-mix(in srgb, var(--data-ink) calc((0.16 + var(--v) * 0.84) * 92%), var(--data-track));
 }
+/* An empty hour is the bare track, flat; the key's swatch is the same cell, so it reads as a cell, not a checkbox. */
 .heat-cell.is-zero {
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--data-track);
+  background: var(--data-track);
 }
 .heat-zero-swatch {
-  width: 12px;
+  width: 16px;
   height: 12px;
   border-radius: 3px;
-  box-shadow: inset 0 0 0 1px var(--border-strong);
+  background: var(--data-track);
 }
-/* After bedtime: an empty hour is a filled cell in the same band tint as the chart above, not an outline. */
-.heat-cell.is-late.is-zero {
-  background: var(--surface-sunken);
+/* After bedtime: an empty hour is hatched, so it stays apart from a flat empty hour before bedtime. */
+.heat-cell.is-late.is-zero,
+.heat-late-swatch {
+  background: repeating-linear-gradient(135deg, var(--data-track) 0 2px, transparent 2px 4px);
   box-shadow: none;
 }
 .heat-key {
@@ -651,10 +652,9 @@
   margin-left: auto;
 }
 .heat-late-swatch {
-  width: 12px;
-  height: 9px;
-  border-radius: 2px;
-  background: var(--surface-sunken);
+  width: 16px;
+  height: 12px;
+  border-radius: 3px;
 }
 
 /* Tables */
