@@ -2,7 +2,7 @@ import { closeRecorder, openRecorder } from '../background/recorder-document';
 import { showBadge } from '../background/badge';
 import { pageAlive, registerMessages } from '../background/messages';
 import { createSessionController } from '../background/session-controller';
-import { openDatabase } from '../db';
+import { openDatabase } from '../storage/db';
 import { sendMessage } from '../protocol';
 import { ResultsRepository } from '../results';
 import { sessionState } from '../session';
