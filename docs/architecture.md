@@ -1,51 +1,49 @@
 # Architecture
 
-NeuralFeed has two deployable parts that share one contract.
+NeuralFeed records how you spend your day on screen, on your device (D33, D44).
 
 | Part | Runs | Responsibility |
 |---|---|---|
-| `extension/` | Chrome (MV3) | Session control, capture, clip segmentation, upload queue, local storage, UI |
-| `service/` | Docker on any host | Validate clips, run the model, score, return numbers |
-
-The contract is `/v1` (see `docs/plan.md` and the exported `service/openapi.json`). The service owns it as Pydantic models; the extension mirrors it as zod schemas and validates every response before storing it.
+| `extension/` | Chrome (MV3) | In-page tracking and platform adapters, ingest, IndexedDB, rollups, on-device topic classifier, site rules, feature blocks and the block page |
+| `packages/core/` | Anywhere (pure TypeScript) | `@neuralfeed/core`: domain schemas, time, rollups, metrics, readout and goals, shared by the extension and the Mac app |
+| `desktop/` | macOS (Tauri 2, Rust) | The Mac app: frontmost-app tracking, focus sessions, native messaging with the extension ([desktop.md](desktop.md)) |
+| `service/` | Docker on any host | TRIBE v2 research service, independent of the product (D30) |
 
 ## Extension
 
-```mermaid
-sequenceDiagram
-  participant U as User
-  participant P as Popup
-  participant B as Service worker
-  participant C as Content script (adapter)
-  participant O as Offscreen document
-  participant S as Server
-  U->>P: Start session (or Alt+Shift+R)
-  P->>B: startSession
-  B->>B: tabCapture.getMediaStreamId (user gesture)
-  B->>O: captureReady(streamId)
-  O->>O: getUserMedia, route audio back, start MediaRecorder
-  C->>B: clipChanged
-  B->>O: cut recording
-  O->>B: clipRecorded(blob)
-  B->>S: POST /v1/analyze (offscreen queue, backoff)
-  S-->>B: AnalysisResult
-  B->>B: validate (zod), store in IndexedDB
-  B-->>P: analysisResult
-```
+NeuralFeed 3 (see `docs/superpowers/specs/2026-12-19-attention-diet-design.md`, section 14 for the whole-browser amendment, and D17 to D38 in `docs/decisions.md`) is built in parallel pull requests against these contracts. It covers the whole browser day: feeds in depth on six platforms, and modes and categories on every other site.
 
-**Why an offscreen document.** MV3 service workers cannot use `MediaRecorder` or `getUserMedia`. The documented path is `tabCapture.getMediaStreamId` in the worker and capture in an offscreen document with the `USER_MEDIA` reason.
+| Module | Owns | May import |
+|---|---|---|
+| `packages/core/` (`@neuralfeed/core`) | `domain.ts` (zod schemas and types for items, impressions, sessions, visits, daily rollups, content events and desktop app events), `hosts.ts` (platform origins, registrable domains), `time.ts` (day keys and `dayStart` with the 04:00 rollover), `taxonomy.ts` (24 topics), `metrics/types.ts` (the five headline numbers and the Feeds drill-down) | `zod` and itself |
+| `src/adapters/` | `PlatformAdapter`: reads one feed platform's DOM. No timers, observers or page changes. | `core` |
+| `src/tracking/` | `AttentionTracker`: the content-side timers and observers that drive an adapter (none on other sites) and emit `ContentEvent`s | `core`, `adapters` |
+| `src/storage/` | `db.ts`: IndexedDB version 4 (`items`, `impressions`, `sessions`, `visits`, `batches`, `daily`); version 4 deleted the v2 lens stores `clips` and `uploads` with their data | `core` |
+| `src/background/` | `ingest`: `validateBatch` checks each batch before anything is stored | everything but `entrypoints` |
 
-**Why a typed message protocol.** String-keyed `chrome.runtime` messages drift silently. `@webext-core/messaging` gives one protocol map that the compiler checks on both ends. Every handler checks the sender (offscreen document, or a tab for content scripts).
+**`core` is pure (D27, D44).** It is a workspace package, `@neuralfeed/core`, shipped as TypeScript source (its `exports` map to `src/`, with no build step) and imported by subpath, for example `@neuralfeed/core/rollup/build`. The extension uses it today and the Mac app will run it in its webview. It runs without a browser: its ESLint config forbids browser, storage, UI and Node imports and globals, and its `tsconfig.json` has the ECMAScript library only and no ambient types. Every exported function in it has tests, with fast-check properties where there is an invariant.
 
-**Why per-platform adapters.** Sites change their DOM without notice; that is the most common way feed extensions break. Each adapter implements one small interface (`matches`, `clipId`, `observe`) and has DOM-fixture tests, so a site change is a one-file fix.
+**Data flow.** The content script's tracker emits `activity` events (ordered mode segments, keystroke and word counts, and a text sample on long-form pages) on every tracked site, and `item`, `impression` and `page` events on feeds. Every event and batch has an id made in the page, so retries are stored once. The batcher sends them as one `ingest` message (at most 50 events, every 5 s and on hide). The desktop companion sends `DesktopAppEvent`s over native messaging.
 
-**Why a persisted queue.** Inference can take tens of seconds and servers return 429 or 503 under load. The queue lives in the offscreen recorder document and is persisted in IndexedDB, so it survives the document being replaced and the browser restarting. It retries only on network errors, 429 and 503, honours `Retry-After`, and uses exponential backoff with jitter capped at 60 s. A clip is retried for up to ten minutes after it was queued, long enough for a sleeping Space or a restarted server to come back, and clips past that window are dropped unsent when the queue next starts. While recording continues, the five-clip cap still drops the oldest waiting clip; it never retries 4xx errors that would fail again.
+**Ingest.** `validateBatch` parses the batch with `BatchSchema`, then checks it against the sending page and the background clock:
+- a platform batch must come from one of that platform's hosts;
+- every activity domain must equal the page's registrable domain;
+- no event may be ahead of the clock (more than 5 minutes) or older than the 30-day retention.
 
-**Storage.** Settings in `chrome.storage.local` (the API key never syncs); session state in `chrome.storage.session` (survives worker restarts, not browser restarts); results in IndexedDB, because history outgrows `storage.local` quotas and needs indexes.
+Ingest stores only the parsed output, never the raw message. Sensitive categories (banking, health, adult) are dropped before storage unless the user opts in. Item and long-form text is classified in memory and dropped.
 
-**Permissions.** `tabCapture`, `offscreen`, `storage`, `activeTab`. No host permissions at install; the one server origin you configure is requested at runtime through `optional_host_permissions`. Content scripts run only on the three supported sites.
+**Days and rollups.** Times are wall-clock `Date.now()` at the event; `performance.now()` only measures durations. A day runs from 04:00 to 04:00 local time (`dayKey`), and the background splits sessions and visits at `dayStart` so each belongs to one day. Rollups hold sums, histograms and lists per `[day, scope]`, where a scope is one of the six platforms, `web` or `desktop`. Each is stamped with `SCORING_VERSION`. The current day's rollup is recomputed from raw data and closed days are frozen. Raw visits keep ordered mode segments, so switches and focus blocks can be rebuilt from 30 days of raw data after a scoring change. Metrics read rollups only.
 
-## Service
+**Rules that hold across modules.**
+- Only counts and categories are stored for other sites (D34): a registrable domain, never a URL, path, title, text or keystroke.
+- Post text never reaches storage (D22): `ExtractedItem.text`, `ItemSeen.text` and `PageActivityEvent.textSample` are transient, and stored records have no text field.
+- Rollups store creators as `hashHandle(platform, handle)`, never as raw handles.
+- Every attended tick belongs to one mode and, on feeds, one focal item, so neither sum exceeds attended time (D21, D33).
+- Every focal visit is reported. Those under 1 s are fast passes: they count as items seen and quick skips, but get no impression record.
+
+## Research service (`service/`)
+
+The TRIBE v2 inference service is a standalone research tool for clips you provide (D30). The extension no longer records tabs or talks to it.
 
 ```mermaid
 flowchart TB
@@ -74,43 +72,12 @@ flowchart TB
 
 **Hardening.** Constant-time key comparison; CORS limited to configured extension origins (CORS is not authentication); ffmpeg with `-nostdin -protocol_whitelist file`, timeouts and a per-request temporary directory deleted in `finally`; generic 500 bodies with a request id; structured JSON logs that never include clip content; API docs disabled unless `DEBUG`.
 
-## NeuralFeed 3 contracts
-
-NeuralFeed 3 (see `docs/superpowers/specs/2026-12-19-attention-diet-design.md`, section 14 for the whole-browser amendment, and D17 to D38 in `docs/decisions.md`) is built in parallel pull requests against these contracts. It covers the whole browser day: feeds in depth on six platforms, and modes and categories on every other site. The v2 lens keeps working beside these contracts until its removal.
-
-| Module | Owns | May import |
-|---|---|---|
-| `packages/core/` (`@neuralfeed/core`) | `domain.ts` (zod schemas and types for items, impressions, sessions, visits, daily rollups, content events and desktop app events), `hosts.ts` (platform origins, registrable domains), `time.ts` (day keys and `dayStart` with the 04:00 rollover), `taxonomy.ts` (24 topics), `metrics/types.ts` (the five headline numbers and the Feeds drill-down) | `zod` and itself |
-| `src/adapters/` | `PlatformAdapter`: reads one feed platform's DOM. No timers, observers or page changes. | `core` |
-| `src/tracking/` | `AttentionTracker`: the content-side timers and observers that drive an adapter (none on other sites) and emit `ContentEvent`s | `core`, `adapters` |
-| `src/storage/` | `db.ts`: IndexedDB version 2 (`items`, `impressions`, `sessions`, `visits`, `daily`, plus the v2 `clips` and `uploads`) | `core` |
-| `src/background/` | `ingest`: `validateBatch` checks each batch before anything is stored | everything but `entrypoints` |
-
-**`core` is pure (D27, D44).** It is a workspace package, `@neuralfeed/core`, shipped as TypeScript source (its `exports` map to `src/`, with no build step) and imported by subpath, for example `@neuralfeed/core/rollup/build`. The extension uses it today and the Mac app will run it in its webview. It runs without a browser: its ESLint config forbids browser, storage, UI and Node imports and globals, and its `tsconfig.json` has the ECMAScript library only and no ambient types. Every exported function in it has tests, with fast-check properties where there is an invariant.
-
-**Data flow.** The content script's tracker emits `activity` events (ordered mode segments, keystroke and word counts, and a text sample on long-form pages) on every tracked site, and `item`, `impression` and `page` events on feeds. Every event and batch has an id made in the page, so retries are stored once. The batcher sends them as one `ingest` message (at most 50 events, every 5 s and on hide). The desktop companion sends `DesktopAppEvent`s over native messaging.
-
-**Ingest.** `validateBatch` parses the batch with `BatchSchema`, then checks it against the sending page and the background clock:
-- a platform batch must come from one of that platform's hosts;
-- every activity domain must equal the page's registrable domain;
-- no event may be ahead of the clock (more than 5 minutes) or older than the 30-day retention.
-
-Ingest stores only the parsed output, never the raw message. Sensitive categories (banking, health, adult) are dropped before storage unless the user opts in. Item and long-form text is classified in memory and dropped.
-
-**Days and rollups.** Times are wall-clock `Date.now()` at the event; `performance.now()` only measures durations. A day runs from 04:00 to 04:00 local time (`dayKey`), and the background splits sessions and visits at `dayStart` so each belongs to one day. Rollups hold sums, histograms and lists per `[day, scope]`, where a scope is one of the six platforms, `web` or `desktop`. Each is stamped with `SCORING_VERSION`. The current day's rollup is recomputed from raw data and closed days are frozen. Raw visits keep ordered mode segments, so switches and focus blocks can be rebuilt from 30 days of raw data after a scoring change. Metrics read rollups only.
-
-**Rules that hold across modules.**
-- Only counts and categories are stored for other sites (D34): a registrable domain, never a URL, path, title, text or keystroke.
-- Post text never reaches storage (D22): `ExtractedItem.text`, `ItemSeen.text` and `PageActivityEvent.textSample` are transient, and stored records have no text field.
-- Rollups store creators as `hashHandle(platform, handle)`, never as raw handles.
-- Every attended tick belongs to one mode and, on feeds, one focal item, so neither sum exceeds attended time (D21, D33).
-- Every focal visit is reported. Those under 1 s are fast passes: they count as items seen and quick skips, but get no impression record.
-
 ## Decisions and trade-offs
 
-Each decision, the alternatives and the reasoning are in [decisions.md](decisions.md). The most consequential:
+Each decision, the alternatives and the reasoning are in [decisions.md](decisions.md). The most consequential for NeuralFeed 3:
 
-- **D1** the headline number is relative to your own feed, because absolute TRIBE outputs are not meaningful.
-- **D3** demo mode is the default; no data leaves the browser until you choose a server.
-- **D5** one Docker image for every host; no ZeroGPU wrapper (untestable, upstream reports failures).
-- **D13** no database, vector store, agent framework or LLM tracing: none of them would do a job here.
+- **D17** measure behaviour in feeds, not predicted brain responses; **D30** the TRIBE v2 lens leaves the extension and the service stays as a research tool.
+- **D21** each attended tick belongs to one focal item, so no sum exceeds real time.
+- **D22, D34** only counts and categories are stored: no URL, title, text or keystroke.
+- **D23, D35** platforms and the whole browser are separate optional host permissions, with content scripts registered at runtime.
+- **D44** the Mac app is the home; the extension is its browser sensor and blocker, and the core is shared.
