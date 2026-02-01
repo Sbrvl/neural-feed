@@ -1,11 +1,22 @@
+import { storage } from '@wxt-dev/storage';
 import {
   BatchSchema,
   eventSpan,
   MAX_CLOCK_SKEW_MS,
   RAW_RETENTION_MS,
   type Batch,
+  type Category,
+  type FeedItem,
+  type ImpressionEvent,
+  type TopicId,
 } from '../core/domain';
 import { isRegistrableDomain, platformForHost, registrableDomain } from '../core/hosts';
+import { UNCLASSIFIED } from '../core/taxonomy';
+import type { Database } from '../storage/db';
+import { writeBatch, type PreparedActivity, type RollupRefresher } from '../storage/repo';
+import type { CategoryLookup } from '../tracking/domains';
+import { scopeAllowed } from './platforms';
+import { isExcluded, isPaused, loadTrackingSettings } from './scopes';
 
 /** A batch that parsed but doesn't fit the tab that sent it or the background's clock. */
 export class IngestRejected extends Error {
@@ -44,11 +55,123 @@ export function validateBatch(data: unknown, senderUrl: string | undefined, now:
   return batch;
 }
 
-/** The ingest message handler. Storing the batch lands with the tracking work (PR C). */
-export function ingest(
-  data: unknown,
-  senderUrl: string | undefined,
-  now: number,
-): { accepted: number } {
-  return { accepted: validateBatch(data, senderUrl, now).events.length };
+/** A serialised batch longer than this is refused before parsing: 50 events with 500-char texts fit well within it. */
+export const MAX_BATCH_CHARS = 128_000;
+/** Ids of this many recent batches are remembered, so a resent batch is stored once. */
+export const RECENT_BATCHES = 500;
+
+/** Picks a topic for text, in memory; the text is dropped afterwards (D22, D26). */
+export interface TopicClassifier {
+  classify(text: string): Promise<{ topic: TopicId; model: string }>;
+}
+
+export interface IngestDeps {
+  db: Promise<Database>;
+  classifier: TopicClassifier;
+  categories: CategoryLookup;
+  refreshRollups: RollupRefresher;
+  newId(): string;
+  now(): number;
+  timeZone(): string;
+}
+
+type Sender = Browser.runtime.MessageSender;
+
+// The service worker keeps no ingest state in memory (D28): both live in session storage.
+/** Whether each tab's page is a feed, from its last page event. */
+const tabFeeds = storage.defineItem<Record<string, boolean>>('session:ingestTabFeeds', {
+  fallback: {},
+});
+const recentBatchIds = storage.defineItem<string[]>('session:ingestBatchIds', { fallback: [] });
+
+/** The top frame of a normal (not incognito) tab, in this extension's content script. */
+function checkSender(sender: Sender): number {
+  const tabId = sender.tab?.id;
+  if (sender.id !== browser.runtime.id || tabId === undefined || sender.frameId !== 0)
+    throw new IngestRejected('Batches come only from a top-frame content script.');
+  if (sender.tab?.incognito === true) throw new IngestRejected('Incognito tabs are never tracked.');
+  return tabId;
+}
+
+async function classify(classifier: TopicClassifier, text: string | undefined) {
+  if (text === undefined || text.trim() === '') return undefined;
+  try {
+    return await classifier.classify(text);
+  } catch (error) {
+    console.warn('NeuralFeed could not classify a text; it stays unclassified', error);
+    return undefined;
+  }
+}
+
+/**
+ * The ingest message handler: checks the sender and the batch, drops what the user's scopes
+ * and exclusions don't allow, classifies item and page text in memory, and writes the rest in
+ * one transaction. Nothing it stores holds a URL, path, title or text (D22, D34).
+ */
+export function createIngest(deps: IngestDeps) {
+  return async (data: unknown, sender: Sender): Promise<{ accepted: number }> => {
+    const tabId = checkSender(sender);
+    if (JSON.stringify(data).length > MAX_BATCH_CHARS)
+      throw new IngestRejected('The batch is too large.');
+    const now = deps.now();
+    const batch = validateBatch(data, sender.url, now);
+    // validateBatch proved the sender's URL has a registrable domain.
+    const host = new URL(sender.url ?? '').hostname;
+    const pageDomain = registrableDomain(host) ?? '';
+    if (!(await scopeAllowed(batch.scope, host)))
+      throw new IngestRejected(`${host} is not in the tracking scopes the user granted.`);
+
+    const settings = await loadTrackingSettings();
+    const [seenIds, feeds] = await Promise.all([recentBatchIds.getValue(), tabFeeds.getValue()]);
+    if (isPaused(settings, now) || seenIds.includes(batch.id)) return { accepted: 0 };
+    const pageHint = batch.events.find((event) => event.type === 'activity')?.categoryHint;
+    const category: Category = deps.categories.category(pageDomain) ?? pageHint ?? 'other';
+    if (isExcluded(settings, pageDomain, category)) return { accepted: 0 };
+
+    const db = await deps.db;
+    const items: FeedItem[] = [];
+    const impressions: ImpressionEvent[] = [];
+    const activity: PreparedActivity[] = [];
+    let feed = feeds[tabId] ?? false;
+    for (const event of batch.events) {
+      if (event.type === 'page') feed = event.state === 'feed';
+      else if (event.type === 'impression') impressions.push(event);
+      else if (event.type === 'item') {
+        if ((await db.getKey('items', event.key)) !== undefined) continue;
+        const topic = await classify(deps.classifier, event.text);
+        items.push({
+          key: event.key,
+          platform: event.platform,
+          format: event.format,
+          source: event.source,
+          ...(event.mediaMs !== undefined && { mediaMs: event.mediaMs }),
+          ...(event.author !== undefined && { author: event.author }),
+          topic: topic?.topic ?? UNCLASSIFIED,
+          ...(topic !== undefined && { topicModel: topic.model }),
+          firstSeenAt: event.at,
+        });
+      } else {
+        const topic = await classify(deps.classifier, event.textSample);
+        activity.push({
+          domain: event.domain,
+          category: deps.categories.category(event.domain) ?? event.categoryHint ?? 'other',
+          segments: event.segments,
+          ...(event.wordCount !== undefined && { wordCount: event.wordCount }),
+          ...(topic !== undefined && { topic: topic.topic }),
+          feed,
+        });
+      }
+    }
+
+    await writeBatch(
+      db,
+      { scope: batch.scope, items, impressions, activity },
+      { timeZone: deps.timeZone(), newId: () => deps.newId(), refreshRollups: deps.refreshRollups },
+    );
+    await Promise.all([
+      recentBatchIds.setValue([...seenIds, batch.id].slice(-RECENT_BATCHES)),
+      tabFeeds.setValue({ ...feeds, [tabId]: feed }),
+    ]);
+    return { accepted: batch.events.length };
+  };
 }
