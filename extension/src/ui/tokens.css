@@ -4,28 +4,33 @@
   color-scheme: light dark;
 
   --bg: #fbfaf7;
-  --surface: #f3f1ec;
-  --surface-2: #ece9e2;
-  --border: #e6e3dc;
+  --surface: #f1eee7;
+  --surface-2: #e8e4dc;
+  /* Cards and dividers. */
+  --border: #e3dfd7;
+  /* Form fields and other controls: at least 3:1 against the background (WCAG 1.4.11). */
+  --border-strong: #8a857c;
   --text: #1c1b19;
   --text-2: #5f5b54;
   --text-3: #6f6a63;
   --accent: #4f46e5;
   --on-accent: #ffffff;
   --accent-tint: #eeedfd;
-  /* Red means recording, and nothing else. */
+  /* Red means recording; destructive actions use the darker danger red, problems use amber. */
   --recording: #c2412d;
+  --danger: #a3271a;
+  --warn-bg: #fbf1e6;
+  --warn-border: #b7791f;
+  --warn-text: #6b3f0c;
 
   --font-ui: 'Inter Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
+  /* Six sizes only. */
   --text-12: 12px;
   --text-13: 13px;
-  --text-14: 14px;
   --text-15: 15px;
-  --text-17: 17px;
   --text-21: 21px;
-  --text-24: 24px;
   --text-32: 32px;
   --text-48: 48px;
   --weight-regular: 400;
@@ -61,13 +66,18 @@
     --surface: #171615;
     --surface-2: #1f1e1c;
     --border: #2a2926;
+    --border-strong: #6e6a63;
     --text: #edece9;
     --text-2: #a8a49c;
     --text-3: #86827a;
-    --accent: #8b87ff;
+    --accent: #7c78f0;
     --on-accent: #0e0e0d;
     --accent-tint: #1c1b33;
     --recording: #ff7a66;
+    --danger: #ff8d7d;
+    --warn-bg: #2a1f12;
+    --warn-border: #8a6a35;
+    --warn-text: #f0c98e;
   }
 }
 
@@ -97,7 +107,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: var(--text-14);
+  font-size: var(--text-15);
   font-weight: var(--weight-regular);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
