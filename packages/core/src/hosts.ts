@@ -1,15 +1,9 @@
 import { DomainSchema, PLATFORMS, type Platform } from './domain';
+import { PLATFORM_ORIGINS } from './constants';
 import { PUBLIC_SUFFIX_RULES } from './public-suffixes';
 
-/** Where each platform's feeds live: its optional host permissions and content-script matches. */
-export const PLATFORM_ORIGINS: Readonly<Record<Platform, readonly string[]>> = {
-  youtube: ['https://www.youtube.com/*', 'https://m.youtube.com/*'],
-  tiktok: ['https://www.tiktok.com/*'],
-  instagram: ['https://www.instagram.com/*'],
-  linkedin: ['https://www.linkedin.com/*'],
-  x: ['https://x.com/*'],
-  reddit: ['https://www.reddit.com/*', 'https://old.reddit.com/*'],
-};
+// In constants, so pages that only need the origins don't load the suffix list or zod.
+export { PLATFORM_ORIGINS };
 
 const hostOfPattern = (pattern: string) => pattern.replace(/^https:\/\//, '').replace(/\/\*$/, '');
 
