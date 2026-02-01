@@ -36,7 +36,9 @@ export function href(path: string): string {
     const v = current.query.get(key);
     if (v) keep.set(key, v);
   }
-  const [p = '', own = ''] = path.split('?');
+  let [p = '', own = ''] = path.split('?');
+  // Inside the Mac app a dashboard link stays in the app window instead of leaving for the web page.
+  if (current.path[0] === 'mac' && /^\/(today|week|sites|feeds|focus|settings)(\/|$)/.test(p)) p = '/mac' + p;
   new URLSearchParams(own).forEach((v, k) => keep.set(k, v));
   const qs = keep.toString();
   return '#' + p + (qs ? '?' + qs : '');
