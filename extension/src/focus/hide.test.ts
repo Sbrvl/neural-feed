@@ -239,6 +239,8 @@ describe('feature URLs', () => {
         'https://www.linkedin.com/feed',
         'https://www.linkedin.com/',
         'https://www.linkedin.com/?trk=nav',
+        'https://www.linkedin.com/feed/foryou/',
+        'https://www.linkedin.com/feed/following/',
       ],
       [
         'https://www.linkedin.com/jobs/',
