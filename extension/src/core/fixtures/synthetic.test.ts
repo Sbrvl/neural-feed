@@ -94,6 +94,7 @@ describe('golden synthetic month', () => {
     on(weekDays(addDays(data.days[0] ?? '2026-11-16', index * 7))),
   );
   const lastDay = data.days.at(-1) ?? '2026-12-20';
+  const firstDay = data.days[0] ?? '2026-11-16';
 
   it('matches the golden metrics, readouts and suggestion', () => {
     const golden = {
@@ -108,9 +109,21 @@ describe('golden synthetic month', () => {
         data.days.map((day) => [day, computeMetrics({ rollups: on([day]) })]),
       ),
       weekMetrics: weeks.map((week) => computeMetrics({ rollups: week })),
-      firstWeek: weekReadout({ week: weeks[0] ?? [], previousWeeks: [] }),
-      secondWeek: weekReadout({ week: weeks[1] ?? [], previousWeeks: weeks.slice(0, 1) }),
-      lastWeek: weekReadout({ week: weeks[4] ?? [], previousWeeks: weeks.slice(0, 4).reverse() }),
+      firstWeek: weekReadout({
+        week: weeks[0] ?? [],
+        previousWeeks: [],
+        today: addDays(firstDay, 7),
+      }),
+      secondWeek: weekReadout({
+        week: weeks[1] ?? [],
+        previousWeeks: weeks.slice(0, 1),
+        today: addDays(firstDay, 14),
+      }),
+      lastWeek: weekReadout({
+        week: weeks[4] ?? [],
+        previousWeeks: weeks.slice(0, 4).reverse(),
+        today: addDays(firstDay, 35),
+      }),
       lastDay: dayReadout({
         day: on([lastDay]),
         previousDays: data.days.slice(-29, -1).map((day) => on([day])),
