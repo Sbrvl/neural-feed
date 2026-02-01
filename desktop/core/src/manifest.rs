@@ -99,11 +99,28 @@ pub fn support_dir() -> Result<PathBuf> {
     dir.ok_or(Error::NoDataDir)
 }
 
-/// What writing the manifest for one browser came to: its path, or why it failed.
+/// What to do with a manifest already there that cannot be read or is not valid JSON.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BadFile {
+    /// Leave it and fail, as at launch, where nothing should change a file the user may be editing.
+    Keep,
+    /// Move it to `<name>.json.bak` and write a fresh one, as when the user clicks Connect.
+    BackUp,
+}
+
+/// A manifest written.
+#[derive(Debug)]
+pub struct Installed {
+    pub path: PathBuf,
+    /// Where an unreadable manifest that was there was moved.
+    pub backup: Option<PathBuf>,
+}
+
+/// What writing the manifest for one browser came to.
 #[derive(Debug)]
 pub struct Attempt {
     pub browser: &'static str,
-    pub result: Result<PathBuf>,
+    pub result: Result<Installed>,
 }
 
 /// Writes the manifest for Chrome and for every other listed browser whose support folder exists
@@ -113,6 +130,7 @@ pub fn install_all_in(
     support: &Path,
     host_path: &Path,
     extension_id: &str,
+    bad_file: BadFile,
 ) -> Result<Vec<Attempt>> {
     validate_extension_id(extension_id)?;
     let mut attempts = Vec::new();
@@ -127,6 +145,7 @@ pub fn install_all_in(
                 &folder.join("NativeMessagingHosts"),
                 host_path,
                 extension_id,
+                bad_file,
             ),
         });
     }
@@ -159,15 +178,36 @@ fn existing_origins(path: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
-/// Writes the manifest into `dir`, keeping the extensions it already allows, and returns its path.
-pub fn install_in(dir: &Path, host_path: &Path, extension_id: &str) -> Result<PathBuf> {
+/// Writes the manifest into `dir`, keeping the extensions it already allows.
+pub fn install_in(
+    dir: &Path,
+    host_path: &Path,
+    extension_id: &str,
+    bad_file: BadFile,
+) -> Result<Installed> {
     let mut manifest = manifest(host_path, extension_id)?;
     std::fs::create_dir_all(dir).map_err(|source| Error::File {
         path: dir.to_owned(),
         source,
     })?;
     let path = dir.join(format!("{HOST_NAME}.json"));
-    let mut origins = existing_origins(&path)?;
+    let mut backup = None;
+    let mut origins = match (existing_origins(&path), bad_file) {
+        (Ok(origins), _) => origins,
+        (Err(error), BadFile::Keep) => return Err(error),
+        (Err(error), BadFile::BackUp) => {
+            let mut moved = path.as_os_str().to_owned();
+            moved.push(".bak");
+            let moved = PathBuf::from(moved);
+            std::fs::rename(&path, &moved).map_err(|source| Error::File {
+                path: path.clone(),
+                source,
+            })?;
+            tracing::warn!(%error, backup = %moved.display(), "replaced an unreadable manifest");
+            backup = Some(moved);
+            Vec::new()
+        }
+    };
     let origin = format!("chrome-extension://{extension_id}/");
     if !origins.contains(&origin) {
         origins.push(origin);
@@ -175,7 +215,7 @@ pub fn install_in(dir: &Path, host_path: &Path, extension_id: &str) -> Result<Pa
     manifest["allowed_origins"] = json!(origins);
     write_atomically(&path, &serde_json::to_vec_pretty(&manifest)?)?;
     tracing::info!(path = %path.display(), "installed the native messaging manifest");
-    Ok(path)
+    Ok(Installed { path, backup })
 }
 
 /// Writes `bytes` to a temporary file next to `path` and renames it over `path`, so Chrome never
@@ -206,8 +246,8 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 /// Writes the manifest where Chrome and the other installed browsers look for it.
-pub fn install(host_path: &Path, extension_id: &str) -> Result<Vec<Attempt>> {
-    install_all_in(&support_dir()?, host_path, extension_id)
+pub fn install(host_path: &Path, extension_id: &str, bad_file: BadFile) -> Result<Vec<Attempt>> {
+    install_all_in(&support_dir()?, host_path, extension_id, bad_file)
 }
 
 #[cfg(test)]
@@ -223,8 +263,10 @@ mod tests {
             dir.path(),
             Path::new("/Applications/NeuralFeed.app/Contents/MacOS/neuralfeed-desktop"),
             ID,
+            BadFile::Keep,
         )
-        .unwrap();
+        .unwrap()
+        .path;
         assert!(path.ends_with("com.neuralfeed.desktop.json"));
         let written: serde_json::Value =
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
@@ -260,11 +302,11 @@ mod tests {
         let brave = BROWSERS[4];
         std::fs::create_dir_all(support.path().join(brave.folder())).unwrap();
         let host = Path::new("/Applications/NeuralFeed.app/Contents/MacOS/neuralfeed-desktop");
-        let attempts = install_all_in(support.path(), host, ID).unwrap();
+        let attempts = install_all_in(support.path(), host, ID, BadFile::Keep).unwrap();
         let names: Vec<_> = attempts.iter().map(|a| a.browser).collect();
         assert_eq!(names, vec!["Chrome", "Brave"]);
         for attempt in &attempts {
-            let path = attempt.result.as_ref().unwrap();
+            let path = &attempt.result.as_ref().unwrap().path;
             assert!(path.exists());
             assert!(path.parent().unwrap().ends_with("NativeMessagingHosts"));
         }
@@ -286,7 +328,8 @@ mod tests {
             "",
         )
         .unwrap();
-        let attempts = install_all_in(support.path(), Path::new("/new"), ID).unwrap();
+        let attempts =
+            install_all_in(support.path(), Path::new("/new"), ID, BadFile::Keep).unwrap();
         assert_eq!(attempts[0].browser, "Chrome");
         assert!(attempts[0].result.is_ok());
         assert_eq!(attempts[1].browser, "Brave");
@@ -296,7 +339,8 @@ mod tests {
     #[test]
     fn an_invalid_id_fails_before_any_browser() {
         let support = tempfile::tempdir().unwrap();
-        let error = install_all_in(support.path(), Path::new("/new"), "nope").unwrap_err();
+        let error =
+            install_all_in(support.path(), Path::new("/new"), "nope", BadFile::Keep).unwrap_err();
         assert!(matches!(error, Error::InvalidExtensionId(_)), "{error}");
         assert!(!support.path().join(BROWSERS[0].folder()).exists());
     }
@@ -313,15 +357,17 @@ mod tests {
     fn keeps_the_extensions_already_allowed() {
         let dir = tempfile::tempdir().unwrap();
         let host = Path::new("/Applications/NeuralFeed.app/Contents/MacOS/neuralfeed-desktop");
-        install_in(dir.path(), host, ID).unwrap();
-        let path = install_in(dir.path(), host, OTHER).unwrap();
+        install_in(dir.path(), host, ID, BadFile::Keep).unwrap();
+        let path = install_in(dir.path(), host, OTHER, BadFile::Keep)
+            .unwrap()
+            .path;
         let both = serde_json::json!([
             format!("chrome-extension://{ID}/"),
             format!("chrome-extension://{OTHER}/")
         ]);
         assert_eq!(origins(&path), both);
         // Connecting the same id again adds nothing.
-        install_in(dir.path(), host, ID).unwrap();
+        install_in(dir.path(), host, ID, BadFile::Keep).unwrap();
         assert_eq!(origins(&path), both);
     }
 
@@ -334,7 +380,7 @@ mod tests {
             r#"{"name":"com.neuralfeed.desktop","path":"/old","type":"stdio","allowed_origins":["chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"]}"#,
         )
         .unwrap();
-        install_in(dir.path(), Path::new("/new"), ID).unwrap();
+        install_in(dir.path(), Path::new("/new"), ID, BadFile::Keep).unwrap();
         let written: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(written["path"], "/new");
@@ -352,9 +398,27 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(format!("{HOST_NAME}.json"));
         std::fs::write(&path, "{ not json").unwrap();
-        let error = install_in(dir.path(), Path::new("/new"), ID).unwrap_err();
+        let error = install_in(dir.path(), Path::new("/new"), ID, BadFile::Keep).unwrap_err();
         assert!(matches!(error, Error::Manifest { .. }), "{error}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
+    }
+
+    #[test]
+    fn backs_up_a_manifest_it_cannot_read_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("{HOST_NAME}.json"));
+        std::fs::write(&path, "{ not json").unwrap();
+        let installed = install_in(dir.path(), Path::new("/new"), ID, BadFile::BackUp).unwrap();
+        let backup = installed.backup.unwrap();
+        assert!(backup.ends_with(format!("{HOST_NAME}.json.bak")));
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "{ not json");
+        assert_eq!(
+            origins(&path),
+            serde_json::json!([format!("chrome-extension://{ID}/")])
+        );
+        // A readable file is never backed up.
+        let again = install_in(dir.path(), Path::new("/new"), ID, BadFile::BackUp).unwrap();
+        assert!(again.backup.is_none());
     }
 
     #[cfg(unix)]
@@ -362,7 +426,9 @@ mod tests {
     fn writes_a_manifest_anyone_can_read_and_only_the_user_can_write() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
-        let path = install_in(dir.path(), Path::new("/new"), ID).unwrap();
+        let path = install_in(dir.path(), Path::new("/new"), ID, BadFile::Keep)
+            .unwrap()
+            .path;
         let mode = std::fs::metadata(path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o644);
     }
@@ -370,8 +436,8 @@ mod tests {
     #[test]
     fn replaces_the_manifest_without_leaving_a_temporary_file() {
         let dir = tempfile::tempdir().unwrap();
-        install_in(dir.path(), Path::new("/old"), ID).unwrap();
-        install_in(dir.path(), Path::new("/new"), ID).unwrap();
+        install_in(dir.path(), Path::new("/old"), ID, BadFile::Keep).unwrap();
+        install_in(dir.path(), Path::new("/new"), ID, BadFile::Keep).unwrap();
         let names: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
