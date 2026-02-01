@@ -181,3 +181,25 @@ Screens: `design/prototype/screenshots/round-11` (local, 168 shots). The committ
     - First-week arc steps align to the top, so Day 2 lines up.
     - Creators is one full-width panel.
     - Every feed insight card leads with "N% chosen for you", worked out from the log, then one fact about that feed, with posts and sessions in the foot.
+
+## Round 12 (fifth independent critique: 7 screens failed, all on data or wording)
+
+Screens: `design/prototype/screenshots/round-12` (local, 168 shots). The committed set is 42 lossless WebP files in `design/prototype/screenshots/key`. Every fix that could be a `check:data` rule is one. In the critique's order:
+
+1. **Focus total.** The Focus tile sums the blocks, never active time; on the Mac today that is 6 h 15 min in blocks against 6 h 19 min active (the 4-minute Notion stretch is no block). When every active stretch is a block, Today names the longest instead. *Rule:* time in focus blocks equals the blocks' length, for each day and week.
+2. **No recycled weeks.** This week's Monday to Friday are generated with a fixed seed in the habits of last week's days, under the rules that held; the first week is this week's Thursday, Friday and today. *Rule:* fails when a day's row appears on two dates (web or Mac) or two weeks quote the same most-focus day. Mutation test: restoring the old first week fails three checks.
+3. **Goals.** The suggestion is never a goal or limit you have: now "Keep YouTube under 40 min a day". After bedtime means feed time after bedtime everywhere (tile, goal, nudge, Settings); this week, the first week and Today had counted all screen time. *Rules:* both.
+4. **Sparklines.** The week trend is a line with no fill, both ends labelled; bars start at zero.
+5. **Period words.** Past-week pages say "that week" and "the week before". *Rule:* no "this week" in Feeds or Sites, or in last-week sentences.
+6. **First-week tiles** say "Comparisons start Monday".
+7. **Non-breaking spaces** in every duration and count. *Rule:* a plain space before a unit in the source fails.
+8. **One strip scale.** A day in progress ends an hour past now or half an hour past bedtime, whichever is later, on every screen; Today shows the 23:00 bedtime line and names it in the key.
+9. **Mac.** One accent app-wide (the system accent); app rules are switches; step 2's Continue is disabled until something that records is on, and says why.
+10. **LinkedIn** keeps the neutral Social glyph everywhere; the exception is documented in system.md, Logos.
+11. **Modes and Topics** deltas use the triangle.
+12. **Reddit's switches** are disabled while it has no access, with a "Needs access" badge (now the phrase in Feeds too).
+13. **The error state** keeps the normal column width (992 px at 1440).
+14. **Small Mac icon.** 16 and 32 px drop the shadow, fill more of the canvas with a hairline edge, and draw a heavier ring round one dot.
+15. **Today's Focus tile** (see 1).
+
+Also: in Day by hour, empty hours after bedtime are filled cells in the chart's band tint; reminders wrap at 390; no axis labels overlap on any 390 route (checked on 15 routes).
