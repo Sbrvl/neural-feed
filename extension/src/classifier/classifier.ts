@@ -1,5 +1,5 @@
 import { UNCLASSIFIED } from '../core/taxonomy';
-import { isEnglish, type DetectLanguage } from './language';
+import { isConfidentlyNotEnglish, type DetectLanguage } from './language';
 import { parseEmbeddingMatrix, StaticEmbedder, TokenizerAssetSchema } from './model';
 import {
   CentroidsAssetSchema,
@@ -70,7 +70,7 @@ export function createTopicClassifier({
         load(),
         trimmed ? detectLanguage(trimmed) : undefined,
       ]);
-      if (!language || !isEnglish(language)) {
+      if (!language || isConfidentlyNotEnglish(language)) {
         return { topic: UNCLASSIFIED, similarity: 0, model: centroids.model };
       }
       return { ...nearestTopic(embedder.embed(trimmed), centroids), model: centroids.model };
