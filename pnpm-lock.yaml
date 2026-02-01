@@ -83,6 +83,9 @@ importers:
       '@neuralfeed/core':
         specifier: workspace:*
         version: link:../packages/core
+      '@neuralfeed/ui':
+        specifier: workspace:*
+        version: link:../ui
       '@radix-ui/react-dialog':
         specifier: ^1.3.6
         version: 1.3.6(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
