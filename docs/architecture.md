@@ -7,7 +7,6 @@ NeuralFeed records how you spend your day on screen, on your device (D33, D44).
 | `extension/` | Chrome (MV3) | In-page tracking and platform adapters, ingest, IndexedDB, rollups, on-device topic classifier, site rules, feature blocks and the block page |
 | `packages/core/` | Anywhere (pure TypeScript) | `@neuralfeed/core`: domain schemas, time, rollups, metrics, readout and goals, shared by the extension and the Mac app |
 | `desktop/` | macOS (Tauri 2, Rust) | The Mac app: frontmost-app tracking, focus sessions, native messaging with the extension ([desktop.md](desktop.md)) |
-| `service/` | Docker on any host | TRIBE v2 research service, independent of the product (D30) |
 
 ## Extension
 
@@ -42,42 +41,11 @@ Ingest stores only the parsed output, never the raw message. Sensitive categorie
 - Every attended tick belongs to one mode and, on feeds, one focal item, so neither sum exceeds attended time (D21, D33).
 - Every focal visit is reported. Those under 1 s are fast passes: they count as items seen and quick skips, but get no impression record.
 
-## Research service (`service/`)
-
-The TRIBE v2 inference service is a standalone research tool for clips you provide (D30). The extension no longer records tabs or talks to it.
-
-```mermaid
-flowchart TB
-  R[Request] --> A{Bearer key<br/>constant-time}
-  A -->|ok| L{Rate limit}
-  L -->|ok| V[Stream upload<br/>≤ 25 MB, WebM magic bytes]
-  V --> D[ffprobe duration ≤ 90 s]
-  D --> C{Cache hit?<br/>sha256 clip_id ‖ bytes}
-  C -->|yes| OUT[AnalysisResult]
-  C -->|no| Q[Bounded queue<br/>503 + Retry-After when full]
-  Q --> W[Single worker]
-  W --> B[Backend: tribe or mock]
-  B --> SC[Scoring 2.0.0]
-  SC --> OUT
-```
-
-**One worker, bounded queue.** TRIBE v2 processes one clip timeline per call and a single GPU cannot run two large models at once. A bounded queue gives back-pressure (503 with `Retry-After`) instead of timeouts. Cross-request batching would need upstream changes and would not help a one-GPU deployment, so it is not claimed.
-
-**Backends behind a Protocol.** `MockBackend` produces deterministic synthetic predictions from the clip bytes and runs the real scoring code, which makes the whole API testable in CI without a GPU. `TribeBackend` wraps the real model.
-
-**Upstream fixes in one place.** TRIBE v2 needs three runtime patches in some environments (transcription tool availability, device placement, thread pool). They live in `tribe_compat`, each linked to its upstream issue, applied explicitly when the backend starts, with tribev2 pinned to a commit. When upstream fixes an issue, the patch is deleted.
-
-**Scoring is pure.** `neuralfeed.scoring` is NumPy with the atlas passed in. Tests use a synthetic atlas; production loads the Schaefer-2018 atlas once. Every response carries `scoring_version`.
-
-**Cache.** Results only, in memory, keyed by `sha256(clip_id ‖ bytes)`, one-hour TTL. Binding the key to the client's random clip id means one user cannot learn, from response timing, that another uploaded the same clip. Its purpose is to make a retry after a client timeout return the stored result instead of running the GPU twice.
-
-**Hardening.** Constant-time key comparison; CORS limited to configured extension origins (CORS is not authentication); ffmpeg with `-nostdin -protocol_whitelist file`, timeouts and a per-request temporary directory deleted in `finally`; generic 500 bodies with a request id; structured JSON logs that never include clip content; API docs disabled unless `DEBUG`.
-
 ## Decisions and trade-offs
 
 Each decision, the alternatives and the reasoning are in [decisions.md](decisions.md). The most consequential for NeuralFeed 3:
 
-- **D17** measure behaviour in feeds, not predicted brain responses; **D30** the TRIBE v2 lens leaves the extension and the service stays as a research tool.
+- **D17** measure behaviour in feeds, not predicted brain responses; **D30** the TRIBE v2 lens leaves the extension; **D48** its research service is removed.
 - **D21** each attended tick belongs to one focal item, so no sum exceeds real time.
 - **D22, D34** only counts and categories are stored: no URL, title, text or keystroke.
 - **D23, D35** platforms and the whole browser are separate optional host permissions, with content scripts registered at runtime.

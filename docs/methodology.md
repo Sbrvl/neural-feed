@@ -11,7 +11,7 @@ NeuralFeed measures **behaviour on your own device**: which sites and apps were 
 That restraint follows the evidence:
 
 - The link between heavy media multitasking and attention is **correlational and replicates poorly**. Ophir et al. (2009) reported that heavy media multitaskers did worse on task switching; the Wiradhany and Nieuwenstein (2017) meta-analysis found a small pooled effect (d ≈ 0.17) with signs of publication bias, and a field study by Lin et al. (2024) found no effect. None of this supports a per-person score of cognitive harm.
-- NeuralFeed 2 predicted an _average_ brain response to clips with TRIBE v2. That model did no better than simple motion and loudness baselines at tracking viewer behaviour, so it is no longer part of the product (D17, D30). Its documented research service remains in [`service/`](../service/); the 2.0.0 methodology is in this file's git history.
+- NeuralFeed 2 predicted an _average_ brain response to clips with TRIBE v2. That model did no better than simple motion and loudness baselines at tracking viewer behaviour, so it is no longer part of the product (D17, D30). Its research service was removed (D48); it and the 2.0.0 methodology are in the git history.
 
 Wording follows from this (D31): numbers describe what you did ("you scrolled", "on screen"), never states ("addicted", "healthy"). Comparisons are against your own past only, with no norms, ranks or percentiles, and up or down is never shown as good or bad (D20).
 
