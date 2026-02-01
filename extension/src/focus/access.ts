@@ -1,4 +1,4 @@
-import { PLATFORM_ORIGINS } from '@neuralfeed/core/hosts';
+import { PLATFORM_ORIGINS } from '@neuralfeed/core/constants';
 import { findSwitchPlatform } from './hide';
 import { focusListItem, loadFocusState } from './store';
 
