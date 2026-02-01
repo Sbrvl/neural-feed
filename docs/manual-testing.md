@@ -201,9 +201,9 @@ await chrome.declarativeNetRequest.getDynamicRules(); // what is applied
 5. **Limit:** `{ kind: 'limit', dailyMinutes: 1 }` on a site with tracking on; after about a minute of
    attended time the next navigation shows "You set a 1-minute daily limit for …". A tab already open on that site
    is sent to the block page at the same check.
-6. **Focus session:** set `focusList: ['reddit.com']`, then from the popup (or
-   `focusSession: { startedAt: Date.now(), endsAt: Date.now() + 120000, domains: ['reddit.com'] }`)
-   check reddit is blocked "until HH:MM, when your focus session ends" and free again after it.
+6. **Focus session:** set `focusList: ['reddit.com']`, then set
+   `focusSession: { startedAt: Date.now(), endsAt: Date.now() + 120000, domains: ['reddit.com'] }`
+   and check that reddit is blocked "until HH:MM, when your focus session ends" and free again after it.
 7. **Hide recommendations** (`hide.*` switches), on a page loaded after turning a switch on. Selectors
    were written against known markup without a live check; report any that miss:
    - YouTube: home grid, Shorts shelves, the Shorts guide entry, the related column on a watch
