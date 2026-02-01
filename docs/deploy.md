@@ -39,7 +39,7 @@ docker build -t neuralfeed-service:tribe --build-arg WITH_TRIBE=true service  # 
 docker run -p 8000:8000 -e API_KEY=... -e ALLOWED_ORIGINS=chrome-extension://<id> neuralfeed-service
 ```
 
-The container runs as uid 1000, listens on `UVICORN_PORT` (default 8000), logs JSON to stdout and reports health on `/healthz` (Docker `HEALTHCHECK` included). Use `/readyz` for load-balancer readiness. Mount a volume at `/home/app/.cache` for the tribe build so model downloads survive restarts. Put TLS in front (the host's proxy, Caddy or a managed load balancer); the service speaks plain HTTP. Rate limits are per client IP as seen by the service, so behind a proxy configure uvicorn's `--forwarded-allow-ips` for your proxy, or limits will apply to the proxy's address.
+The container runs as uid 1000, listens on `UVICORN_PORT` (default 8000), logs JSON to stdout and reports health on `/healthz` (Docker `HEALTHCHECK` included). Use `/readyz` for load-balancer readiness. Mount a volume at `/home/app/.cache` for the tribe build so model downloads survive restarts. Put TLS in front (the host's proxy, Caddy or a managed load balancer); the service speaks plain HTTP. Rate limits are per client IP as seen by the service. Behind a proxy, set `FORWARDED_ALLOW_IPS` to the proxy's address (uvicorn then trusts its `X-Forwarded-For`); otherwise every user shares the proxy's limit. Never set it to `*` when the port is reachable directly.
 
 ## 4. Hugging Face Docker Space
 
@@ -78,7 +78,7 @@ Rough budget: if one 30 s clip takes 20-60 s of GPU time, an L4 at $0.80/h costs
 - [ ] `ALLOWED_ORIGINS` lists only your extension's `chrome-extension://` origin. CORS is not authentication; the key is.
 - [ ] Served over HTTPS only; the port is not exposed directly to the internet without TLS.
 - [ ] `DEBUG` is false, so `/docs` and `/openapi.json` are off.
-- [ ] `RATE_LIMIT` and `QUEUE_SIZE` fit your GPU; behind a proxy, forwarded IPs are trusted only from that proxy.
+- [ ] `RATE_LIMIT` and `QUEUE_SIZE` fit your GPU; behind a proxy, `FORWARDED_ALLOW_IPS` names only that proxy.
 - [ ] `HF_TOKEN` is a read-only token, stored as a secret, never in the image or the repository.
 - [ ] The host keeps nothing: clips live in a per-request temp directory removed after each request; results are cached in memory only; logs carry no clip content or URLs.
 - [ ] The deployment is non-commercial (TRIBE v2 is CC BY-NC 4.0) and states it uses Llama 3.2 ("Built with Llama").
