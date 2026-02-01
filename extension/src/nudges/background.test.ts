@@ -48,6 +48,9 @@ function start() {
   return hooks;
 }
 
+const snoozeAlarms = async () =>
+  (await fakeBrowser.alarms.getAll()).filter((a) => a.name.startsWith('nudges:snooze:'));
+
 async function alarm(name: string, scheduledTime = clock) {
   await fakeBrowser.alarms.onAlarm.trigger({ name, scheduledTime, persistAcrossSessions: false });
 }
@@ -86,7 +89,7 @@ beforeEach(async () => {
   ids = 0;
   activeUrl = undefined;
   db = await openDatabase(`nudges-${crypto.randomUUID()}`);
-  executeScript = vi.fn(() => Promise.resolve<unknown>([{ frameId: 0, result: 'done' }]));
+  executeScript = vi.fn(() => Promise.resolve<unknown>([{ frameId: 0, result: true }]));
   Object.assign(fakeBrowser.scripting, { executeScript });
   Object.assign(fakeBrowser.tabs, {
     query: vi.fn(() => Promise.resolve([{ id: 4, url: activeUrl }])),
@@ -245,9 +248,40 @@ describe('behaviour reminders', () => {
           'Your reminder · on opening reddit.com',
           'Still on the task you opened this for?',
           'You came to check something.',
+          expect.any(String),
         ],
       }),
     );
+  });
+
+  it('snoozes a card answered by message, even after the worker restarted', async () => {
+    activeUrl = 'https://www.reddit.com/';
+    await opening('reddit.com');
+    start().attended([span(0, 1, 'scroll', 'reddit.com')]);
+    await vi.waitFor(() => {
+      expect(executeScript).toHaveBeenCalled();
+    });
+    const call = executeScript.mock.calls[0] as unknown as [{ args: string[] }];
+    const nonce = call[0].args[3];
+    // A new worker: only the top-level listener and storage remain.
+    const hooks = start();
+    const sender = { id: fakeBrowser.runtime.id, tab: { id: 4 } };
+    const answer = async (message: unknown, from: object) => {
+      // The listener answers nothing; only its side effects matter.
+      const results: unknown[] = await fakeBrowser.runtime.onMessage.trigger(
+        message,
+        from,
+        () => undefined,
+      );
+      await Promise.all(results);
+    };
+    await answer({ neuralfeedNudgeCard: 'forged', answer: 'snooze' }, sender);
+    await answer({ neuralfeedNudgeCard: nonce, answer: 'snooze' }, { id: 'another-extension' });
+    await hooks.settled();
+    expect(await snoozeAlarms()).toEqual([]);
+    await answer({ neuralfeedNudgeCard: nonce, answer: 'snooze' }, sender);
+    await hooks.settled();
+    expect(await snoozeAlarms()).toHaveLength(1);
   });
 
   it('never changes a LinkedIn page: the reminder is a notification', async () => {
