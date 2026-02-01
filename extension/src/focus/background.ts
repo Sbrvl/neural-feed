@@ -6,7 +6,6 @@ import {
   domainsNeedingUsage,
   nextCheckAt,
   redirectFor,
-  type RuleSpec,
 } from './dnr';
 import { SWITCHES, hideScripts, syncHideScripts } from './hide';
 import { loadFocusState, overridesItem, rulesItem, sessionItem, switchesItem } from './store';
@@ -16,9 +15,6 @@ import type { UsageProvider } from './usage';
 const ALARM = 'focus-sync';
 /** Chrome fires alarms no sooner than 30 s after they are set. */
 const MIN_ALARM_DELAY_MS = 30_000;
-
-/** The rules last applied, for address changes DNR never sees. */
-let applied: readonly RuleSpec[] = [];
 
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -55,6 +51,16 @@ export async function redirectOpenTabs(blocked: readonly { domain: string; path:
   );
 }
 
+/** Sends a tab whose address changed in-page to where the rules send a page load. */
+export async function blockInPage(tabId: number, url: string): Promise<void> {
+  const target = redirectFor(await browser.declarativeNetRequest.getDynamicRules(), url);
+  if (target === null) return;
+  const next = target.startsWith('/') ? browser.runtime.getURL(target) : target;
+  await browser.tabs.update(tabId, { url: next }).catch((error: unknown) => {
+    console.error('Could not block an in-page navigation', error);
+  });
+}
+
 /** Computes the focus rules and applies them: DNR rules, hide CSS and the next check alarm. */
 async function syncFocus(usage: UsageProvider): Promise<void> {
   const now = Date.now();
@@ -67,8 +73,7 @@ async function syncFocus(usage: UsageProvider): Promise<void> {
       ),
     ),
   );
-  applied = desiredRules(state, now, zone, minutes);
-  await applyDynamicRules(browser.declarativeNetRequest, applied);
+  await applyDynamicRules(browser.declarativeNetRequest, desiredRules(state, now, zone, minutes));
   await redirectOpenTabs(blockedSites(state, now, zone, minutes));
   await syncHideScripts(browser.scripting, hideScripts(await grantedSwitches(state.switches)));
   const next = nextCheckAt(state, now, zone, minutes);
@@ -100,18 +105,10 @@ export function registerFocusTools(deps: { usage: UsageProvider }): () => Promis
     if (alarm.name === ALARM) sync();
   });
   for (const item of [rulesItem, switchesItem, sessionItem, overridesItem]) item.watch(sync);
-  // In-page navigation changes the address without a request; Chrome only shows it for granted hosts.
+  // In-page navigation changes the address without a request; Chrome only shows it for granted
+  // hosts. Chrome keeps the dynamic rules across worker restarts, so they are read from there.
   browser.tabs.onUpdated.addListener((tabId, { url }) => {
-    if (url === undefined) return;
-    // A woken service worker has no rules until its first sync ends.
-    void queue.then(async () => {
-      const target = redirectFor(applied, url);
-      if (target === null) return;
-      const next = target.startsWith('/') ? browser.runtime.getURL(target) : target;
-      await browser.tabs.update(tabId, { url: next }).catch((error: unknown) => {
-        console.error('Could not block an in-page navigation', error);
-      });
-    });
+    if (url !== undefined) void blockInPage(tabId, url);
   });
   sync();
   // Resolves once every sync queued so far has finished; for tests and callers that must wait.
