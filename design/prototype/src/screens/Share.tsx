@@ -69,7 +69,8 @@ export function ShareCardOnly({ format, showTopics }: { format: Format; showTopi
 const LONGEST: Callout = (() => {
   let best = { day: 0, span: WEEK_DAYS[0]![0]! };
   WEEK_DAYS.forEach((spans, day) => summarise(spans).focus.forEach((s) => { if (s.end - s.start > best.span.end - best.span.start) best = { day, span: s }; }));
-  return { ...best, text: `Longest focus block: ${minutes(best.span.end - best.span.start)} on ${best.span.site}` };
+  const day = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][best.day];
+  return { ...best, text: `Longest focus block, outlined: ${minutes(best.span.end - best.span.start)} on ${best.span.site}, ${day}` };
 })();
 
 function ShareCard({ format, showTopics }: { format: Format; showTopics: boolean }) {
