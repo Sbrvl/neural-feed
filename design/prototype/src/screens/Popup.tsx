@@ -68,7 +68,7 @@ function ToolbarDemo() {
   return (
     <figure className="board-item toolbar-demo">
       <div className="toolbar-mock toolbar-mock-wide">
-        <span className="toolbar-mock-url">github.com/neuralfeed/app</span>
+        <span className="toolbar-mock-url">example.com/article</span>
         <button
           type="button"
           className="toolbar-ring"

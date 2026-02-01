@@ -1,6 +1,6 @@
 # Decisions
 
-Each decision was put to five independent reviewers (staff engineer, product designer, security reviewer, recruiter reading the repo, skeptical heavy-scrolling user) with `docs/research.md` as shared evidence. Where they disagreed, the reasoning for the pick is given. Format: decision, pick, why, rejected options.
+Each decision was put to five independent reviewers (staff engineer, product designer, security reviewer, recruiter reading the repo, skeptical heavy-scrolling user) with [`docs/archive/research.md`](archive/research.md) as shared evidence. Where they disagreed, the reasoning for the pick is given. Format: decision, pick, why, rejected options.
 
 ## D1. No absolute "brain rot" score
 

@@ -1,8 +1,8 @@
 # Plan
 
-> Superseded by the [NeuralFeed 3 spec](superpowers/specs/2026-12-19-attention-diet-design.md); kept as the record of the v2 plan. The `service/` it describes was removed in D48.
+> Superseded by the [NeuralFeed 3 spec](../superpowers/specs/2026-12-19-attention-diet-design.md); kept as the record of the v2 plan. The `service/` it describes was removed in D48.
 
-Goal: turn NeuralFeed into a public, privacy-first extension with an honest, documented method and a service anyone can run with their own keys. Evidence: `docs/research.md`. Reasoning: `docs/decisions.md`. Blockers that need the maintainer: `docs/blockers.md`.
+Goal: turn NeuralFeed into a public, privacy-first extension with an honest, documented method and a service anyone can run with their own keys. Evidence: `docs/archive/research.md`. Reasoning: `docs/decisions.md`. Blockers that need the maintainer: `docs/blockers.md`.
 
 ## Target layout
 
@@ -15,7 +15,7 @@ docs/               architecture, evals, methodology, model card, privacy, deplo
 
 ## PRs
 
-At the time, all PRs targeted a temporary `clean-main` branch until `main` was replaced with the clean history (since done; see [blockers.md](blockers.md)).
+At the time, all PRs targeted a temporary `clean-main` branch until `main` was replaced with the clean history (since done; see [blockers.md](../blockers.md)).
 
 | # | Title | Contents | Depends on |
 |---|---|---|---|
