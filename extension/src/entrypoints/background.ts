@@ -1,4 +1,6 @@
 import { startTracking } from '../background/ingest-wiring';
+import { deleteEverything } from '../background/wipe';
+import { fromExtensionPage, onMessage } from '../protocol';
 import { registerDesktopBridge } from '../bridge';
 import { openDatabase } from '../storage/db';
 import { registerFocusTools } from '../focus/background';
@@ -34,7 +36,12 @@ export default defineBackground(() => {
   });
   const rollups = startTracking(db, nudges);
   registerFocusTools({ usage: largestUsage(liveUsage, visitsUsage(db)) });
-  registerDesktopBridge({ db, rollups });
+  const bridge = registerDesktopBridge({ db, rollups });
+  onMessage('deleteEverything', ({ sender }) => {
+    if (!fromExtensionPage(sender.url))
+      throw new Error('deleteEverything is only for extension pages');
+    return deleteEverything({ db, wipeDesktop: () => bridge.wipe() });
+  });
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === 'update') void browser.storage.local.remove(LENS_SETTINGS);

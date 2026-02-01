@@ -85,6 +85,8 @@ export default function Settings() {
   const nudges = useStored(nudgeSettingsItem, null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteText, setDeleteText] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const now = useNow();
   if (!tracking || !nudges) return null;
   const paused = tracking.pausedUntil !== null && tracking.pausedUntil > now;
@@ -111,9 +113,24 @@ export default function Settings() {
     }
   };
   const deleteEverything = async () => {
-    await sendMessage('deleteEverything', undefined);
-    await browser.storage.local.clear();
-    toast({ text: 'Everything was deleted' });
+    setDeleting(true);
+    setDeleteFailed(false);
+    try {
+      const { desktop } = await sendMessage('deleteEverything', undefined);
+      setConfirmDelete(false);
+      setDeleteText('');
+      toast({
+        text:
+          desktop === 'queued'
+            ? 'Everything here was deleted. Your Mac app will be cleared the next time it connects.'
+            : 'Everything was deleted',
+      });
+    } catch (error) {
+      console.error('NeuralFeed could not delete everything', error);
+      setDeleteFailed(true);
+    } finally {
+      setDeleting(false);
+    }
   };
   return (
     <div className="page page-settings">
@@ -275,7 +292,8 @@ export default function Settings() {
               <div>
                 <p className="row-card-title">Delete everything</p>
                 <p className="row-card-sub">
-                  Removes every record and setting from this browser. It can’t be undone.
+                  Removes every record, rule and setting here, and what this browser sent your Mac
+                  app. It can’t be undone.
                 </p>
               </div>
               <Button
@@ -298,9 +316,10 @@ export default function Settings() {
         onClose={() => {
           setConfirmDelete(false);
           setDeleteText('');
+          setDeleteFailed(false);
         }}
         title="Delete everything?"
-        description="Every record, goal and setting in this browser is removed. Exports you saved are not touched. This can’t be undone."
+        description="This can’t be undone. Exports you saved are not touched."
         actions={
           <>
             <Button
@@ -313,18 +332,30 @@ export default function Settings() {
             </Button>
             <Button
               variant="danger"
-              disabled={deleteText.trim().toLowerCase() !== 'delete'}
+              disabled={deleting || deleteText.trim().toLowerCase() !== 'delete'}
               onClick={() => {
-                setConfirmDelete(false);
-                setDeleteText('');
                 void deleteEverything();
               }}
             >
-              Delete everything
+              {deleting ? 'Deleting…' : 'Delete everything'}
             </Button>
           </>
         }
       >
+        <ul className="delete-list">
+          <li>Every visit, session and daily total recorded in this browser</li>
+          <li>Your goals, reminders, focus sessions, blocked sites and hidden features</li>
+          <li>Every setting, back to how it was at install</li>
+          <li>
+            In your Mac app: the daily totals this browser sent and the rules it shares. The app’s
+            own record of which apps you used stays.
+          </li>
+        </ul>
+        {deleteFailed && (
+          <Notice title="Delete everything didn’t finish" tone="attention">
+            Some of your data may still be here. Try again; deleting twice is safe.
+          </Notice>
+        )}
         <label className="field" htmlFor="confirm-delete">
           <span className="field-label">Type delete to confirm</span>
           <input

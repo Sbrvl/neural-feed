@@ -12,10 +12,17 @@ interface ProtocolMap {
   refreshRollups(): void;
   /** [dashboard → background] delete a newly excluded site's visits and rebuild their days */
   forgetDomain(domain: string): void;
-  /** [dashboard → background] delete every record and rollup */
-  deleteEverything(): void;
+  /**
+   * [dashboard → background] delete every record, setting and rule here, and what this browser
+   * sent the Mac app; `desktop` says whether the app was cleared now, later or had nothing
+   */
+  deleteEverything(): { desktop: 'wiped' | 'queued' | 'none' };
   /** [background → page] host permissions were removed; trackers on matching pages stop */
   trackingRevoked(data: { origins: string[] }): void;
 }
 
 export const { sendMessage, onMessage } = defineExtensionMessaging<ProtocolMap>();
+
+/** Only the extension's own pages may delete data; content scripts run inside web pages. */
+export const fromExtensionPage = (url: string | undefined): boolean =>
+  url !== undefined && url.startsWith(browser.runtime.getURL('/'));
