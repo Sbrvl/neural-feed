@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { isSwitchId, SWITCHES } from '../focus/hide';
+import { MAX_SITE_RULES } from '../focus/rules';
 import type { DailyRollup, Scope } from '@neuralfeed/core/domain';
 import type { MetricValues } from '@neuralfeed/core/metrics/registry';
 import type { DayKey } from '@neuralfeed/core/time';
@@ -20,8 +22,16 @@ const Revision = z.number().int().nonnegative();
 /** The config on the wire: the app keeps `settings` and `siteRules` as given. */
 export const WireConfigSchema = z.object({
   settings: z.record(z.string(), z.unknown()),
-  siteRules: z.array(z.unknown()),
-  featureBlocks: z.record(z.string(), z.boolean()),
+  siteRules: z.array(z.unknown()).max(MAX_SITE_RULES),
+  // Only the switches this extension knows; a newer app's extra ones are dropped, not refused.
+  featureBlocks: z
+    .record(z.string(), z.boolean())
+    .refine((blocks) => Object.keys(blocks).length <= 4 * SWITCHES.length, {
+      error: 'Too many feature blocks',
+    })
+    .transform((blocks) =>
+      Object.fromEntries(Object.entries(blocks).filter(([id]) => isSwitchId(id))),
+    ),
 });
 export type WireConfig = z.infer<typeof WireConfigSchema>;
 

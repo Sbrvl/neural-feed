@@ -5,7 +5,13 @@ import { buildDailyRollups } from '@neuralfeed/core/rollup/build';
 import type { DayKey } from '@neuralfeed/core/time';
 import { Connection, Disconnected, HostError, type NativePort } from './connection';
 import { FakeHost } from './fake-host';
-import { byteLength, MAX_MESSAGE_BYTES, rollupMessages, type ConfigMessage } from './messages';
+import {
+  byteLength,
+  HostMessageSchema,
+  MAX_MESSAGE_BYTES,
+  rollupMessages,
+  type ConfigMessage,
+} from './messages';
 
 function connect(port: NativePort = new FakeHost(), timeoutMs?: number) {
   const configs: ConfigMessage[] = [];
@@ -51,12 +57,14 @@ const bigConfig = (rules: number) => ({
 describe('Connection', () => {
   it('joins a chunked answer and hands config messages to onConfig', async () => {
     const host = new FakeHost();
-    host.setConfig(bigConfig(6_000));
+    // Valid configs stay well under 1 MB; settings the extension ignores can make one bigger.
+    host.setConfig({ settings: { note: 'é'.repeat(600_000) }, siteRules: [], featureBlocks: {} });
     const { connection, configs } = connect(host);
     const answer = await connection.request({ type: 'config' });
     expect(answer.type).toBe('config');
     expect(configs).toHaveLength(1);
-    expect(configs[0]?.type === 'config' && configs[0].siteRules).toHaveLength(6_000);
+    expect(host.requests).toHaveLength(1);
+    expect(configs[0]?.type === 'config' && configs[0].settings.note).toHaveLength(600_000);
   });
 
   it('drops chunks that come out of order and stays usable', async () => {
@@ -126,6 +134,29 @@ describe('Connection', () => {
     await expect(connection.request({ type: 'pull', max: 1 })).rejects.toBeInstanceOf(Disconnected);
     expect(port.disconnect).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('config caps', () => {
+  it('refuses more than 500 rules and drops unknown switches', () => {
+    const parse = (siteRules: unknown[], featureBlocks: Record<string, boolean>) =>
+      HostMessageSchema.safeParse({
+        type: 'config',
+        revision: 1,
+        settings: {},
+        siteRules,
+        featureBlocks,
+      });
+    expect(
+      parse(
+        Array.from({ length: 501 }, () => ({})),
+        {},
+      ).success,
+    ).toBe(false);
+    const ok = parse([], { 'hide.youtube': true, 'feature.myspace.top8': true });
+    expect(ok.success && ok.data.type === 'config' && ok.data.featureBlocks).toEqual({
+      'hide.youtube': true,
+    });
   });
 });
 
