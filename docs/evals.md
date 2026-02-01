@@ -120,7 +120,7 @@ Confusion matrix (rows: actual, columns: predicted; blank is 0):
 
 **Reading it.** Test accuracy is 72.3%, up from 62.8% with centroids on the first, smaller set; macro-F1 0.734. Topics with a concrete vocabulary (travel, news, business, film) score best; home and garden, gaming, comedy and art blur into neighbours (home and art, gaming and sports). The realistic split scores 91.7%, but it has only 60 items written for this eval, mostly with clear topic words, so read it as a sanity check that feed-like noise does not break the classifier, not as the expected accuracy. The UI shows only the top 5 topics, and the topic never feeds a headline number.
 
-**Size.** The extension zip grows from 516 kB (clean-main) to about 5.7 MB: the model is 5.5 MB and int8 values barely compress; the tokenizer, head, domain lists and Public Suffix List add the rest.
+**Size.** The extension zip grows from 516 kB (before the model) to about 5.7 MB: the model is 5.5 MB and int8 values barely compress; the tokenizer, head, domain lists and Public Suffix List add the rest.
 
 ### Tests and reproducing
 

@@ -1,5 +1,7 @@
 # Research
 
+> Background for NeuralFeed 2. The TRIBE v2 lens and its research service were later removed (D30, D48); the sections on them are kept as the record of why.
+
 Collected 2026-12-19 to ground the overhaul. Every claim links to its source. Where a point is our own judgment it says so.
 
 ## 1. What TRIBE v2 is, and what it allows
