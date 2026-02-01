@@ -244,3 +244,27 @@ The owner wants NeuralFeed to help people be more present, not only show them ho
   - **Interval:** for example "every 60 min of screen time: look away for 20 s".
   - **Behaviour:** after N minutes in a mode such as Scroll, or on opening a site, with optional intention echo: "You came for messages."
 - **Always on:** tracking needs no timer and no session button. Once the user turns it on in onboarding, it runs whenever Chrome runs: the service worker restarts on browser startup (`runtime.onStartup`) and the content scripts stay registered. While Chrome is closed, the desktop companion records frontmost-app time. It starts at login by default once installed, and its data syncs into the same day view when Chrome opens again. The v2 "Start session" control is removed together with the lens.
+
+
+## 17. Amendment 2026-12-19: the Mac app is the home
+
+NeuralFeed becomes a Mac app first. The Chrome extension stays, as the app's sensor and blocker inside the browser.
+
+**Why not a Mac app alone.** From outside Chrome, macOS can only tell that Chrome is in front. Seeing what the page is (a feed or an article, followed or suggested, reading or scrolling) would take the Accessibility API on every tab, or screen recording. Both are invasive permissions, fragile, and worse for privacy than an extension that reads only the page structure it needs. A Mac app alone would lose the product's core insight.
+
+**Split:**
+- **Mac app (Tauri 2, menu bar plus a full window).** This is where people live:
+  - the dashboard (Today, Week, Feeds, Focus, Settings);
+  - Focus sessions that also hide distracting apps;
+  - reminders and the evening and weekly notifications, as native macOS notifications;
+  - tracking of every non-browser app;
+  - launch at login, running whenever the Mac is on.
+- **Chrome extension.** It keeps running in the background inside Chrome:
+  - the in-page tracker and platform adapters;
+  - site rules, feature blocks and recommendation hiding;
+  - the block page and a small popup.
+
+  It still works on its own: its own dashboard page renders the same UI package from its own data. This keeps it useful on Windows and Linux, or before the app is installed.
+- **Data.** The extension stores raw browser events (IndexedDB, 30 days) and sends closed-day and current-day rollups to the app through native messaging. The app stores desktop events and all rollups in SQLite. It merges the scopes with the core rules, so browser time is never counted twice. Rules and settings edited in the app go back to the extension the same way.
+- **One UI package.** `ui/` (React and the design tokens) is shared by the app window and the extension dashboard, so the design ships once. The TypeScript scoring core (`extension/src/core`) moves to `packages/core`, and both use it; the app runs it in its webview.
+- **Distribution:** a signed and notarised DMG from GitHub Releases. Signing needs the owner's Apple Developer account and is listed in manual testing; unsigned builds work through right-click, Open.
