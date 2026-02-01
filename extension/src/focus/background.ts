@@ -5,6 +5,7 @@ import {
   desiredRules,
   domainsNeedingUsage,
   nextCheckAt,
+  redirectFor,
 } from './dnr';
 import { SWITCHES, hideScripts, syncHideScripts } from './hide';
 import { loadFocusState, overridesItem, rulesItem, sessionItem, switchesItem } from './store';
@@ -48,6 +49,16 @@ export async function redirectOpenTabs(blocked: readonly { domain: string; path:
         });
     }),
   );
+}
+
+/** Sends a tab whose address changed in-page to where the rules send a page load. */
+export async function blockInPage(tabId: number, url: string): Promise<void> {
+  const target = redirectFor(await browser.declarativeNetRequest.getDynamicRules(), url);
+  if (target === null) return;
+  const next = target.startsWith('/') ? browser.runtime.getURL(target) : target;
+  await browser.tabs.update(tabId, { url: next }).catch((error: unknown) => {
+    console.error('Could not block an in-page navigation', error);
+  });
 }
 
 /** Computes the focus rules and applies them: DNR rules, hide CSS and the next check alarm. */
@@ -94,6 +105,11 @@ export function registerFocusTools(deps: { usage: UsageProvider }): () => Promis
     if (alarm.name === ALARM) sync();
   });
   for (const item of [rulesItem, switchesItem, sessionItem, overridesItem]) item.watch(sync);
+  // In-page navigation changes the address without a request; Chrome only shows it for granted
+  // hosts. Chrome keeps the dynamic rules across worker restarts, so they are read from there.
+  browser.tabs.onUpdated.addListener((tabId, { url }) => {
+    if (url !== undefined) void blockInPage(tabId, url);
+  });
   sync();
   // Resolves once every sync queued so far has finished; for tests and callers that must wait.
   return () => queue;

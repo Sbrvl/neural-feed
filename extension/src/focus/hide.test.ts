@@ -234,13 +234,28 @@ describe('feature URLs', () => {
     ],
     [
       'feature.linkedin.feed',
-      ['https://www.linkedin.com/feed/', 'https://www.linkedin.com/feed'],
       [
+        'https://www.linkedin.com/feed/',
+        'https://www.linkedin.com/feed',
+        'https://www.linkedin.com/',
+        'https://www.linkedin.com/?trk=nav',
+        'https://www.linkedin.com/feed/foryou/',
+        'https://www.linkedin.com/feed/following/',
+      ],
+      [
+        'https://www.linkedin.com/jobs/',
         'https://www.linkedin.com/feed/update/urn:li:activity:1/',
         'https://www.linkedin.com/messaging/',
       ],
     ],
   ];
+
+  it('never links a page its own platform blocks', () => {
+    for (const feature of FEATURE_BLOCKS)
+      for (const { url } of feature.stillOpen)
+        for (const other of FEATURE_BLOCKS.filter((f) => f.platform === feature.platform))
+          expect(url).not.toMatch(new RegExp(other.urlRegex ?? '^$'));
+  });
 
   it.each(cases)('%s', (id, blocked, kept) => {
     const pattern = FEATURE_BLOCKS.find((f) => f.id === id)?.urlRegex ?? '';
