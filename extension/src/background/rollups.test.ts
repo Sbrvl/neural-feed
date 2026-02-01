@@ -27,8 +27,11 @@ const NOW = localInstant(DAY, 12 * 60, TZ);
 let db: Database;
 const builds = vi.mocked(build.buildDailyRollups);
 
-/** A synthetic day blown up to about 20,000 impressions, written straight to the stores. */
-async function seedHeavyDay() {
+/**
+ * A synthetic day blown up to about 20,000 impressions, written straight to the stores; with
+ * `seenBefore`, every item was first seen a week earlier.
+ */
+async function seedHeavyDay(seenBefore = false) {
   const data = generateSyntheticData({ start: DAY, days: 1, timeZone: TZ });
   const base = data.impressions;
   const impressions = Array.from({ length: 20_000 }, (_, i) => {
@@ -38,7 +41,11 @@ async function seedHeavyDay() {
   });
   const tx = db.transaction(['items', 'impressions', 'sessions', 'visits'], 'readwrite');
   await Promise.all([
-    ...data.items.map((item) => tx.objectStore('items').put(item)),
+    ...data.items.map((item) =>
+      tx
+        .objectStore('items')
+        .put(seenBefore ? { ...item, firstSeenAt: item.firstSeenAt - 7 * 86_400_000 } : item),
+    ),
     ...impressions.map((impression) => tx.objectStore('impressions').put(impression)),
     ...data.sessions.map((session) => tx.objectStore('sessions').put(session)),
     ...data.visits.map((visit) => tx.objectStore('visits').put(visit)),
@@ -131,6 +138,15 @@ describe('rollup scheduler', () => {
     await rollups.touched([DAY], false);
     expect(byScope(await rollups.read(DAY))).toEqual(await fullRebuild(DAY));
     expect(builds).toHaveBeenCalledOnce();
+  });
+
+  it('finds items first seen on an earlier day', async () => {
+    await seedHeavyDay(true);
+    const rollups = scheduler();
+    await rollups.touched([DAY], false);
+    const expected = await fullRebuild(DAY);
+    expect(expected.some((rollup) => Object.keys(rollup.creatorMs).length > 0)).toBe(true);
+    expect(byScope(await rollups.read(DAY))).toEqual(expected);
   });
 
   it('logs a rebuild that failed, and keeps the day marked', async () => {

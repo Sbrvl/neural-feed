@@ -58,10 +58,25 @@ export async function rebuildDay(
     tx.objectStore('visits').index('byDay').getAll(day),
     tx.objectStore('daily').index('byDay').getAllKeys(day),
   ]);
-  const keys = [...new Set(impressions.map((impression) => impression.itemKey))];
-  // All item reads at once: the transaction queues them without a round trip each.
-  const found = await Promise.all(keys.map((key) => tx.objectStore('items').get(key)));
   const items = new Map<FeedItem['key'], FeedItem>();
+  if (impressions.length > 0) {
+    let from = Infinity;
+    let to = -Infinity;
+    for (const { startedAt } of impressions) {
+      from = Math.min(from, startedAt);
+      to = Math.max(to, startedAt);
+    }
+    // Most of a day's items were first seen that day: one ranged read instead of a request per
+    // item, which dominated a heavy day's rebuild (docs/performance.md).
+    const range = IDBKeyRange.bound(from, to);
+    for (const item of await tx.objectStore('items').index('byFirstSeen').getAll(range))
+      items.set(item.key, item);
+  }
+  const missing = [...new Set(impressions.map((impression) => impression.itemKey))].filter(
+    (key) => !items.has(key),
+  );
+  // The rest at once: the transaction queues them without a round trip each.
+  const found = await Promise.all(missing.map((key) => tx.objectStore('items').get(key)));
   for (const item of found) if (item !== undefined) items.set(item.key, item);
   const rollups = buildDailyRollups(day, { impressions, items, sessions, visits }, settings);
   await Promise.all([
