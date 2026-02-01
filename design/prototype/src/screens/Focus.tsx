@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { SITE_RULES, SITES, PLATFORMS, PLATFORM_CONTROLS, FOCUS_EFFECTS, FOCUS_WEEK, ruleSummary, type SiteRule, type RuleKind, type PlatformId } from '../data';
+import { SITE_RULES, SITES, PLATFORMS, PLATFORM_CONTROLS, FOCUS_EFFECTS, FOCUS_WEEK, EFFECT_NOTE, ruleSummary, type SiteRule, type RuleKind, type PlatformId } from '../data';
 import { minutes } from '../format';
 import { href, isCapture } from '../router';
 import { Icon, Mark } from '../icons';
@@ -9,7 +9,10 @@ import { SiteIcon } from '../logos';
 import { GoalMeter } from '../charts';
 import { PageHeader, SectionHead } from './shared';
 
-/** Focus tools (spec sections 15 and 16, D40 and D41). Everything here is opt-in and set by the user. */
+/**
+ * Limits (spec sections 15 and 16, D40 and D41): site rules, hidden features and the focus timer. Named
+ * Limits so that "focus block" only ever means a measured stretch of work. Everything here is opt-in.
+ */
 /** `apps` is the Mac app's distraction-app section; the extension's dashboard renders without it. */
 export function FocusView({ apps }: { apps?: ReactNode } = {}) {
   const toast = useToast();
@@ -21,8 +24,8 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
   return (
     <div className="page">
       <PageHeader
-        title="Focus"
-        sub="Rules you set for sites and features. A blocked page asks for a short pause and always lets you in for 5 minutes."
+        title="Limits"
+        sub="Limits you set on sites and features, and the focus timer. A blocked page asks for a short pause and always lets you in for 5 minutes."
       />
 
       <section className="focus-effects" aria-labelledby="effects-title">
@@ -32,7 +35,9 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
         {FOCUS_EFFECTS.map((e) => (
           <p key={e.id} className="focus-effect">
             <span className="focus-effect-text">{e.sentence}</span>
-            <span className="focus-effect-meta">Two weeks since {e.since} against the two before</span>
+            <span className="focus-effect-meta">
+              Changed {e.since}. {EFFECT_NOTE}
+            </span>
           </p>
         ))}
         <dl className="focus-week">
@@ -73,6 +78,7 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
                 <p className="rule-summary">
                   <span className={`rule-kind rule-kind-${r.kind}`}>{r.kind === 'block' ? 'Block' : r.kind === 'limit' ? 'Limit' : 'Schedule'}</span>
                   <span className="rule-when">{ruleSummary(r)}</span>
+                  <span className="rule-since">since {r.since}</span>
                   {r.inFocusSessions && !rules.every((x) => x.inFocusSessions) && <span className="rule-focus-dot" aria-label="Also during the focus timer" />}
                 </p>
               </div>
