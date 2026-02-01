@@ -44,6 +44,7 @@ interface PageState {
   href: string;
   attendedMs: number;
   reading: ReadingMeasure | null;
+  measureScheduled: boolean;
   sampleSent: boolean;
   scrollHeight: number;
   growths: number;
@@ -53,6 +54,7 @@ const newPage = (href: string, scrollHeight: number): PageState => ({
   href,
   attendedMs: 0,
   reading: null,
+  measureScheduled: false,
   sampleSent: false,
   scrollHeight,
   growths: 0,
@@ -168,9 +170,9 @@ class Tracker implements AttentionTracker {
     if (attended && now > from) {
       this.creditedUntil = now;
       this.page.attendedMs += now - from;
-      if (this.page.reading === null && this.page.attendedMs >= MEASURE_AFTER_MS)
-        this.page.reading = measureReading(this.doc);
       const feed = this.onFeed();
+      if (!feed && !this.page.measureScheduled && this.page.attendedMs >= MEASURE_AFTER_MS)
+        this.scheduleMeasure();
       this.ledger.add(
         decideMode({
           typing: activity.typing(elapsed),
@@ -257,6 +259,18 @@ class Tracker implements AttentionTracker {
       attendedMs: visit.dwellMs,
       expanded: visit.expanded,
     });
+  }
+
+  /** Measures the main content when the page is idle; feed pages are never measured. */
+  private scheduleMeasure(): void {
+    const page = this.page;
+    page.measureScheduled = true;
+    const measure = () => {
+      if (this.page === page && this.activity !== null) page.reading = measureReading(this.doc);
+    };
+    if ('requestIdleCallback' in this.view)
+      this.view.requestIdleCallback(measure, { timeout: 2_000 });
+    else setTimeout(measure, 0);
   }
 
   private onFeed(): boolean {
