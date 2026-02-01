@@ -72,7 +72,10 @@ describe('DayStrip', () => {
     items[2]?.focus();
     await userEvent.keyboard('{Home}');
     expect(document.activeElement).toBe(items[0]);
-    expect(screen.getByRole('status').textContent).toContain('github.com');
+    expect(container.querySelector('.chart-tip')?.textContent).toContain('github.com');
+    // A keyboard focus ring sits above the dim layer, and the tooltip is not a live region.
+    expect(container.querySelector('svg > .daystrip-focus')).not.toBeNull();
+    expect(container.querySelector('.chart-tip')?.getAttribute('role')).toBeNull();
     await userEvent.keyboard('{End}');
     expect(document.activeElement).toBe(items[2]);
     expect(container.querySelector('.daystrip-now-label')?.textContent).toBe('14:00');
@@ -130,6 +133,58 @@ describe('DayStrip', () => {
     fireEvent.pointerUp(svg);
     fireEvent.pointerMove(svg, { clientX: 200 });
     expect(onRange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['pointerCancel', 'lostPointerCapture'] as const)('ends a drag on %s', (end) => {
+    const onRange = vi.fn();
+    const { container } = render(
+      <DayStrip day={mon} spans={spans} label="Today" now={at(19)} onRange={onRange} />,
+    );
+    const svg = container.querySelector('svg');
+    if (!svg) throw new Error('no svg');
+    fireEvent.pointerDown(svg, { clientX: 64, pointerId: 1 });
+    fireEvent[end](svg, { pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 600 });
+    expect(onRange).not.toHaveBeenCalled();
+  });
+
+  it('starts a new selection after a move without Shift', async () => {
+    const onRange = vi.fn();
+    render(<DayStrip day={mon} spans={spans} label="Today" onRange={onRange} />);
+    screen.getAllByRole('listitem')[0]?.focus();
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}{ArrowRight}{Shift>}{ArrowLeft}{/Shift}');
+    // Anchored on the third span, not the first.
+    expect(onRange).toHaveBeenLastCalledWith({ from: at(10, 10), to: at(11, 30) });
+  });
+
+  it('keeps a selection to the visible window', async () => {
+    const early = span(at(7), at(9), 'learn', 'mdn');
+    const onRange = vi.fn();
+    const { container } = render(
+      <DayStrip
+        day={mon}
+        spans={[early, ...spans]}
+        label="Today"
+        range={{ from: at(6), to: at(10) }}
+        onRange={onRange}
+      />,
+    );
+    // Drawn from 08:00, the strip's left edge, not off it.
+    expect(container.querySelector('.daystrip-dim')?.getAttribute('width')).toBe('0');
+    screen.getAllByRole('listitem')[0]?.focus();
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    expect(onRange).toHaveBeenLastCalledWith({ from: at(8), to: at(10) });
+  });
+
+  it('describes a hovered span by its tooltip', () => {
+    const { container } = render(<DayStrip day={mon} spans={spans} label="Today" />);
+    const item = screen.getAllByRole('listitem')[1];
+    if (!item) throw new Error('no span');
+    fireEvent.pointerEnter(item);
+    const tip = container.querySelector('.chart-tip');
+    expect(item.getAttribute('aria-describedby')).toBe(tip?.id);
+    fireEvent.pointerLeave(item);
+    expect(item.hasAttribute('aria-describedby')).toBe(false);
   });
 
   it('draws a typical day behind, bedtime and no now on a closed day', () => {
@@ -235,7 +290,7 @@ describe('WeekStrips', () => {
     await userEvent.keyboard('{ArrowDown}');
     const wed = within(screen.getByRole('list', { name: 'Wed' })).getAllByRole('listitem');
     expect(document.activeElement).toBe(wed[0]);
-    expect(screen.getByRole('status').textContent).toMatch(/^Wed · Learn/);
+    expect(container.querySelector('.chart-tip')?.textContent).toMatch(/^Wed · Learn/);
     await userEvent.keyboard('{ArrowDown}{ArrowUp}');
     expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Tue · Create/);
     await userEvent.keyboard('{ArrowRight}');

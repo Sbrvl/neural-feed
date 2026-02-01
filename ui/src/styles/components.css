@@ -1411,10 +1411,18 @@
 .weekstrips {
   position: relative;
 }
+/* The span's own outline is off: .daystrip-focus draws the ring above the dim layer instead. */
 .daystrip-span:focus-visible {
   outline: none;
+}
+.weekstrips .daystrip-span:focus-visible,
+.daystrip-focus {
   stroke: var(--text);
   stroke-width: 2px;
+}
+.daystrip-focus {
+  fill: none;
+  pointer-events: none;
 }
 .daystrip-span:hover {
   filter: brightness(1.06);
