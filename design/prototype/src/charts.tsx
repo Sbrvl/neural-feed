@@ -639,6 +639,15 @@ export function HourStrip({ minutes: mins, bedtimeIndex, height = 112 }: { minut
               </tspan>
             </text>
           )}
+          {/* A light scale in minutes, so the bars read as amounts, not only as a shape. */}
+          {(max >= 90 ? [60, 120, 180] : [15, 30, 45, 60]).filter((t) => y(t) < y(max) - 14).map((t) => (
+            <g key={t} className="hours-grid">
+              <line x1={0} x2={w} y1={height - y(t) + 0.5} y2={height - y(t) + 0.5} />
+              <text x={0} y={height - y(t) - 4}>
+                {t} min
+              </text>
+            </g>
+          ))}
           {mins.map((m, i) => {
             const h = m ? Math.max(2, y(m)) : 0;
             return (
@@ -666,7 +675,7 @@ function PeakLabel({ peak, x, height, h, max }: { peak: number; x: ReturnType<ty
   const cx = (x(peak) ?? 0) + x.bandwidth() / 2;
   return (
     <text x={cx} y={height - h - 6} textAnchor="middle" className="hours-peak">
-      {max}
+      {max} min
     </text>
   );
 }
