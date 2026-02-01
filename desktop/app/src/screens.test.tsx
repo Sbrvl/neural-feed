@@ -156,8 +156,8 @@ describe('Settings', () => {
 
   it('connects an extension id and lists the browsers it went into', async () => {
     responses.connect_chrome = [
-      { browser: 'Chrome', error: null },
-      { browser: 'Brave', error: null },
+      { browser: 'Chrome', error: null, backup: null },
+      { browser: 'Brave', error: null, backup: null },
     ];
     const { container } = render(<Settings initial="chrome" />);
     const field = await screen.findByRole('textbox', { name: 'Extension ID' });
@@ -182,8 +182,8 @@ describe('Settings', () => {
 
   it('says which browsers failed when others connected', async () => {
     responses.connect_chrome = [
-      { browser: 'Chrome', error: null },
-      { browser: 'Edge', error: 'could not read /x: denied' },
+      { browser: 'Chrome', error: null, backup: null },
+      { browser: 'Edge', error: 'could not read /x: denied', backup: null },
     ];
     render(<Settings initial="chrome" />);
     const field = await screen.findByRole('textbox', { name: 'Extension ID' });
@@ -195,8 +195,25 @@ describe('Settings', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('says where an unreadable link file was kept', async () => {
+    responses.connect_chrome = [
+      { browser: 'Chrome', error: null, backup: '/x/com.neuralfeed.desktop.json.bak' },
+    ];
+    render(<Settings initial="chrome" />);
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'Extension ID' }),
+      'a'.repeat(32),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect((await screen.findByRole('status')).textContent).toMatch(
+      /Chrome's old link file could not be read; it was kept as \/x\/com\.neuralfeed\.desktop\.json\.bak\./,
+    );
+  });
+
   it('shows an error when no browser connected', async () => {
-    responses.connect_chrome = [{ browser: 'Chrome', error: 'could not read /x: denied' }];
+    responses.connect_chrome = [
+      { browser: 'Chrome', error: 'could not read /x: denied', backup: null },
+    ];
     render(<Settings initial="chrome" />);
     await userEvent.type(
       await screen.findByRole('textbox', { name: 'Extension ID' }),
@@ -253,7 +270,7 @@ describe('first run', () => {
 
   it('connects Chrome from the first step with the same field', async () => {
     responses.get_settings = settings({ onboarded: false, extensionSeenAt: null });
-    responses.connect_chrome = [{ browser: 'Chrome', error: null }];
+    responses.connect_chrome = [{ browser: 'Chrome', error: null, backup: null }];
     const { container } = render(<Welcome />);
     await userEvent.type(
       await screen.findByRole('textbox', { name: 'Extension ID' }),

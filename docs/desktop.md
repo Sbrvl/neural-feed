@@ -121,8 +121,10 @@ builds do not register for launch at login.
    folder exists). Each browser is tried on its own: Settings lists the browsers it went into and
    any that failed, with why, and the id is saved once at least one browser has it. Each id you connect is added to
    the file's `allowed_origins` and the ones already there stay, so a store build and an unpacked
-   development build can both connect. A file that is not valid JSON is left alone and Settings
-   says to delete it.
+   development build can both connect. A file that cannot be read or is not valid JSON is
+   moved to `com.neuralfeed.desktop.json.bak` beside it and a fresh one is written; Settings says
+   so. When the app is moved and updates the links at launch, such a file is left alone and only
+   logged, so it never stops the app opening.
 4. Reload the extension. Settings, Chrome then says "Chrome connected" and when it last synced.
 
 If you move the app, it points the login item and the browser links at its new place the next

@@ -94,6 +94,8 @@ export interface BrowserLink {
   browser: string;
   /** Why this browser could not be connected. */
   error: string | null;
+  /** Where an unreadable link file that was there was moved before writing a fresh one. */
+  backup: string | null;
 }
 
 /** A site rule as the extension stores it (SiteRuleSchema in extension/src/focus/rules.ts). */

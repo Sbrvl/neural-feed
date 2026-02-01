@@ -322,6 +322,8 @@ pub struct BrowserLink {
     browser: &'static str,
     /// Why this browser could not be connected.
     error: Option<String>,
+    /// Where an unreadable link file that was there was moved before writing a fresh one.
+    backup: Option<PathBuf>,
 }
 
 /// Installs the native-messaging manifest for this extension, pointing Chrome and the other
@@ -338,7 +340,7 @@ pub fn connect_chrome(
     }
     let extension_id = extension_id.trim().to_owned();
     let host = std::env::current_exe().map_err(neuralfeed_desktop_core::Error::from)?;
-    let attempts = manifest::install(&host, &extension_id)?;
+    let attempts = manifest::install(&host, &extension_id, manifest::BadFile::BackUp)?;
     if attempts.iter().any(|attempt| attempt.result.is_ok()) {
         recorder.update_settings(|s| {
             s.extension_id = Some(extension_id);
@@ -348,9 +350,17 @@ pub fn connect_chrome(
     }
     Ok(attempts
         .into_iter()
-        .map(|attempt| BrowserLink {
-            browser: attempt.browser,
-            error: attempt.result.err().map(|error| error.to_string()),
+        .map(|attempt| match attempt.result {
+            Ok(installed) => BrowserLink {
+                browser: attempt.browser,
+                error: None,
+                backup: installed.backup,
+            },
+            Err(error) => BrowserLink {
+                browser: attempt.browser,
+                error: Some(error.to_string()),
+                backup: None,
+            },
         })
         .collect())
 }
