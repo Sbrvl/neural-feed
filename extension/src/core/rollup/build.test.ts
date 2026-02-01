@@ -10,16 +10,15 @@ import {
   type Impression,
   type ItemKey,
   type Mode,
+  type ModeSegment,
   type Session,
   type Visit,
 } from '../domain';
 import { dayKey, type DayKey } from '../time';
 import {
   buildDailyRollups,
-  DESKTOP_MODE_BY_CATEGORY,
-  modeRecord,
   scopeForDomain,
-  visitFromAppEvent,
+  visitsFromAppEvent,
   type DayRecords,
   type RollupSettings,
 } from './build';
@@ -31,6 +30,7 @@ const UTC: RollupSettings = { timeZone: 'UTC', bedtimeMinute: DEFAULT_BEDTIME_MI
 const at = (time: string, day: string = DAY) => Date.parse(`${day}T${time}:00Z`);
 
 let ids = 0;
+/** A browser visit of one segment covering the whole interval. */
 function visit(start: number, minutes: number, mode: Mode, extra: Partial<Visit> = {}): Visit {
   const endedAt = start + minutes * MINUTE;
   return {
@@ -40,10 +40,16 @@ function visit(start: number, minutes: number, mode: Mode, extra: Partial<Visit>
     day: DAY,
     startedAt: start,
     endedAt,
-    msByMode: modeRecord({ [mode]: endedAt - start }),
+    segments: [{ mode, startedAt: start, endedAt }],
     source: 'browser',
     ...extra,
   };
+}
+
+function desktop(start: number, minutes: number, mode: Mode): Visit {
+  const made = visit(start, minutes, mode, { category: 'work', source: 'desktop' });
+  delete made.domain;
+  return made;
 }
 
 const none: DayRecords = { impressions: [], items: new Map(), sessions: [], visits: [] };
@@ -51,33 +57,45 @@ const none: DayRecords = { impressions: [], items: new Map(), sessions: [], visi
 describe('scopeForDomain', () => {
   it('maps feed domains to their platform and the rest to web', () => {
     expect(scopeForDomain('youtube.com')).toBe('youtube');
-    expect(scopeForDomain('twitter.com')).toBe('x');
+    expect(scopeForDomain('x.com')).toBe('x');
     expect(scopeForDomain('linkedin.com')).toBe('linkedin');
+    expect(scopeForDomain('reddit.com')).toBe('reddit');
     expect(scopeForDomain('example.co.uk')).toBe('web');
   });
 });
 
-describe('visitFromAppEvent', () => {
-  it('gives the whole interval to the category mode, on the feed day it started', () => {
-    const made = visitFromAppEvent(
-      {
-        type: 'app',
-        appCategory: 'work',
-        startedAt: at('03:30', '2026-12-02'),
-        endedAt: at('03:45', '2026-12-02'),
-      },
-      'd1',
+describe('visitsFromAppEvent', () => {
+  const event = (startedAt: number, endedAt: number) => ({
+    type: 'app' as const,
+    id: 'app-1',
+    appCategory: 'work' as const,
+    mode: 'create' as const,
+    startedAt,
+    endedAt,
+  });
+
+  it('gives the interval to the event mode, on the feed day it started', () => {
+    const [made, ...rest] = visitsFromAppEvent(
+      event(at('03:30', '2026-12-02'), at('03:45', '2026-12-02')),
       'UTC',
     );
-    expect(made).toMatchObject({ day: DAY, source: 'desktop', category: 'work' });
-    expect(made.msByMode.create).toBe(15 * MINUTE);
+    expect(rest).toEqual([]);
+    expect(made).toMatchObject({ id: 'app-1', day: DAY, source: 'desktop', category: 'work' });
+    expect(made?.segments).toEqual([
+      { mode: 'create', startedAt: at('03:30', '2026-12-02'), endedAt: at('03:45', '2026-12-02') },
+    ]);
     expect(VisitSchema.safeParse(made).success).toBe(true);
   });
 
-  it('has a mode for every category', () => {
-    expect(Object.values(DESKTOP_MODE_BY_CATEGORY).every((mode) => MODES.includes(mode))).toBe(
-      true,
+  it('splits at the 04:00 rollover', () => {
+    const parts = visitsFromAppEvent(
+      event(at('03:30', '2026-12-02'), at('04:30', '2026-12-02')),
+      'UTC',
     );
+    expect(parts.map((part) => [part.id, part.day, part.endedAt - part.startedAt])).toEqual([
+      ['app-1', DAY, 30 * MINUTE],
+      ['app-1~1', '2026-12-02', 30 * MINUTE],
+    ]);
   });
 });
 
@@ -116,19 +134,23 @@ describe('buildDailyRollups', () => {
     expect(rollups[0]?.switches).toBe(0);
   });
 
-  it('spreads attended time over the wall interval when it is less', () => {
-    const half = visit(at('10:30'), 60, 'learn');
-    half.msByMode = modeRecord({ learn: 20 * MINUTE, other: 10 * MINUTE });
-    const [web] = buildDailyRollups(DAY, { ...none, visits: [half] }, UTC);
+  it('counts only segment time as attended, and switches between modes inside a visit', () => {
+    const mixed = visit(at('10:30'), 60, 'learn');
+    mixed.segments = [
+      { mode: 'learn', startedAt: at('10:40'), endedAt: at('11:00') },
+      { mode: 'other', startedAt: at('11:00'), endedAt: at('11:10') },
+    ];
+    const [web] = buildDailyRollups(DAY, { ...none, visits: [mixed] }, UTC);
     expect(web?.attendedMs).toBe(30 * MINUTE);
-    expect(web?.msByHour[10]).toBe(15 * MINUTE);
-    expect(web?.msByHour[11]).toBe(15 * MINUTE);
+    expect(web?.msByHour[10]).toBe(20 * MINUTE);
+    expect(web?.msByHour[11]).toBe(10 * MINUTE);
+    expect(web?.switches).toBe(1);
   });
 
   it('counts time between bedtime and the 04:00 rollover', () => {
     const visits = [
       visit(at('22:30'), 60, 'scroll', { domain: 'tiktok.com', category: 'social' }),
-      visit(at('03:30', '2026-12-02'), 60, 'scroll', { domain: 'tiktok.com', category: 'social' }),
+      visit(at('03:30', '2026-12-02'), 30, 'scroll', { domain: 'tiktok.com', category: 'social' }),
     ];
     const [tiktok] = buildDailyRollups(DAY, { ...none, visits }, UTC);
     expect(tiktok?.afterBedtimeMs).toBe(60 * MINUTE);
@@ -137,10 +159,8 @@ describe('buildDailyRollups', () => {
   });
 
   it('counts the repeated hour of a fall-back night once per real minute (New York)', () => {
-    const zone = 'America/New_York';
     // 2026-11-01: 00:30 EDT to 03:30 EST is four real hours, all after a 23:00 bedtime.
-    const start = Date.parse('2026-11-01T04:30:00Z');
-    const late = visit(start, 240, 'watch', {
+    const late = visit(Date.parse('2026-11-01T04:30:00Z'), 240, 'watch', {
       day: '2026-10-31',
       domain: 'youtube.com',
       category: 'video',
@@ -148,20 +168,22 @@ describe('buildDailyRollups', () => {
     const [youtube] = buildDailyRollups(
       '2026-10-31',
       { ...none, visits: [late] },
-      { timeZone: zone, bedtimeMinute: 23 * 60 },
+      { timeZone: 'America/New_York', bedtimeMinute: 23 * 60 },
     );
     expect(youtube?.afterBedtimeMs).toBe(240 * MINUTE);
     expect(youtube?.msByHour[1]).toBe(120 * MINUTE);
   });
 
-  it('trims desktop time where the browser was in use', () => {
-    const app = { ...visit(at('14:00'), 60, 'create', { category: 'work', source: 'desktop' }) };
-    delete app.domain;
+  it('trims desktop time where the browser was attended', () => {
     const browser = visit(at('14:20'), 20, 'learn', {
       category: 'reference',
       domain: 'developer.mozilla.org',
     });
-    const rollups = buildDailyRollups(DAY, { ...none, visits: [app, browser] }, UTC);
+    const rollups = buildDailyRollups(
+      DAY,
+      { ...none, visits: [desktop(at('14:00'), 60, 'create'), browser] },
+      UTC,
+    );
     const byScope = Object.fromEntries(rollups.map((rollup) => [rollup.scope, rollup]));
     expect(byScope.desktop?.attendedMs).toBe(40 * MINUTE);
     expect(byScope.web?.attendedMs).toBe(20 * MINUTE);
@@ -170,14 +192,20 @@ describe('buildDailyRollups', () => {
   });
 
   it('drops a desktop visit the browser covers completely', () => {
-    const app = { ...visit(at('14:00'), 10, 'create', { category: 'work', source: 'desktop' }) };
-    delete app.domain;
-    const browser = visit(at('13:55'), 20, 'learn');
-    const rollups = buildDailyRollups(DAY, { ...none, visits: [app, browser] }, UTC);
+    const rollups = buildDailyRollups(
+      DAY,
+      { ...none, visits: [desktop(at('14:00'), 10, 'create'), visit(at('13:55'), 20, 'learn')] },
+      UTC,
+    );
     expect(rollups.map((rollup) => rollup.scope)).toEqual(['web']);
   });
 
-  it('folds impressions into feed fields', () => {
+  it('makes no focus block from a long video (D39)', () => {
+    const film = visit(at('20:00'), 90, 'watch', { domain: 'youtube.com', category: 'video' });
+    expect(buildDailyRollups(DAY, { ...none, visits: [film] }, UTC)[0]?.focusBlocks).toEqual([]);
+  });
+
+  it('folds impressions and fast passes into feed fields', () => {
     const item = (key: ItemKey, extra: Partial<FeedItem> = {}): FeedItem => ({
       key,
       platform: 'tiktok',
@@ -192,12 +220,14 @@ describe('buildDailyRollups', () => {
       id: string,
       itemKey: ItemKey,
       attendedMs: number,
+      source: Impression['source'],
       day: DayKey = DAY,
     ): Impression => ({
       id,
       itemKey,
       sessionId: 's1',
       platform: 'tiktok',
+      source,
       day,
       startedAt: at('20:00'),
       endedAt: at('20:00') + attendedMs,
@@ -206,128 +236,115 @@ describe('buildDailyRollups', () => {
     });
     const items = new Map<ItemKey, FeedItem>([
       ['tiktok:1', item('tiktok:1')],
-      ['tiktok:2', item('tiktok:2', { source: 'followed', format: 'live', author: undefined })],
+      ['tiktok:2', item('tiktok:2', { format: 'live', author: undefined })],
     ]);
-    const sessions: Session[] = [
-      {
-        id: 's1',
-        platform: 'tiktok',
-        day: DAY,
-        startedAt: 0,
-        endedAt: 9_000,
-        attendedMs: 7_000,
-        impressions: 2,
-      },
-      {
-        id: 's2',
-        platform: 'tiktok',
-        day: DAY,
-        startedAt: 0,
-        endedAt: 99_000,
-        attendedMs: 90_000,
-        impressions: 9,
-      },
-      {
-        id: 's3',
-        platform: 'tiktok',
-        day: '2026-12-02',
-        startedAt: 0,
-        endedAt: 9_000,
-        attendedMs: 1_000,
-        impressions: 1,
-      },
-    ];
+    const session = (
+      id: string,
+      attendedMs: number,
+      fastPasses: number,
+      day: DayKey = DAY,
+    ): Session => ({
+      id,
+      platform: 'tiktok',
+      day,
+      startedAt: 0,
+      endedAt: 100_000,
+      attendedMs,
+      impressions: 1,
+      fastPasses,
+    });
     const [tiktok] = buildDailyRollups(
       DAY,
       {
         ...none,
         items,
-        sessions,
+        sessions: [
+          session('s1', 7_000, 2),
+          session('s2', 90_000, 0),
+          session('s3', 1_000, 5, '2026-12-02'),
+        ],
         impressions: [
-          impression('a', 'tiktok:1', 2_000),
-          impression('b', 'tiktok:2', 4_000),
-          impression('c', 'tiktok:9', 1_500),
-          impression('d', 'tiktok:1', 9_000, '2026-12-02'),
+          impression('a', 'tiktok:1', 2_000, 'suggested'),
+          impression('b', 'tiktok:2', 4_000, 'searched'),
+          impression('c', 'tiktok:9', 1_500, 'unknown'),
+          impression('d', 'tiktok:1', 9_000, 'suggested', '2026-12-02'),
         ],
       },
       UTC,
     );
     expect(tiktok).toMatchObject({
       impressions: 3,
-      quickSkips: 2,
-      msBySource: { suggested: 2_000, followed: 4_000, unknown: 1_500, sponsored: 0, searched: 0 },
+      itemsSeen: 5,
+      quickSkips: 4,
+      msBySource: { suggested: 2_000, searched: 4_000, unknown: 1_500, followed: 0, sponsored: 0 },
       msByTopic: { comedy: 6_000, unclassified: 1_500 },
       msByFormat: { short_video: 2_000, live: 4_000 },
       creatorMs: { [hashHandle('tiktok', '@maker')]: 2_000 },
       sessionMs: [90_000, 7_000],
       attendedMs: 0,
     });
-    expect(tiktok?.dwellHistogram.reduce((a, b) => a + b, 0)).toBe(3);
+    expect(tiktok?.dwellHistogram[0]).toBe(2);
+    expect(DailyRollupSchema.safeParse(tiktok).success).toBe(true);
   });
 
   it('keeps every invariant for random days of visits', async () => {
-    const modeMs = fc
-      .tuple(...MODES.map(() => fc.integer({ min: 0, max: 3 })))
-      .map((weights) => weights);
-    const stepArb = fc.record({
+    const segmentArb = fc.record({
+      gapSeconds: fc.integer({ min: 0, max: 300 }),
+      seconds: fc.integer({ min: 1, max: 40 * 60 }),
+      mode: fc.constantFrom(...MODES),
+    });
+    const visitArb = fc.record({
       gapSeconds: fc.integer({ min: 0, max: 600 }),
-      minutes: fc.integer({ min: 1, max: 90 }),
-      weights: modeMs,
-      attendedShare: fc.double({ min: 0, max: 1, noNaN: true }),
+      segments: fc.array(segmentArb, { minLength: 1, maxLength: 6 }),
       domain: fc.constantFrom('example.com', 'docs.google.com', 'tiktok.com', 'youtube.com', null),
     });
     await fc.assert(
       fc.property(
-        fc.array(stepArb, { maxLength: 40 }),
+        fc.array(visitArb, { maxLength: 30 }),
         fc.constantFrom('UTC', 'Europe/Paris', 'America/New_York', 'Asia/Kathmandu'),
         fc.integer({ min: 0, max: 1_439 }),
         (steps, timeZone, bedtimeMinute) => {
           let cursor = Date.parse('2026-12-01T10:00:00Z');
-          const visits: Visit[] = [];
+          let desktopCursor = cursor - 20 * MINUTE;
           const day = dayKey(cursor, timeZone);
-          for (const step of steps) {
-            const startedAt = cursor + step.gapSeconds * 1_000;
-            const endedAt = startedAt + step.minutes * MINUTE;
-            const attended = Math.floor((endedAt - startedAt) * step.attendedShare);
-            const total = step.weights.reduce((a, b) => a + b, 0) || 1;
-            const msByMode = modeRecord(
-              Object.fromEntries(
-                MODES.map((mode, index) => [
-                  mode,
-                  Math.floor((attended * (step.weights[index] ?? 0)) / total),
-                ]),
-              ),
-            );
-            const made: Visit =
-              step.domain === null
-                ? {
-                    id: `d${visits.length}`,
-                    category: 'work',
-                    day,
-                    startedAt: startedAt - 10 * MINUTE,
-                    endedAt,
-                    msByMode,
-                    source: 'desktop',
-                  }
-                : {
-                    id: `v${visits.length}`,
-                    domain: step.domain,
-                    category: 'other',
-                    day,
-                    startedAt,
-                    endedAt,
-                    msByMode,
-                    source: 'browser',
-                  };
-            visits.push(made);
-            if (step.domain !== null) cursor = endedAt;
-          }
+          const visits: Visit[] = steps.map((step, index) => {
+            const isDesktop = step.domain === null;
+            // Desktop visits start earlier and overlap the browser; browser visits never overlap.
+            const startedAt =
+              Math.max(cursor - 20 * MINUTE, isDesktop ? desktopCursor : cursor) +
+              step.gapSeconds * 1_000;
+            let at = startedAt;
+            const segments: ModeSegment[] = step.segments.map((segment) => {
+              at += segment.gapSeconds * 1_000;
+              const made = {
+                mode: segment.mode,
+                startedAt: at,
+                endedAt: at + segment.seconds * 1_000,
+              };
+              at = made.endedAt;
+              return made;
+            });
+            const base = {
+              id: `v${index}`,
+              category: 'other' as const,
+              day,
+              startedAt,
+              endedAt: at,
+              segments,
+            };
+            if (isDesktop) desktopCursor = at;
+            else cursor = at;
+            return step.domain === null
+              ? { ...base, source: 'desktop' as const }
+              : { ...base, domain: step.domain, source: 'browser' as const };
+          });
           const rollups = buildDailyRollups(day, { ...none, visits }, { timeZone, bedtimeMinute });
           let attendedTotal = 0;
           for (const rollup of rollups) {
             expect(DailyRollupSchema.safeParse(rollup).success).toBe(true);
-            const byMode = MODES.reduce((sum, mode) => sum + rollup.msByMode[mode], 0);
-            expect(byMode).toBe(rollup.attendedMs);
+            expect(MODES.reduce((sum, mode) => sum + rollup.msByMode[mode], 0)).toBe(
+              rollup.attendedMs,
+            );
             expect(rollup.msByHour.reduce((a, b) => a + b, 0)).toBe(rollup.attendedMs);
             expect(Object.values(rollup.msByCategory).reduce((a, b) => a + b, 0)).toBe(
               rollup.attendedMs,
@@ -337,15 +354,12 @@ describe('buildDailyRollups', () => {
               expect(block).toBeGreaterThanOrEqual(FOCUS_BLOCK_MS);
             attendedTotal += rollup.attendedMs;
           }
-          const span =
-            visits.length === 0
-              ? 0
-              : Math.max(...visits.map((v) => v.endedAt)) -
-                Math.min(...visits.map((v) => v.startedAt));
-          expect(attendedTotal).toBeLessThanOrEqual(span);
+          const first = Math.min(...visits.map((v) => v.startedAt));
+          const last = Math.max(...visits.map((v) => v.endedAt));
+          expect(attendedTotal).toBeLessThanOrEqual(visits.length === 0 ? 0 : last - first);
         },
       ),
-      { numRuns: 60 },
+      { numRuns: 80 },
     );
   });
 });

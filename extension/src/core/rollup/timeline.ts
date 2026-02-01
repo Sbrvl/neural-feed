@@ -1,4 +1,11 @@
-import { FOCUS_BLOCK_MS, FOCUS_GAP_MS, SESSION_GAP_MS, type Mode, type Scope } from '../domain';
+import {
+  ACTIVE_MODES,
+  FOCUS_BLOCK_MS,
+  FOCUS_GAP_MS,
+  SESSION_GAP_MS,
+  type Mode,
+  type Scope,
+} from '../domain';
 
 /**
  * A stretch of attended time on one site or desktop app category, in one (dominant) mode. The
@@ -33,10 +40,7 @@ export interface FocusBlock {
  */
 export function normaliseTimeline(segments: readonly TimelineSegment[]): TimelineSegment[] {
   const sorted = [...segments].sort(
-    (a, b) =>
-      a.startedAt - b.startedAt ||
-      a.endedAt - b.endedAt ||
-      (a.site < b.site ? -1 : a.site > b.site ? 1 : 0),
+    (a, b) => a.startedAt - b.startedAt || a.endedAt - b.endedAt || a.site.localeCompare(b.site),
   );
   const timeline: TimelineSegment[] = [];
   let lastEnd = -Infinity;
@@ -69,7 +73,8 @@ export function countSwitches(timeline: readonly TimelineSegment[]): Map<Scope, 
 }
 
 /**
- * Finds stretches of at least FOCUS_BLOCK_MS attended in one mode, where every time away from
+ * Finds stretches of at least FOCUS_BLOCK_MS attended in one active mode (creating, deep reading
+ * or learning, D39), where every time away from
  * that mode (in another mode, or not attended) is shorter than FOCUS_GAP_MS. Scans left to right
  * and resumes after each block, so blocks never overlap. Expects a normalised timeline.
  */
@@ -77,18 +82,20 @@ export function detectFocusBlocks(timeline: readonly TimelineSegment[]): FocusBl
   const blocks: FocusBlock[] = [];
   let index = 0;
   while (index < timeline.length) {
-    const first = timeline[index];
-    if (first === undefined) break;
+    const [first, ...rest] = timeline.slice(index);
+    if (first === undefined || !ACTIVE_MODES.includes(first.mode)) {
+      index += 1;
+      continue;
+    }
     let endedAt = first.endedAt;
     let ms = first.attendedMs;
     let resume = index + 1;
-    for (let next = index + 1; next < timeline.length; next++) {
-      const segment = timeline[next];
-      if (segment === undefined || segment.startedAt - endedAt >= FOCUS_GAP_MS) break;
+    for (const [offset, segment] of rest.entries()) {
+      if (segment.startedAt - endedAt >= FOCUS_GAP_MS) break;
       if (segment.mode === first.mode) {
         endedAt = segment.endedAt;
         ms += segment.attendedMs;
-        resume = next + 1;
+        resume = index + offset + 2;
       } else if (segment.endedAt - endedAt >= FOCUS_GAP_MS) break;
     }
     if (ms >= FOCUS_BLOCK_MS) {

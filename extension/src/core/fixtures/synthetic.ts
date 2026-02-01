@@ -12,7 +12,7 @@ import {
   type TopicId,
   type Visit,
 } from '../domain';
-import { buildDailyRollups, DESKTOP_MODE_BY_CATEGORY, modeRecord } from '../rollup/build';
+import { buildDailyRollups } from '../rollup/build';
 import { DEFAULT_BEDTIME_MINUTE } from '../rollup/clock';
 import { sessionise } from '../rollup/sessions';
 import { addDays, dayKey, minuteOfDay, type DayKey } from '../time';
@@ -80,13 +80,10 @@ function pick<T extends string>(random: Random, weights: Readonly<Partial<Record
   const entries = Object.entries(weights) as [T, number][];
   const total = entries.reduce((sum, [, weight]) => sum + weight, 0);
   let roll = random() * total;
-  for (const [value, weight] of entries) {
-    roll -= weight;
-    if (roll < 0) return value;
-  }
-  const last = entries.at(-1);
-  if (last === undefined) throw new RangeError('Nothing to pick from');
-  return last[0];
+  // Float rounding can leave roll at 0 after the last weight; findIndex then gives -1, the last.
+  const chosen = entries.at(entries.findIndex(([, weight]) => (roll -= weight) < 0));
+  if (chosen === undefined) throw new RangeError('Nothing to pick from');
+  return chosen[0];
 }
 
 const between = (random: Random, low: number, high: number) => low + random() * (high - low);
@@ -201,7 +198,7 @@ type Activity =
       wordBucket?: number;
       topic?: TopicId;
     }
-  | { kind: 'app'; category: Category; start: number; minutes: number };
+  | { kind: 'app'; category: Category; mode: Mode; start: number; minutes: number };
 
 /** One day's plan, in local minutes after midnight (past 1440 is after midnight). */
 function planDay(random: Random, weekday: number, week: number): Activity[] {
@@ -229,9 +226,16 @@ function planDay(random: Random, weekday: number, week: number): Activity[] {
     minutes: between(random, low, high),
     ...extra,
   });
-  const app = (category: Category, start: number, low: number, high: number): Activity => ({
+  const app = (
+    category: Category,
+    mode: Mode,
+    start: number,
+    low: number,
+    high: number,
+  ): Activity => ({
     kind: 'app',
     category,
+    mode,
     start,
     minutes: between(random, low, high),
   });
@@ -254,7 +258,7 @@ function planDay(random: Random, weekday: number, week: number): Activity[] {
       feed('tiktok', 1_200, 20, 50),
     );
   } else {
-    plan.push(feed('instagram', 460, 8, 18), app('communication', 540, 5, 12));
+    plan.push(feed('instagram', 460, 8, 18), app('communication', 'communicate', 540, 5, 12));
     plan.push(site('docs.google.com', 'work', 'create', 555, 35, 75));
     plan.push(site('mail.google.com', 'communication', 'communicate', 640, 8, 15));
     plan.push(feed('linkedin', 660, 5, 15));
@@ -272,7 +276,7 @@ function planDay(random: Random, weekday: number, week: number): Activity[] {
       }),
     );
     plan.push(
-      app('work', 885, 35 / growth, 95 / growth),
+      app('work', 'create', 885, 35 / growth, 95 / growth),
       site('github.com', 'work', 'create', 990, 10, 30),
     );
     plan.push(site('chatgpt.com', 'ai', 'other', 1_030, 5, 15), feed('youtube', 1_110, 20, 60));
@@ -287,7 +291,8 @@ interface Builder {
   random: Random;
   timeZone: string;
   items: FeedItem[];
-  impressions: Omit<Impression, 'sessionId'>[];
+  /** Every focal visit, fast passes included; only those of MIN_IMPRESSION_MS become impressions. */
+  focal: Omit<Impression, 'sessionId'>[];
   visits: Visit[];
   ids: number;
 }
@@ -313,15 +318,15 @@ function addVisits(
   interruptible: boolean,
 ) {
   const { random } = builder;
-  const mode = 'mode' in activity ? activity.mode : DESKTOP_MODE_BY_CATEGORY[activity.category];
+  const { mode } = activity;
   let at = from;
   while (at < to) {
     const end = Math.min(to, at + Math.round(between(random, 60_000, 240_000)));
     const wall = end - at;
-    const attended = source === 'desktop' ? wall : Math.round(wall * between(random, 0.88, 1));
+    const attended = source === 'desktop' ? wall : Math.round(wall * between(random, 0.95, 1));
     const side =
       mode === 'create' || mode === 'deep_read'
-        ? Math.round(attended * between(random, 0, 0.15))
+        ? Math.round(attended * between(random, 0, 0.06))
         : 0;
     const visit: Visit = {
       id: nextId(builder, 'v'),
@@ -329,18 +334,23 @@ function addVisits(
       day: dayKey(at, builder.timeZone),
       startedAt: at,
       endedAt: end,
-      msByMode: modeRecord({ [mode]: attended - side }),
+      segments: [{ mode, startedAt: at, endedAt: at + attended - side }],
       source,
     };
-    visit.msByMode.other += side;
+    if (side > 0)
+      visit.segments.push({
+        mode: 'other',
+        startedAt: at + attended - side,
+        endedAt: at + attended,
+      });
     if ('domain' in activity) visit.domain = activity.domain;
     if ('wordBucket' in activity && activity.wordBucket !== undefined)
       visit.wordBucket = activity.wordBucket;
     if ('topic' in activity && activity.topic !== undefined) visit.topic = activity.topic;
     builder.visits.push(visit);
     at = end;
-    if (interruptible && at < to && random() < 0.3) {
-      const back = Math.min(to, at + Math.round(between(random, 20_000, 90_000)));
+    if (interruptible && at < to && random() < 0.2) {
+      const back = Math.min(to, at + Math.round(between(random, 15_000, 50_000)));
       addVisits(builder, INTERRUPTION, at, back, 'browser', false);
       at = back;
     }
@@ -355,14 +365,16 @@ function addFeed(builder: Builder, platform: Platform, from: number, to: number)
   while (at < to) {
     const roll = random();
     const seconds =
-      roll < 0.42
-        ? between(random, 1, 3)
-        : roll < 0.8
-          ? between(random, 3, profile.holdSeconds)
-          : between(random, profile.holdSeconds, profile.holdSeconds * 4);
+      roll < 0.1
+        ? between(random, 0.3, 0.95)
+        : roll < 0.42
+          ? between(random, 1, 3)
+          : roll < 0.8
+            ? between(random, 3, profile.holdSeconds)
+            : between(random, profile.holdSeconds, profile.holdSeconds * 4);
     const attendedMs = Math.round(seconds * 1_000);
     const endedAt = Math.min(to, at + attendedMs + Math.round(between(random, 0, 400)));
-    if (endedAt - at < 1_000) break;
+    if (endedAt <= at) break;
     const key: ItemKey = `${platform}:${nextId(builder, 'p')}`;
     const item: FeedItem = {
       key,
@@ -374,10 +386,11 @@ function addFeed(builder: Builder, platform: Platform, from: number, to: number)
       firstSeenAt: at,
     };
     builder.items.push(item);
-    builder.impressions.push({
+    builder.focal.push({
       id: nextId(builder, 'i'),
       itemKey: key,
       platform,
+      source: item.source,
       day: dayKey(at, builder.timeZone),
       startedAt: at,
       endedAt,
@@ -397,7 +410,7 @@ export function generateSyntheticData(options: Partial<SyntheticOptions> = {}): 
     random: seededRandom(seed),
     timeZone,
     items: [],
-    impressions: [],
+    focal: [],
     visits: [],
     ids: 0,
   };
@@ -424,7 +437,7 @@ export function generateSyntheticData(options: Partial<SyntheticOptions> = {}): 
       cursor = to;
     }
   });
-  const groups = sessionise(builder.impressions);
+  const groups = sessionise(builder.focal);
   const sessionOf = new Map(
     groups.flatMap(({ session, impressionIds }) => impressionIds.map((id) => [id, session.id])),
   );
@@ -432,10 +445,10 @@ export function generateSyntheticData(options: Partial<SyntheticOptions> = {}): 
     timeZone,
     days: dayKeys,
     items: builder.items,
-    impressions: builder.impressions.map((impression) => ({
-      ...impression,
-      sessionId: sessionOf.get(impression.id) ?? impression.id,
-    })),
+    impressions: builder.focal.flatMap((visit) => {
+      const sessionId = sessionOf.get(visit.id);
+      return sessionId === undefined ? [] : [{ ...visit, sessionId }];
+    }),
     sessions: groups.map((group) => group.session),
     visits: builder.visits,
   };
