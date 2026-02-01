@@ -18,7 +18,6 @@ const SHORT_PAGE = `<!doctype html><title>Short</title>
 test('a server session records a clip, the service analyses it and the dashboard shows it', async ({
   context,
   worker,
-  extensionId,
   openPage,
 }) => {
   await setSettings(worker, {
@@ -35,21 +34,14 @@ test('a server session records a clip, the service analyses it and the dashboard
   await short.goto('https://www.youtube.com/shorts/e2eClip01');
   await short.bringToFront();
 
-  // The popup opens in its own window, so the Short stays the active tab, as when the
-  // toolbar popup is open. Clicking the real toolbar button is not possible headless.
-  const popupOpened = context.waitForEvent('page');
-  await worker.evaluate(async (id) => {
-    await chrome.windows.create({
-      url: `chrome-extension://${id}/popup.html`,
-      type: 'popup',
-      focused: false,
-    });
-  }, extensionId);
-  const popup = await popupOpened;
+  // The popup page sits in a background tab of the same window, so the Short stays the active
+  // tab, as it is while the toolbar popup is open. The real toolbar button can't be clicked
+  // headless. One window keeps "last focused window" unambiguous on every platform.
+  const popup = await openPage('popup.html');
   await worker.evaluate(async () => {
-    const [browserWindow] = await chrome.windows.getAll({ windowTypes: ['normal'] });
-    if (browserWindow?.id === undefined) throw new Error('The browser window is gone.');
-    await chrome.windows.update(browserWindow.id, { focused: true });
+    const [tab] = await chrome.tabs.query({ url: 'https://www.youtube.com/shorts/*' });
+    if (tab?.id === undefined) throw new Error('The Short tab is gone.');
+    await chrome.tabs.update(tab.id, { active: true });
   });
 
   await popup.getByRole('button', { name: /Start session/ }).click();
