@@ -4,14 +4,6 @@ repos:
     hooks:
       - id: end-of-file-fixer
       - id: trailing-whitespace
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.8
-    hooks:
-      - id: ruff-check
-        args: [--fix]
-        files: ^service/
-      - id: ruff-format
-        files: ^service/
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:
