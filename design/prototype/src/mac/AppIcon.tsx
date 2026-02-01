@@ -10,8 +10,8 @@ import { arc } from 'd3-shape';
 const SQUIRCLE = 'M924.0 512.0L923.6 650.4L922.6 694.5L920.8 726.3L918.3 751.9L915.1 773.7L911.2 792.6L906.4 809.3L901.0 824.2L894.7 837.7L887.6 849.8L879.6 860.8L870.7 870.7L860.8 879.6L849.8 887.6L837.7 894.7L824.2 901.0L809.3 906.4L792.6 911.2L773.7 915.1L751.9 918.3L726.3 920.8L694.5 922.6L650.4 923.6L512.0 924.0L373.6 923.6L329.5 922.6L297.7 920.8L272.1 918.3L250.3 915.1L231.4 911.2L214.7 906.4L199.8 901.0L186.3 894.7L174.2 887.6L163.2 879.6L153.3 870.7L144.4 860.8L136.4 849.8L129.3 837.7L123.0 824.2L117.6 809.3L112.8 792.6L108.9 773.7L105.7 751.9L103.2 726.3L101.4 694.5L100.4 650.4L100.0 512.0L100.4 373.6L101.4 329.5L103.2 297.7L105.7 272.1L108.9 250.3L112.8 231.4L117.6 214.7L123.0 199.8L129.3 186.3L136.4 174.2L144.4 163.2L153.3 153.3L163.2 144.4L174.2 136.4L186.3 129.3L199.8 123.0L214.7 117.6L231.4 112.8L250.3 108.9L272.1 105.7L297.7 103.2L329.5 101.4L373.6 100.4L512.0 100.0L650.4 100.4L694.5 101.4L726.3 103.2L751.9 105.7L773.7 108.9L792.6 112.8L809.3 117.6L824.2 123.0L837.7 129.3L849.8 136.4L860.8 144.4L870.7 153.3L879.6 163.2L887.6 174.2L894.7 186.3L901.0 199.8L906.4 214.7L911.2 231.4L915.1 250.3L918.3 272.1L920.8 297.7L922.6 329.5L923.6 373.6Z';
 
 const LOOKS = {
-  light: { top: '#fdfcf9', bottom: '#e8e4db', track: '#dcd7cc', ink: '#1d1d1b', arcs: ['#496fbd', '#2c4a32', '#956e04'], edge: 'rgba(255,255,255,0.9)' },
-  dark: { top: '#34332f', bottom: '#151513', track: '#3d3c38', ink: '#f3f1ea', arcs: ['#7180dd', '#99ba93', '#c3b338'], edge: 'rgba(255,255,255,0.16)' },
+  light: { top: '#fdfcf9', bottom: '#e8e4db', track: '#dcd7cc', ink: '#1d1d1b', arcs: ['#496fbd', '#657c61', '#947100'], edge: 'rgba(255,255,255,0.9)' },
+  dark: { top: '#34332f', bottom: '#151513', track: '#3d3c38', ink: '#f3f1ea', arcs: ['#6c90e6', '#a5c39d', '#dfb446'], edge: 'rgba(255,255,255,0.16)' },
 } as const;
 
 // Shares of the ring, clockwise from 12 o'clock: Create, Deep read, Learn, then track.
@@ -25,8 +25,8 @@ const ring = arc<{ a0: number; a1: number }>()
   .endAngle((d) => d.a1);
 
 const smallRing = arc<{ a0: number; a1: number }>()
-  .innerRadius(170)
-  .outerRadius(320)
+  .innerRadius(190)
+  .outerRadius(330)
   .cornerRadius(30)
   .startAngle((d) => d.a0)
   .endAngle((d) => d.a1);
@@ -58,8 +58,9 @@ function IconSvg({ size, look, grid, title }: { size: number; look: 'light' | 'd
   const id = useId().replace(/:/g, '');
   const c = LOOKS[look];
   const { arcs, track } = segments();
-  // At 16 and 32 px the mark's bars read as a menu icon, so the small sizes are just the ring: one
-  // arc for the active share and one for the rest, drawn thicker.
+  // At 16 and 32 px the mark's three bars read as a menu icon, so the small sizes draw a thicker ring
+  // (one arc for the active share in the Create colour, one for the rest) around a single dot in the
+  // Learn colour: the smallest mark that still reads as "a day, mostly yours". Colours are palette tokens.
   const small = size <= 32;
   const active = SHARES.reduce((a, s) => a + s, 0) * 2 * Math.PI;
   return (
@@ -87,6 +88,7 @@ function IconSvg({ size, look, grid, title }: { size: number; look: 'light' | 'd
         <g transform="translate(512 512)">
           <path d={smallRing({ a0: active + 0.12, a1: 2 * Math.PI - 0.12 }) ?? ''} fill={c.track} />
           <path d={smallRing({ a0: 0.12, a1: active - 0.12 }) ?? ''} fill={c.arcs[0]} />
+          <circle r="96" fill={c.arcs[2]} />
         </g>
       ) : (
         <g transform="translate(512 512)">

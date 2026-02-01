@@ -25,7 +25,11 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
     <div className="page">
       <PageHeader
         title="Limits"
-        sub="Limits you set on sites and features, and the focus timer. A blocked page asks for a short pause and always lets you in for 5 minutes."
+        sub={
+          apps
+            ? 'Limits you set on apps, sites and features, and the focus timer. Hidden apps come back when the timer ends; a blocked page always lets you in for 5 minutes.'
+            : 'Limits you set on sites and features, and the focus timer. A blocked page asks for a short pause and always lets you in for 5 minutes.'
+        }
       />
 
       <section className="focus-effects" aria-labelledby="effects-title">
@@ -191,7 +195,7 @@ function AddRule({ open, onClose, onAdd }: { open: boolean; onClose: () => void;
   const [active, setActive] = useState(0);
   const matches = SITES.filter((s) => s.domain.includes(domain.trim().toLowerCase()) && s.domain !== domain).slice(0, 6);
   const valid = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain.trim());
-  const rule: SiteRule = { id: 'n' + Date.now(), domain: domain.trim(), kind, minutes: Number(mins), days, from, to, overrides: 0, inFocusSessions: inFocus, since: 'Dec 19' };
+  const rule: SiteRule = { id: 'n' + Date.now(), domain: domain.trim(), kind, minutes: Number(mins), days, from, to, overrides: 0, inFocusSessions: inFocus, since: '19 Dec' };
   return (
     <Dialog
       open={open}
@@ -331,7 +335,7 @@ export function BlockPage({ variant }: { variant: 'site' | 'reels' }) {
         <SiteIcon domain={reels ? 'instagram.com' : 'x.com'} size={32} />
         <h1 className="blockpage-title">{reels ? 'Reels are off.' : 'x.com is paused until 12:00.'}</h1>
         <p className="blockpage-body">
-          {reels ? 'Your messages and posts still work.' : 'Your weekday morning schedule, set on Nov 30.'}
+          {reels ? 'Your messages and posts still work.' : 'Your weekday morning schedule, set on 30 Nov.'}
         </p>
 
         <div className="breath" aria-live="polite">
