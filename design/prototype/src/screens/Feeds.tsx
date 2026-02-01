@@ -121,7 +121,7 @@ function InsightCard({ p }: { p: Platform }) {
           </span>
         ) : (
           <span className="insight-meta num">
-            {percent(p.chosen)} chosen · {p.posts} posts
+            {p.posts} posts · {p.sessions} {p.sessions === 1 ? 'session' : 'sessions'}
           </span>
         )}
         <a className="more-link" href={href('/feeds/' + p.id)} aria-label={p.name + ' details'}>
@@ -293,8 +293,7 @@ function CreatorsDrill() {
           </p>
         </div>
       </section>
-      <div className="drill-grid">
-        <div className="panel">
+      <div className="panel">
           <h2 className="panel-title">Top 5 by time</h2>
           <BarList
             label="Top creators by minutes"
@@ -310,7 +309,6 @@ function CreatorsDrill() {
               value: c.minutes,
             }))}
           />
-        </div>
       </div>
       <Notice title="Handles are kept for 30 days">They’re stored only to work out this list, and are deleted with the rest of the raw events. Weekly totals stay.</Notice>
     </div>
