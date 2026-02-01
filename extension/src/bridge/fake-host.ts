@@ -128,8 +128,9 @@ export class FakeHost implements NativePort {
         const fresh = ids.filter(
           (id) => this.events.some((e) => e.id === id) && !this.acked.has(id),
         );
+        const before = this.acked.size;
         for (const id of fresh) this.acked.add(id);
-        return { type: 'acked', count: fresh.length };
+        return { type: 'acked', count: this.acked.size - before };
       }
       case 'rollups': {
         let stored = 0;
