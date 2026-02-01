@@ -41,3 +41,6 @@ coverage/
 *.dump
 data/
 !service/src/neuralfeed/data/
+
+# Last perf run (scripts/perf, vitest bench); baselines live in perf/baselines.json
+perf/results/

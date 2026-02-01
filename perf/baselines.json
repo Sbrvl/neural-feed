@@ -1,0 +1,17 @@
+{
+  "bench": {
+    "ingest-50-event-batch": {
+      "p95Ms": 5.896,
+      "medianMs": 4.025
+    },
+    "rollup-rebuild-20k-day": {
+      "p95Ms": 104.778,
+      "medianMs": 100.281
+    },
+    "classify-one-text": {
+      "p95Ms": 0.076,
+      "medianMs": 0.021
+    }
+  },
+  "size": {}
+}
