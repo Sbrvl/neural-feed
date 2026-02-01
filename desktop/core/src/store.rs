@@ -175,6 +175,138 @@ impl Store {
         })
         .collect()
     }
+
+    /// Every recorded span that overlaps `from` to `to` (ms), oldest first, with whether the
+    /// extension has acknowledged it. The window builds the days the extension hasn't rolled up
+    /// from these.
+    pub fn events_between(&self, from: i64, to: i64) -> Result<Vec<RecordedSpan>> {
+        let mut statement = self.conn.prepare_cached(
+            "SELECT id, app_category, mode, started_at, ended_at, acked_at IS NOT NULL FROM events
+             WHERE ended_at > ?1 AND started_at < ?2 ORDER BY started_at",
+        )?;
+        let rows = statement.query_map([from, to], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, bool>(5)?,
+            ))
+        })?;
+        rows.map(|row| {
+            let (id, category, mode, started_at, ended_at, acked) = row?;
+            Ok(RecordedSpan {
+                event: DesktopAppEvent {
+                    event_type: EventType::App,
+                    id,
+                    app_category: parse(&category, "category")?,
+                    mode: parse(&mode, "mode")?,
+                    started_at,
+                    ended_at,
+                },
+                acked,
+            })
+        })
+        .collect()
+    }
+
+    /// Changes each time another connection (the native host) commits, so the app can tell the
+    /// window that the browser sent something without being told.
+    pub fn data_version(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("PRAGMA data_version", [], |row| row.get(0))?)
+    }
+
+    /// Deletes everything: the app's spans, what the browser sent, the shared config and queued
+    /// notifications, and takes a new store id. The extension is told to delete its copy the next
+    /// time it connects (`hello` answers `wipeRequested`), until it sends `wipe`.
+    pub fn wipe_all(&mut self) -> Result<()> {
+        let store_id = random_id();
+        let tx = self.conn.transaction()?;
+        tx.execute_batch(
+            "DELETE FROM events; DELETE FROM rollups; DELETE FROM summaries;
+             DELETE FROM browser_config; DELETE FROM notifications;
+             DELETE FROM meta WHERE key = 'extension_seen_at';
+             INSERT OR REPLACE INTO meta (key, value) VALUES ('wipe_requested', '1');",
+        )?;
+        tx.execute(
+            "UPDATE meta SET value = ?1 WHERE key = 'store_id'",
+            [&store_id],
+        )?;
+        tx.commit()?;
+        self.store_id = store_id;
+        Ok(())
+    }
+
+    /// Whether the user deleted everything in the app and the extension hasn't deleted its copy.
+    pub fn wipe_requested(&self) -> Result<bool> {
+        Ok(self.meta("wipe_requested")?.is_some())
+    }
+
+    /// Records that the extension said hello, for "Connected" in Settings and first run.
+    pub fn extension_seen(&self, now: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('extension_seen_at', ?1)",
+            [now.to_string()],
+        )?;
+        Ok(())
+    }
+
+    /// When the extension last said hello, if ever since the last wipe.
+    pub fn extension_seen_at(&self) -> Result<Option<i64>> {
+        Ok(self
+            .meta("extension_seen_at")?
+            .and_then(|at| at.parse().ok()))
+    }
+
+    fn meta(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    /// Everything stored, as JSON for the user's export: spans, the browser's rollups and
+    /// summaries, and the shared config. Never more than the store holds.
+    pub fn export(&self) -> Result<serde_json::Value> {
+        let events: Vec<serde_json::Value> = self
+            .events_between(i64::MIN, i64::MAX)?
+            .into_iter()
+            .map(|span| serde_json::to_value(span.event))
+            .collect::<serde_json::Result<_>>()?;
+        let mut statement = self
+            .conn
+            .prepare("SELECT day, data FROM summaries ORDER BY day")?;
+        let summaries = statement
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+            .map(|row| {
+                let (day, data) = row?;
+                Ok(serde_json::json!({ "day": day, "data": serde_json::from_str::<serde_json::Value>(&data)? }))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let config = self.browser_config()?.map(
+            |(revision, config)| serde_json::json!({ "revision": revision, "config": config }),
+        );
+        Ok(serde_json::json!({
+            "events": events,
+            "rollups": self.rollups_between("0000-00-00", "9999-99-99")?,
+            "summaries": summaries,
+            "browserConfig": config,
+        }))
+    }
+}
+
+/// A span the app recorded, and whether the extension has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordedSpan {
+    #[serde(flatten)]
+    pub event: DesktopAppEvent,
+    pub acked: bool,
 }
 
 /// One day's rollup for one scope, as the extension computes it. The app keeps `data` as sent
@@ -396,12 +528,14 @@ impl Store {
 
     /// Forgets everything the browser sent and the shared config, in one transaction, after the
     /// user deleted everything in the extension, and takes a new store id so no copy of the old
-    /// config counts again. The app's own events are its records and stay.
+    /// config counts again. The app's own events are its records and stay. A wipe the app asked
+    /// for is done once the extension sends this.
     pub fn wipe_browser(&mut self) -> Result<()> {
         let store_id = random_id();
         let tx = self.conn.transaction()?;
         tx.execute_batch(
-            "DELETE FROM rollups; DELETE FROM summaries; DELETE FROM browser_config;",
+            "DELETE FROM rollups; DELETE FROM summaries; DELETE FROM browser_config;
+             DELETE FROM meta WHERE key = 'wipe_requested';",
         )?;
         tx.execute(
             "UPDATE meta SET value = ?1 WHERE key = 'store_id'",
@@ -686,6 +820,77 @@ mod tests {
         assert_eq!(q.browser_config().unwrap(), Some((3, config("ext.com"))));
         // The app's next edit builds on the newest revision.
         assert_eq!(q.set_browser_config(&config("b.com")).unwrap(), 4);
+    }
+
+    #[test]
+    fn events_between_overlap_the_range_and_say_if_acked() {
+        let mut q = Store::open_in_memory().unwrap();
+        for (start, end) in [(0, 1_000), (1_000, 2_000), (5_000, 6_000)] {
+            q.push(&event(start, end, Mode::Create)).unwrap();
+        }
+        q.ack(&[event(0, 1_000, Mode::Create).id], 9).unwrap();
+        let got = q.events_between(500, 5_000).unwrap();
+        assert_eq!(
+            got.iter()
+                .map(|s| (s.event.started_at, s.acked))
+                .collect::<Vec<_>>(),
+            vec![(0, true), (1_000, false)],
+            "a span that ends at the range start or starts at its end is outside"
+        );
+    }
+
+    #[test]
+    fn wipe_all_deletes_everything_until_the_extension_wipes_too() {
+        let mut q = Store::open_in_memory().unwrap();
+        q.push(&event(0, 1_000, Mode::Create)).unwrap();
+        q.put_rollups(&[rollup("2026-12-19", "web", false, 1)], 0)
+            .unwrap();
+        q.extension_seen(5).unwrap();
+        assert_eq!(q.extension_seen_at().unwrap(), Some(5));
+        let before = q.store_id().to_owned();
+        assert!(!q.wipe_requested().unwrap());
+
+        q.wipe_all().unwrap();
+        assert!(q.events_between(i64::MIN, i64::MAX).unwrap().is_empty());
+        assert!(q.rollups("2026-12-19").unwrap().is_empty());
+        assert_eq!(q.extension_seen_at().unwrap(), None);
+        assert_ne!(q.store_id(), before);
+        assert!(q.wipe_requested().unwrap());
+
+        q.wipe_browser().unwrap();
+        assert!(!q.wipe_requested().unwrap());
+    }
+
+    #[test]
+    fn export_holds_spans_rollups_summaries_and_config() {
+        let mut q = Store::open_in_memory().unwrap();
+        q.push(&event(0, 1_000, Mode::Create)).unwrap();
+        q.put_rollups(&[rollup("2026-12-19", "web", true, 1)], 0)
+            .unwrap();
+        q.put_summary("2026-12-19", &serde_json::Map::new(), 0)
+            .unwrap();
+        let export = q.export().unwrap();
+        assert_eq!(export["events"][0]["id"], "desktop-0");
+        assert_eq!(export["rollups"][0]["scope"], "web");
+        assert_eq!(export["summaries"][0]["day"], "2026-12-19");
+        assert!(export["browserConfig"].is_null());
+    }
+
+    #[test]
+    fn data_version_moves_when_another_connection_commits() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("store.sqlite3");
+        let app = Store::open(&path).unwrap();
+        let host = Store::open(&path).unwrap();
+        let before = app.data_version().unwrap();
+        app.push(&event(0, 1_000, Mode::Create)).unwrap();
+        assert_eq!(
+            app.data_version().unwrap(),
+            before,
+            "its own writes don't count"
+        );
+        host.push(&event(1_000, 2_000, Mode::Create)).unwrap();
+        assert_ne!(app.data_version().unwrap(), before);
     }
 
     #[test]

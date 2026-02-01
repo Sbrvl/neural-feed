@@ -35,8 +35,9 @@ pub fn today(recorder: State<'_, Arc<Recorder>>, since: i64) -> AppResult<Today>
     let now = now_ms();
     let mut by_mode = recorder.store.lock()?.totals_since(since)?;
     let current = recorder.sessionizer.lock()?.current();
-    if let Some((mode, started_at, last_at)) = current {
-        *by_mode.entry(mode).or_default() += (last_at - started_at.max(since)).max(0);
+    if let Some(open) = &current {
+        *by_mode.entry(open.mode).or_default() +=
+            (open.ended_at - open.started_at.max(since)).max(0);
     }
     let (paused_until, focus_until) = {
         let settings = recorder.settings.lock()?;
@@ -45,7 +46,7 @@ pub fn today(recorder: State<'_, Arc<Recorder>>, since: i64) -> AppResult<Today>
     };
     Ok(Today {
         by_mode,
-        current: current.map(|(mode, _, _)| mode),
+        current: current.map(|open| open.mode),
         paused_until,
         focus_until,
         notices: recorder.notices.clone(),
