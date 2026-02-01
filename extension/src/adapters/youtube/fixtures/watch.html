@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <ytd-watch-flexy role="main" video-id="WATCHVIDEO1">
+      <div id="columns">
+        <div id="primary">
+          <ytd-player><video></video></ytd-player>
+          <ytd-watch-metadata>
+            <h1><yt-formatted-string>A long talk about bridges</yt-formatted-string></h1>
+            <ytd-video-owner-renderer>
+              <a href="/@BridgeTalks">Bridge Talks</a>
+            </ytd-video-owner-renderer>
+            <ytd-text-inline-expander id="description-inline-expander">
+              <tp-yt-paper-button id="expand">...more</tp-yt-paper-button>
+            </ytd-text-inline-expander>
+          </ytd-watch-metadata>
+        </div>
+        <div id="secondary">
+          <ytd-ad-slot-renderer>
+            <ytd-in-feed-ad-layout-renderer>
+              <a href="https://ads.example.test/sidebar">Synthetic sidebar ad</a>
+              <span>Sponsored</span>
+            </ytd-in-feed-ad-layout-renderer>
+          </ytd-ad-slot-renderer>
+          <yt-lockup-view-model>
+            <a href="/watch?v=LIVESIDEBAR">
+              <yt-thumbnail-badge-view-model>
+                <badge-shape role="img"><div aria-hidden="true">LIVE</div></badge-shape>
+              </yt-thumbnail-badge-view-model>
+            </a>
+            <h3>Live now: a bridge cam</h3>
+          </yt-lockup-view-model>
+          <yt-lockup-view-model>
+            <a href="/shorts/SIDEBARSHO1"></a>
+            <h3>Up next: rope bridges</h3>
+            <a href="/@SideChannel">Side Channel</a>
+          </yt-lockup-view-model>
+        </div>
+      </div>
+    </ytd-watch-flexy>
+  </body>
+</html>
