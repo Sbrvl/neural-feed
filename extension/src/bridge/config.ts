@@ -32,11 +32,15 @@ export interface BrowserConfig {
   featureBlocks: Record<SwitchId, boolean>;
 }
 
-/** The last revision both sides agreed on, and the config at it (canonical JSON). */
-export const configSyncItem = storage.defineItem<{ revision: number; synced: string }>(
-  'local:desktopConfigSync',
-  { fallback: { revision: 0, synced: '' } },
-);
+/**
+ * The last revision both sides agreed on, the config at it (canonical JSON), and the app store
+ * that revision belongs to.
+ */
+export const configSyncItem = storage.defineItem<{
+  revision: number;
+  synced: string;
+  storeId: string;
+}>('local:desktopConfigSync', { fallback: { revision: 0, synced: '', storeId: '' } });
 
 /** The stored items a config is made of; a change to any of them is sent to the app. */
 export const CONFIG_ITEMS = [rulesItem, switchesItem, focusListItem, trackingSettings] as const;
@@ -164,10 +168,10 @@ export function createConfigSync(now: () => number) {
     /** Asks for the app's config once per connection; after that, sends local edits. */
     async check(connection: Connection): Promise<void> {
       if (appRevision !== null) return serial(() => pushIfChanged(connection));
-      const { revision } = await configSyncItem.getValue();
+      const { revision, storeId } = await configSyncItem.getValue();
       await connection.request({
         type: 'config',
-        ...(revision > 0 && { sinceRevision: revision }),
+        ...(revision > 0 && { sinceRevision: revision, storeId }),
       });
     },
 
@@ -181,7 +185,13 @@ export function createConfigSync(now: () => number) {
       return serial(async () => {
         // Nothing goes out until this config is in place: a half-applied one is no local edit.
         appRevision = null;
-        const state = await configSyncItem.getValue();
+        let state = await configSyncItem.getValue();
+        if (state.storeId !== message.storeId) {
+          // Another app store (reset or reinstalled): its revisions start again, and the app
+          // wins. Its config is adopted below; an empty one gets this extension's.
+          state = { revision: 0, synced: '', storeId: message.storeId };
+          await configSyncItem.setValue(state);
+        }
         if (message.type === 'config' && message.revision >= state.revision) {
           const local = await readLocalConfig();
           const remote = fromWire(message, local);
@@ -190,7 +200,11 @@ export function createConfigSync(now: () => number) {
           // Our own edit coming back is already here, and a later one may be too.
           if (!ours && text !== canonical(local)) await applyConfig(remote, now());
           // Recorded only once applied, so a worker stopped halfway applies it again next time.
-          await configSyncItem.setValue({ revision: message.revision, synced: text });
+          await configSyncItem.setValue({
+            revision: message.revision,
+            synced: text,
+            storeId: message.storeId,
+          });
         }
         appRevision = message.revision;
         await pushIfChanged(connection);

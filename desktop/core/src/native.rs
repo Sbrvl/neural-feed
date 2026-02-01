@@ -12,8 +12,9 @@
 //! - `rollups {rollups: [{day, scope, closed, data}]}` -> `stored {stored, frozen}`. Keyed by day
 //!   and scope; the current day is re-sent as it grows; a closed day is frozen.
 //! - `summary {day, data}` -> `stored {stored: 1, frozen: 0}`: a raw-free summary of a day.
-//! - `config {sinceRevision?}` -> `config {revision, settings, siteRules, featureBlocks}`, or
-//!   `unchanged {revision}` when the extension already has it.
+//! - `config {sinceRevision?, storeId?}` -> `config {revision, storeId, settings, siteRules,
+//!   featureBlocks}`, or `unchanged {revision, storeId}` when the extension already has it. The
+//!   store id is random per database, so a reset or reinstalled app is told apart by it.
 //! - `putConfig {revision, settings, siteRules, featureBlocks}` -> `config {...}`: a config edited
 //!   in the extension, stored only when `revision` is higher than the app's (last writer wins by
 //!   revision; on a tie the app's copy stays). The answer is the config that won.
@@ -75,6 +76,8 @@ pub enum Request {
     },
     Config {
         since_revision: Option<i64>,
+        /// The store the extension last synced with; another store's revisions don't count.
+        store_id: Option<String>,
     },
     #[serde(rename = "putConfig")]
     PutConfig {
@@ -108,11 +111,13 @@ pub enum Response {
     },
     Config {
         revision: i64,
+        store_id: String,
         #[serde(flatten)]
         config: BrowserConfig,
     },
     Unchanged {
         revision: i64,
+        store_id: String,
     },
     Error {
         code: ErrorCode,
@@ -268,17 +273,28 @@ impl Session {
                     frozen: 0,
                 }
             }
-            Request::Config { since_revision } => match store.browser_config()? {
-                Some((revision, config)) if since_revision != Some(revision) => {
-                    self.sent_revision = Some(revision);
-                    Response::Config { revision, config }
+            Request::Config {
+                since_revision,
+                store_id,
+            } => {
+                let same_store = store_id.is_none_or(|id| id == store.store_id());
+                let store_id = store.store_id().to_owned();
+                match store.browser_config()? {
+                    Some((revision, config)) if since_revision != Some(revision) || !same_store => {
+                        self.sent_revision = Some(revision);
+                        Response::Config {
+                            revision,
+                            store_id,
+                            config,
+                        }
+                    }
+                    current => {
+                        let revision = current.map_or(0, |(revision, _)| revision);
+                        self.sent_revision = Some(revision);
+                        Response::Unchanged { revision, store_id }
+                    }
                 }
-                current => {
-                    let revision = current.map_or(0, |(revision, _)| revision);
-                    self.sent_revision = Some(revision);
-                    Response::Unchanged { revision }
-                }
-            },
+            }
             Request::PutConfig { revision, .. } if revision < 1 => {
                 error(ErrorCode::Invalid, "a config revision starts at 1")
             }
@@ -286,7 +302,11 @@ impl Session {
                 config.validate()?;
                 let (revision, config) = store.put_browser_config(revision, &config)?;
                 self.sent_revision = Some(revision);
-                Response::Config { revision, config }
+                Response::Config {
+                    revision,
+                    store_id: store.store_id().to_owned(),
+                    config,
+                }
             }
         })
     }
@@ -299,7 +319,11 @@ impl Session {
         Ok(match store.browser_config()? {
             Some((revision, config)) if revision > sent => {
                 self.sent_revision = Some(revision);
-                Some(Response::Config { revision, config })
+                Some(Response::Config {
+                    revision,
+                    store_id: store.store_id().to_owned(),
+                    config,
+                })
             }
             _ => None,
         })
@@ -678,16 +702,31 @@ mod tests {
             None,
             "no push before the extension asks"
         );
+        let store_id = store.store_id().to_owned();
         let first = session.handle(&mut store, br#"{"type":"config"}"#, 0);
         assert_eq!(
             first,
             Response::Config {
                 revision: 1,
+                store_id: store_id.clone(),
                 config: config.clone()
             }
         );
-        let again = session.handle(&mut store, br#"{"type":"config","sinceRevision":1}"#, 0);
-        assert_eq!(again, Response::Unchanged { revision: 1 });
+        let request = json!({"type": "config", "sinceRevision": 1, "storeId": store_id});
+        let again = session.handle(&mut store, request.to_string().as_bytes(), 0);
+        assert_eq!(
+            again,
+            Response::Unchanged {
+                revision: 1,
+                store_id: store_id.clone()
+            }
+        );
+        // The same revision of another store is not this config.
+        let other = br#"{"type":"config","sinceRevision":1,"storeId":"another"}"#;
+        assert!(matches!(
+            session.handle(&mut store, other, 0),
+            Response::Config { revision: 1, .. }
+        ));
         assert_eq!(session.pending_push(&store).unwrap(), None);
 
         store.set_browser_config(&config).unwrap();
@@ -695,6 +734,7 @@ mod tests {
             session.pending_push(&store).unwrap(),
             Some(Response::Config {
                 revision: 2,
+                store_id: store_id.clone(),
                 config
             })
         );
@@ -702,10 +742,16 @@ mod tests {
 
         let wire = serde_json::to_value(Outgoing {
             v: 1,
-            response: &Response::Unchanged { revision: 2 },
+            response: &Response::Unchanged {
+                revision: 2,
+                store_id: "s1".into(),
+            },
         })
         .unwrap();
-        assert_eq!(wire, json!({"v": 1, "type": "unchanged", "revision": 2}));
+        assert_eq!(
+            wire,
+            json!({"v": 1, "type": "unchanged", "revision": 2, "storeId": "s1"})
+        );
     }
 
     #[test]
@@ -724,7 +770,10 @@ mod tests {
                 json!({"type": "pull"}),
             ],
         );
-        assert_eq!(out[0], json!({"v": 1, "type": "unchanged", "revision": 0}));
+        assert_eq!(
+            out[0],
+            json!({"v": 1, "type": "unchanged", "revision": 0, "storeId": store.store_id()})
+        );
         assert_eq!(out[1]["type"], "config");
         assert_eq!(out[1]["revision"], 1);
         assert_eq!(out[1]["siteRules"][0]["domain"], "a.com");
@@ -743,6 +792,7 @@ mod tests {
     fn config_wire_shape() {
         let response = Response::Config {
             revision: 3,
+            store_id: "s1".into(),
             config: BrowserConfig {
                 settings: json!({"scope": "whole_browser"})
                     .as_object()
@@ -758,7 +808,7 @@ mod tests {
                 response: &response
             })
             .unwrap(),
-            json!({"v": 1, "type": "config", "revision": 3, "settings": {"scope": "whole_browser"},
+            json!({"v": 1, "type": "config", "revision": 3, "storeId": "s1", "settings": {"scope": "whole_browser"},
                    "siteRules": [{"domain": "example.com"}], "featureBlocks": {"instagram.reels": true}})
         );
     }

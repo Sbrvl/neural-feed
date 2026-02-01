@@ -98,10 +98,10 @@ describe('Connection', () => {
     const { connection, configs } = connect(port);
     const pending = connection.request({ type: 'ack', ids: ['a'] });
     await sent(port);
-    port.say({ v: 1, type: 'unchanged', revision: 4 });
+    port.say({ v: 1, type: 'unchanged', revision: 4, storeId: 's1' });
     port.say({ v: 1, type: 'acked', count: 1 });
     await expect(pending).resolves.toEqual({ type: 'acked', count: 1 });
-    expect(configs).toEqual([{ type: 'unchanged', revision: 4 }]);
+    expect(configs).toEqual([{ type: 'unchanged', revision: 4, storeId: 's1' }]);
   });
 
   it('ignores malformed messages from the host', async () => {
@@ -143,6 +143,7 @@ describe('config caps', () => {
       HostMessageSchema.safeParse({
         type: 'config',
         revision: 1,
+        storeId: 's1',
         settings: {},
         siteRules,
         featureBlocks,
