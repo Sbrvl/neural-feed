@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { DAYWEEK, WEEK, WEEK_DAYS, TOPICS, MODES, modeColor } from '../data';
+import { DAYWEEK, WEEK, WEEK_DAYS, TOPICS, MODES, SCOPE_LABEL, modeColor } from '../data';
 import { minutes, percent } from '../format';
 import { Mark } from '../icons';
 import { Segmented, Switch, Button, useToast } from '../ui';
@@ -81,10 +81,10 @@ function ShareCard({ format, showTopics }: { format: Format; showTopics: boolean
           <Mark size={28} />
           NeuralFeed
         </span>
-        <span className="sharecard-week num">Week 50 · {WEEK.label}, 2026</span>
+        <span className="sharecard-week num">Week {WEEK.number} · {WEEK.label}, 2026</span>
       </header>
       <div className="sharecard-hero">
-        <p className="sharecard-label">Active share</p>
+        <p className="sharecard-label">Active share · {SCOPE_LABEL.browser}</p>
         <p className="sharecard-figure">{percent(DAYWEEK.active)}</p>
         <p className="sharecard-sub">of {minutes(total)} on screen went to creating, deep reading and learning.</p>
       </div>
@@ -114,7 +114,7 @@ function ShareCard({ format, showTopics }: { format: Format; showTopics: boolean
           <dd className="num">{DAYWEEK.focusBlocks}</dd>
         </div>
         <div>
-          <dt>Switches per hour</dt>
+          <dt>Changes of activity an hour</dt>
           <dd className="num">{DAYWEEK.switchesPerHour}</dd>
         </div>
         <div>
