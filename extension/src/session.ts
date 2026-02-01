@@ -44,6 +44,14 @@ export const IDLE: SessionState = {
 /** Survives service-worker restarts; cleared when the browser closes. */
 export const sessionState = storage.defineItem<SessionState>('session:state', { fallback: IDLE });
 
+/**
+ * When the user last deleted their history. Results of clips recorded before it, still in
+ * flight at the time, are dropped instead of stored.
+ */
+export const historyClearedAt = storage.defineItem<number>('local:historyClearedAt', {
+  fallback: 0,
+});
+
 /** Bumped whenever a result is stored, so open pages know to re-read IndexedDB. */
 export const resultsChangedAt = storage.defineItem<number>('session:resultsChangedAt', {
   fallback: 0,

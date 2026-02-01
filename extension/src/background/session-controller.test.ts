@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { demoResult } from '../demo/fixtures';
-import { sessionState } from '../session';
+import { historyClearedAt, sessionState } from '../session';
 import { createSessionController, describeFailure } from './session-controller';
 import type { ControllerDeps } from './session-controller';
 
@@ -169,6 +169,23 @@ describe('session controller', () => {
       capturing: false,
     });
     expect(deps.results.add).toHaveBeenCalledWith(expect.objectContaining({ clipId: 'c' }));
+    expect(deps.closeRecorder).toHaveBeenCalled();
+  });
+
+  it('drops a result that arrives after the user deleted their history', async () => {
+    const { deps, controller } = setup();
+    await historyClearedAt.setValue(500);
+    await controller.analysisResult({
+      source: 'server',
+      sessionId: 's',
+      clipId: 'before-delete',
+      platform: 'tiktok',
+      recordedAt: 400,
+      outcome: { ok: true, result: demoResult('before-delete', 0) },
+      pending: 0,
+      capturing: false,
+    });
+    expect(deps.results.add).not.toHaveBeenCalled();
     expect(deps.closeRecorder).toHaveBeenCalled();
   });
 
