@@ -119,10 +119,10 @@ export function MacWindow({ active, children }: { active: string; children: Reac
 
 /** What the unified toolbar names for each view: the title, then the period it shows. */
 const MAC_TITLES: Record<string, { title: string; sub: string; dated: boolean }> = {
-  today: { title: 'Today', sub: 'Saturday, Dec 19', dated: true },
-  week: { title: 'Week 50', sub: 'Dec 7 – 13', dated: true },
-  sites: { title: 'Sites and apps', sub: 'Dec 7 – 13', dated: true },
-  feeds: { title: 'Feeds', sub: 'Dec 7 – 13', dated: true },
+  today: { title: 'Today', sub: 'Saturday 19 Dec', dated: true },
+  week: { title: 'Week 50', sub: '7 – 13 Dec', dated: true },
+  sites: { title: 'Sites and apps', sub: '7 – 13 Dec', dated: true },
+  feeds: { title: 'Feeds', sub: '7 – 13 Dec', dated: true },
   focus: { title: 'Limits', sub: 'Apps, sites and the focus timer', dated: false },
 };
 

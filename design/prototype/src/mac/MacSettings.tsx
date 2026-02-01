@@ -130,7 +130,7 @@ const PANE_VIEWS: Record<string, () => ReactNode> = {
         <Row label="Banking, health and adult sites">
           <span className="mform-value">Always</span>
         </Row>
-        <Row label="workday.com" note="Added Dec 2">
+        <Row label="workday.com" note="Added 2 Dec">
           <Button size="sm" variant="quiet">
             Remove
           </Button>
