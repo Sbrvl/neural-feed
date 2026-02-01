@@ -21,6 +21,7 @@ describe('serverUrlSchema', () => {
     );
     expect(serverUrlSchema.parse('http://localhost:8000')).toBe('http://localhost:8000');
     expect(serverUrlSchema.parse('http://127.0.0.1:8000/')).toBe('http://127.0.0.1:8000');
+    expect(serverUrlSchema.parse('http://localhost:8000/v1/')).toBe('http://localhost:8000');
   });
 
   it('rejects plain http to other hosts, credentials in the URL and non-URLs', () => {
@@ -60,6 +61,6 @@ describe('loadConnection', () => {
     });
 
     await apiKeySetting.setValue(' ');
-    await expect(loadConnection()).rejects.toThrow('API key');
+    await expect(loadConnection()).resolves.toMatchObject({ apiKey: '' });
   });
 });
