@@ -234,8 +234,14 @@ describe('feature URLs', () => {
     ],
     [
       'feature.linkedin.feed',
-      ['https://www.linkedin.com/feed/', 'https://www.linkedin.com/feed'],
       [
+        'https://www.linkedin.com/feed/',
+        'https://www.linkedin.com/feed',
+        'https://www.linkedin.com/',
+        'https://www.linkedin.com/?trk=nav',
+      ],
+      [
+        'https://www.linkedin.com/jobs/',
         'https://www.linkedin.com/feed/update/urn:li:activity:1/',
         'https://www.linkedin.com/messaging/',
       ],
