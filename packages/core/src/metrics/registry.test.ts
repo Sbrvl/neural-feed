@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SCOPES, type DailyRollup, type Scope } from '../domain';
 import { emptyRollup } from '../rollup/merge';
 import { rollupArb } from '../testing/arbitraries';
-import { computeMetrics, METRICS, MIN_RATE_ATTENDED_MS } from './registry';
+import { chosenForYou, computeMetrics, METRICS, MIN_RATE_ATTENDED_MS } from './registry';
 import { METRIC_IDS } from './types';
 
 const HOUR = 3_600_000;
@@ -115,5 +115,13 @@ describe('METRICS', () => {
         },
       ),
     );
+  });
+});
+
+describe('chosenForYou', () => {
+  it('leaves unknown out of the denominator and is null without labelled time', () => {
+    const ms = { followed: 10, suggested: 20, sponsored: 10, searched: 0, unknown: 60 };
+    expect(chosenForYou(ms)).toBe(0.75);
+    expect(chosenForYou({ ...ms, followed: 0, suggested: 0, sponsored: 0 })).toBeNull();
   });
 });
