@@ -109,7 +109,7 @@ describe('connecting', () => {
       v: 1,
       type: 'hello',
       extensionVersion: '3.0.0',
-      browserId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      browserId: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
     });
     expect(await desktopConnected.getValue()).toBe(true);
     expect(await desktopLastSyncAt.getValue()).toBe(NOW);
