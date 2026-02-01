@@ -2288,7 +2288,7 @@
   }
   .sites-modes-inline {
     display: flex;
-    width: 96px;
+    width: max(4px, calc(var(--share, 1) * 120px));
   }
   .sites td,
   .sites tbody th {
