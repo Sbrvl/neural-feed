@@ -1,5 +1,5 @@
 import { storage } from '@wxt-dev/storage';
-import { dayKey, type DayKey } from '../core/time';
+import { dayKey, type DayKey } from '@neuralfeed/core/time';
 import type { Database } from '../storage/db';
 
 /** Today's attended minutes on a registrable domain, for daily limits. */

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { hashHandle } from '../core/domain';
+import { hashHandle } from '@neuralfeed/core/domain';
 import { FEED_ADAPTERS, feedAdapterFor } from './feed';
 import home from './linkedin/fixtures/foryou.html?raw';
 import { smokeReport } from './smoke';

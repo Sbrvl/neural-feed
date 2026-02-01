@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { DomainSchema } from '../core/domain';
-import { isRegistrableDomain } from '../core/hosts';
-import { addDays, dayKey, minuteOfDay, type DayKey } from '../core/time';
+import { DomainSchema } from '@neuralfeed/core/domain';
+import { isRegistrableDomain } from '@neuralfeed/core/hosts';
+import { addDays, dayKey, minuteOfDay, type DayKey } from '@neuralfeed/core/time';
 
 const EpochMs = z.number().int().nonnegative();
 const LocalTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, { error: 'Expected HH:MM' });

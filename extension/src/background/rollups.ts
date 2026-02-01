@@ -1,7 +1,7 @@
 import { storage } from '@wxt-dev/storage';
-import type { DailyRollup } from '../core/domain';
-import type { RollupSettings } from '../core/rollup/build';
-import { dayKey, type DayKey } from '../core/time';
+import type { DailyRollup } from '@neuralfeed/core/domain';
+import type { RollupSettings } from '@neuralfeed/core/rollup/build';
+import { dayKey, type DayKey } from '@neuralfeed/core/time';
 import type { Database } from '../storage/db';
 import { rebuildDay } from '../storage/repo';
 

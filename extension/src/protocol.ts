@@ -1,6 +1,6 @@
 import { defineExtensionMessaging } from '@webext-core/messaging';
 import type { Platform } from './adapters';
-import type { Batch } from './core/domain';
+import type { Batch } from '@neuralfeed/core/domain';
 import type { ResultSource } from './storage/db';
 import type { UploadOutcome } from './queue';
 import type { SessionState, StopReason } from './session';
