@@ -15,6 +15,7 @@ import {
   type TopicId,
   type Visit,
 } from '../core/domain';
+import { buildDailyRollups, type RollupSettings } from '../core/rollup/build';
 import { addDays, dayKey, dayStart, type DayKey } from '../core/time';
 import type { Database } from './db';
 
@@ -48,7 +49,34 @@ export interface RollupKey {
  * raw data, closed days stay frozen). Runs inside the batch's transaction, so rollups and raw
  * events never disagree; it must await only IndexedDB requests.
  */
-export type RollupRefresher = (tx: IngestTransaction, keys: readonly RollupKey[]) => Promise<void>;
+export type RollupRefresher = (
+  tx: IngestTransaction,
+  keys: readonly RollupKey[],
+  settings: RollupSettings,
+) => Promise<void>;
+
+/**
+ * Rebuilds every rollup of each touched day from all that day's raw records, never patching:
+ * a day's switches and focus blocks span every scope, so its scopes are rebuilt together.
+ */
+export const rebuildDailyRollups: RollupRefresher = async (tx, keys, settings) => {
+  for (const day of new Set(keys.map((key) => key.day))) {
+    const [impressions, sessions, visits, stale] = await Promise.all([
+      tx.objectStore('impressions').index('byDay').getAll(day),
+      tx.objectStore('sessions').index('byDay').getAll(day),
+      tx.objectStore('visits').index('byDay').getAll(day),
+      tx.objectStore('daily').index('byDay').getAllKeys(day),
+    ]);
+    const items = new Map<FeedItem['key'], FeedItem>();
+    for (const key of new Set(impressions.map((impression) => impression.itemKey))) {
+      const item = await tx.objectStore('items').get(key);
+      if (item !== undefined) items.set(key, item);
+    }
+    const rollups = buildDailyRollups(day, { impressions, items, sessions, visits }, settings);
+    await Promise.all(stale.map((key) => tx.objectStore('daily').delete(key)));
+    await Promise.all(rollups.map((rollup) => tx.objectStore('daily').put(rollup)));
+  }
+};
 
 /** Page activity with the category and topic the background settled on; its text is gone. */
 export interface PreparedActivity {
@@ -74,6 +102,8 @@ export interface PreparedBatch {
 export interface RepoDeps {
   now: number;
   timeZone: string;
+  /** Local minute of the user's bedtime, for the rollups' after-bedtime time. */
+  bedtimeMinute: number;
   newId(): string;
   refreshRollups: RollupRefresher;
 }
@@ -294,7 +324,10 @@ export async function writeBatch(
     await tx.objectStore('sessions').put(session);
     touch(session.day);
   }
-  await deps.refreshRollups(tx, [...keys.values()]);
+  await deps.refreshRollups(tx, [...keys.values()], {
+    timeZone: deps.timeZone,
+    bedtimeMinute: deps.bedtimeMinute,
+  });
   await tx.done;
   return { stored: true };
 }
