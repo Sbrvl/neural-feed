@@ -1,0 +1,188 @@
+import { addDays, dayKey, dayStart } from '../core/time';
+import { blockPagePath } from './block-page';
+import { SWITCHES, findFeature, type SwitchId } from './hide';
+import { isBlocked, nextScheduleBoundary } from './rules';
+import type { FocusSession, Override, SiteRule } from './rules';
+
+export interface FocusState {
+  rules: readonly SiteRule[];
+  switches: readonly SwitchId[];
+  overrides: readonly Override[];
+  session: FocusSession | null;
+}
+
+type Rule = chrome.declarativeNetRequest.Rule;
+export type RuleSpec = Omit<Rule, 'id'>;
+export type DnrApi = Pick<
+  typeof chrome.declarativeNetRequest,
+  'getDynamicRules' | 'updateDynamicRules'
+>;
+
+/** Dynamic rule ids this module owns; rules outside the range are left alone. */
+export const FIRST_RULE_ID = 10_000;
+export const LAST_RULE_ID = 19_999;
+
+/** Higher wins: an override beats a feature block, which beats a hide redirect and a site rule. */
+const PRIORITY = { site: 1, hide: 2, feature: 3, allow: 4 } as const;
+const MAIN_FRAME = (): ['main_frame'] => ['main_frame'];
+/** A limit this close to its budget is checked every minute. */
+const NEAR_LIMIT_MINUTES = 5;
+
+const unique = (values: readonly string[]) => [...new Set(values)].sort();
+
+const limitDomains = (rules: readonly SiteRule[]) =>
+  unique(rules.filter((r) => r.enabled && r.kind === 'limit').map((r) => r.domain));
+
+/** Domains whose attended minutes the next sync needs. */
+export function domainsNeedingUsage(state: FocusState): string[] {
+  return limitDomains(state.rules);
+}
+
+/**
+ * The dynamic rules for the current state: redirects for blocked domains (with the reason in
+ * the query, never the URL), hide and feature redirects, and allow rules for active overrides.
+ */
+export function desiredRules(
+  state: FocusState,
+  now: number,
+  timeZone: string,
+  usage: ReadonlyMap<string, number>,
+): RuleSpec[] {
+  const active = state.session && now < state.session.endsAt ? state.session : null;
+  const domains = unique([
+    ...state.rules.filter((r) => r.enabled).map((r) => r.domain),
+    ...(active?.domains ?? []),
+  ]);
+  const site = domains.flatMap((domain): RuleSpec[] => {
+    const decision = isBlocked(
+      domain,
+      now,
+      state.rules,
+      usage.get(domain) ?? 0,
+      [],
+      active,
+      timeZone,
+    );
+    if (!decision.blocked) return [];
+    const path = blockPagePath({ type: 'site', domain, reason: decision.reason });
+    return [
+      {
+        priority: PRIORITY.site,
+        action: { type: 'redirect', redirect: { extensionPath: path } },
+        condition: { requestDomains: [domain], resourceTypes: MAIN_FRAME() },
+      },
+    ];
+  });
+  const switches = SWITCHES.flatMap((s): RuleSpec[] => {
+    if (!state.switches.includes(s.id)) return [];
+    if (s.type === 'hide' && s.redirect)
+      return [
+        {
+          priority: PRIORITY.hide,
+          action: { type: 'redirect', redirect: { url: s.redirect.url } },
+          condition: { regexFilter: s.redirect.regex, resourceTypes: MAIN_FRAME() },
+        },
+      ];
+    if (s.type === 'feature' && s.urlRegex !== undefined)
+      return [
+        {
+          priority: PRIORITY.feature,
+          action: {
+            type: 'redirect',
+            redirect: { extensionPath: blockPagePath({ type: 'feature', feature: s }) },
+          },
+          condition: { regexFilter: s.urlRegex, resourceTypes: MAIN_FRAME() },
+        },
+      ];
+    return [];
+  });
+  const allows = state.overrides.flatMap((o): RuleSpec[] => {
+    if (!(o.at <= now && now < o.until)) return [];
+    const regex = o.feature === undefined ? undefined : findFeature(o.feature)?.urlRegex;
+    if (o.feature !== undefined && regex === undefined) return [];
+    return [
+      {
+        priority: PRIORITY.allow,
+        action: { type: 'allow' },
+        condition:
+          regex === undefined
+            ? { requestDomains: [o.domain], resourceTypes: MAIN_FRAME() }
+            : { regexFilter: regex, resourceTypes: MAIN_FRAME() },
+      },
+    ];
+  });
+  return [...site, ...switches, ...allows];
+}
+
+/** JSON with sorted keys, leaving out values the browser may add or drop (false, undefined). */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value !== null && typeof value === 'object')
+    return `{${Object.entries(value)
+      .filter(([, v]) => v !== undefined && v !== false)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
+      .join(',')}}`;
+  return JSON.stringify(value);
+}
+
+const ruleKey = ({ priority, action, condition }: RuleSpec) =>
+  canonical({ priority, action, condition });
+
+/**
+ * Brings the browser's dynamic rules in our id range to `wanted` with one update that removes
+ * only stale rules and adds only missing ones. Returns how many it removed and added.
+ */
+export async function applyDynamicRules(
+  api: DnrApi,
+  wanted: readonly RuleSpec[],
+): Promise<{ removed: number; added: number }> {
+  const current = (await api.getDynamicRules()).filter(
+    (rule) => rule.id >= FIRST_RULE_ID && rule.id <= LAST_RULE_ID,
+  );
+  const unmatched = new Map(current.map((rule) => [rule.id, ruleKey(rule)]));
+  const missing = wanted.filter((spec) => {
+    const key = ruleKey(spec);
+    const match = [...unmatched].find(([, k]) => k === key);
+    if (match) unmatched.delete(match[0]);
+    return !match;
+  });
+  const removeRuleIds = [...unmatched.keys()];
+  if (missing.length === 0 && removeRuleIds.length === 0) return { removed: 0, added: 0 };
+  const taken = new Set(current.map((rule) => rule.id).filter((id) => !unmatched.has(id)));
+  let next = FIRST_RULE_ID;
+  const addRules = missing.map((spec) => {
+    while (taken.has(next)) next++;
+    if (next > LAST_RULE_ID) throw new RangeError('Too many focus rules');
+    taken.add(next);
+    return { ...spec, id: next };
+  });
+  await api.updateDynamicRules({ removeRuleIds, addRules });
+  return { removed: removeRuleIds.length, added: addRules.length };
+}
+
+/**
+ * When the rules must be computed again: the next schedule boundary, session end, override
+ * expiry, next feed day (limits reset), or a limit check. Usage grows at most a minute per
+ * minute, so a limit is rechecked when it could first come near, then every minute.
+ */
+export function nextCheckAt(
+  state: FocusState,
+  now: number,
+  timeZone: string,
+  usage: ReadonlyMap<string, number>,
+): number | null {
+  const candidates: number[] = [];
+  const boundary = nextScheduleBoundary(state.rules, now, timeZone);
+  if (boundary !== null) candidates.push(boundary);
+  if (state.session && state.session.endsAt > now) candidates.push(state.session.endsAt);
+  for (const o of state.overrides) if (o.until > now) candidates.push(o.until);
+  const limits = state.rules.filter((r) => r.enabled && r.dailyMinutes !== undefined);
+  if (limits.length > 0) candidates.push(dayStart(addDays(dayKey(now, timeZone), 1), timeZone));
+  for (const rule of limits) {
+    const remaining = (rule.dailyMinutes ?? 0) - (usage.get(rule.domain) ?? 0);
+    if (remaining <= 0) continue;
+    candidates.push(now + Math.max(1, remaining - NEAR_LIMIT_MINUTES) * 60_000);
+  }
+  return candidates.length === 0 ? null : Math.min(...candidates);
+}
