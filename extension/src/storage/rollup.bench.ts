@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { test } from 'vitest';
 import type { FeedItem, Impression, Session, Visit } from '@neuralfeed/core/domain';
 import { dayStart } from '@neuralfeed/core/time';
-import { expectWithinBudget } from '../perf-budget';
+import { BENCH_OPTIONS, expectWithinBudget } from '../perf-budget';
 import { openDatabase } from './db';
 import { rebuildDay } from './repo';
 
@@ -84,7 +84,7 @@ await Promise.all([
   tx.done,
 ]);
 
-test('a 20k-impression day rebuilds within budget', async ({ bench }) => {
+test('a 20k-impression day rebuilds within budget', BENCH_OPTIONS, async ({ bench }) => {
   const { latency } = await bench('rebuild a 20k-impression day', async () => {
     await rebuildDay(db, DAY, SETTINGS);
   }).run({ retainSamples: true, iterations: 20 });

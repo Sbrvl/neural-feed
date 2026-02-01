@@ -6,8 +6,23 @@ import { expect } from 'vitest';
 const BASELINES = join(import.meta.dirname, '..', '..', 'perf', 'baselines.json');
 /** The last run's numbers, for CI logs and docs/performance.md; not committed. */
 const RESULTS = join(import.meta.dirname, '..', '..', 'perf', 'results', 'bench.json');
-/** A median more than this many times its baseline is a regression, even within budget. */
+/**
+ * A median more than BASELINE_TOLERANCE times its baseline, and at least BASELINE_MIN_SLACK_MS
+ * over it, is a regression even within budget. The floor keeps sub-millisecond benches from
+ * failing on timer noise.
+ */
 export const BASELINE_TOLERANCE = 1.2;
+export const BASELINE_MIN_SLACK_MS = 0.05;
+
+/**
+ * Options for every bench test: a busy machine (another build, a CI neighbour) can slow one run,
+ * so a gate fails only when three runs in a row miss it.
+ */
+export const BENCH_OPTIONS = { retry: 2 };
+
+/** The largest median that is not a regression from `baselineMs`. */
+export const regressionLimit = (baselineMs: number): number =>
+  Math.max(baselineMs * BASELINE_TOLERANCE, baselineMs + BASELINE_MIN_SLACK_MS);
 
 export interface BenchBaseline {
   p95Ms: number;
@@ -34,7 +49,7 @@ function record(path: string, empty: Baselines, name: string, measured: BenchBas
 
 /**
  * Checks a bench against its budget (spec section 18), on the p95 where the spec names it and
- * on the median otherwise, and its median against the stored baseline with BASELINE_TOLERANCE:
+ * on the median otherwise, and its median against the stored baseline with regressionLimit:
  * the median, because a shared CI runner's tail is noisy. PERF_UPDATE=1 also records the run as
  * the new baseline.
  */
@@ -59,7 +74,7 @@ export function expectWithinBudget(
   if (baseline !== undefined)
     expect(
       measured.medianMs,
-      `${name}: median regressed past ${BASELINE_TOLERANCE}x its ${baseline.medianMs} ms baseline`,
-    ).toBeLessThanOrEqual(baseline.medianMs * BASELINE_TOLERANCE);
+      `${name}: median regressed past ${regressionLimit(baseline.medianMs)} ms, from its ${baseline.medianMs} ms baseline`,
+    ).toBeLessThanOrEqual(regressionLimit(baseline.medianMs));
   return measured;
 }

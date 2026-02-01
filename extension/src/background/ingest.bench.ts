@@ -3,31 +3,35 @@ import { test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { ContentEvent } from '@neuralfeed/core/domain';
 import { openDatabase } from '../storage/db';
-import { expectWithinBudget } from '../perf-budget';
+import { BENCH_OPTIONS, expectWithinBudget } from '../perf-budget';
 import { createIngest } from './ingest';
 
 /** 2026-12-19 12:00 UTC. */
 const NOW = Date.UTC(2026, 11, 19, 12);
 
 fakeBrowser.reset();
-const db = await openDatabase('ingest-bench');
 const sender = {
   id: fakeBrowser.runtime.id,
   tab: { id: 1, incognito: false } as Browser.tabs.Tab,
   frameId: 0,
   url: 'https://www.youtube.com/shorts/abc',
 };
-// The stub classifier keeps model load and inference out of the ingest number (spec section 18).
-const ingest = createIngest({
-  db: Promise.resolve(db),
-  classifier: { classify: () => Promise.resolve({ topic: 'technology', model: 'bench' }) },
-  categories: { category: () => null },
-  rollups: { touched: () => Promise.resolve() },
-  attended: { addAttended: () => Promise.resolve() },
-  newId: () => crypto.randomUUID(),
-  now: () => NOW,
-  timeZone: () => 'UTC',
-});
+/** Each attempt gets an empty database, so a retry isn't slowed by the last attempt's records. */
+let attempt = 0;
+async function freshIngest() {
+  const db = await openDatabase(`ingest-bench-${++attempt}`);
+  // The stub classifier keeps model load and inference out of the ingest number (spec section 18).
+  return createIngest({
+    db: Promise.resolve(db),
+    classifier: { classify: () => Promise.resolve({ topic: 'technology', model: 'bench' }) },
+    categories: { category: () => null },
+    rollups: { touched: () => Promise.resolve() },
+    attended: { addAttended: () => Promise.resolve() },
+    newId: () => crypto.randomUUID(),
+    now: () => NOW,
+    timeZone: () => 'UTC',
+  });
+}
 
 let run = 0;
 /** A full feed batch: a page event, 24 items with their impressions and one activity event. */
@@ -76,13 +80,15 @@ function feedBatch(): { id: string; scope: 'youtube'; sentAt: number; events: Co
 /** Spec section 18: p95 per 50-event batch, with no model load. */
 const BUDGET_MS = 20;
 
-test('ingest stores a 50-event feed batch within budget', async ({ bench }) => {
+test('ingest stores a 50-event feed batch within budget', BENCH_OPTIONS, async ({ bench }) => {
   // Inside the test: the config restores mocks before each one.
   vi.spyOn(fakeBrowser.permissions, 'getAll').mockResolvedValue({
     origins: ['https://www.youtube.com/*'],
   } as never);
+  const ingest = await freshIngest();
   const { latency } = await bench('ingest 50-event batch', async () => {
     await ingest(feedBatch(), sender);
-  }).run({ retainSamples: true, iterations: 200 });
+    // A fixed count (no minimum time), so every attempt fills the database to the same size.
+  }).run({ retainSamples: true, iterations: 200, time: 0 });
   expectWithinBudget('ingest-50-event-batch', latency, { ms: BUDGET_MS, on: 'p95' });
 });

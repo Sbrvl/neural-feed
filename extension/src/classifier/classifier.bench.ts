@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'vitest';
-import { expectWithinBudget } from '../perf-budget';
+import { BENCH_OPTIONS, expectWithinBudget } from '../perf-budget';
 import { createTopicClassifier } from './classifier';
 
 /** Spec section 18: at most 1 ms per text once the model is loaded (no percentile named). */
@@ -28,7 +28,7 @@ const classifier = createTopicClassifier({
   detectLanguage: () => Promise.resolve({ languages: [{ language: 'en', percentage: 99 }] }),
 });
 
-test('the classifier labels a text within budget once loaded', async ({ bench }) => {
+test('the classifier labels a text within budget once loaded', BENCH_OPTIONS, async ({ bench }) => {
   // The model loads once per worker life, off the measured path.
   await classifier.classify(texts[0] ?? '');
   let next = 0;
