@@ -262,7 +262,7 @@ A pre-commit config runs gitleaks against committed secrets. GitHub Actions runs
 - Topics are English only.
 - Feed detection breaks when a platform changes its page. Each platform's adapter is one folder with fixture tests, so a fix stays small.
 - Windows and Linux builds of the app compile but record nothing.
-- Some budgets are measured by hand only: window open to numbers in the Mac app, and the rollup rebuild time in Chrome (checked in a Node benchmark so far).
+- Not measured yet: window open to numbers in the Mac app (300 ms budget), and the rollup rebuild time.
 
 ## Contributing, security and license
 
