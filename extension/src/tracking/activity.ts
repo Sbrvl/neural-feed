@@ -19,7 +19,8 @@ const PASSWORD_MANAGER_UI = [
   '[data-protonpass-root]',
 ].join(',');
 
-const INPUT_EVENTS = ['pointerdown', 'pointermove', 'wheel', 'touchstart', 'scroll'] as const;
+// Not scroll: pages scroll themselves (carousels, smooth scrolling); wheel, touch and keys cover the user.
+const INPUT_EVENTS = ['pointerdown', 'pointermove', 'wheel', 'touchstart'] as const;
 
 /**
  * True for a field whose keystrokes count as writing. Password fields, secret autocomplete
