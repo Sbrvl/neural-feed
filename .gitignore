@@ -11,6 +11,8 @@ id_rsa*
 *service-account*.json
 
 # Local tool settings
+CLAUDE.md
+.claude/
 .claude/settings.local.json
 .vscode/
 .idea/
