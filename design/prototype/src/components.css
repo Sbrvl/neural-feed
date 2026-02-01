@@ -915,8 +915,13 @@
 .trend svg {
   overflow: visible;
 }
-.trend-area {
-  fill: color-mix(in srgb, var(--data-ink) 6%, transparent);
+.trend-end {
+  fill: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.trend-end-last {
+  fill: var(--text);
 }
 .trend-line {
   fill: none;
