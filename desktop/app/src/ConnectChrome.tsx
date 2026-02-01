@@ -30,12 +30,16 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
   const [id, setId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Only a malformed id marks the field; an app-side failure is not about what was typed.
+  const [invalid, setInvalid] = useState(false);
   const [links, setLinks] = useState<BrowserLink[] | null>(null);
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     const trimmed = id.trim();
     setLinks(null);
-    if (!EXTENSION_ID.test(trimmed)) {
+    const malformed = !EXTENSION_ID.test(trimmed);
+    setInvalid(malformed);
+    if (malformed) {
       setError('An extension ID is 32 letters from a to p. Copy it from the extension.');
       return;
     }
@@ -68,12 +72,12 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
           id="extension-id"
           className="connect-chrome-input"
           value={id}
-          placeholder={savedId ?? '32 letters, a to p'}
+          placeholder="32 letters, a to p"
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="off"
-          aria-invalid={error !== null}
-          aria-describedby="extension-id-help"
+          aria-invalid={invalid}
+          aria-describedby={error ? 'extension-id-help extension-id-error' : 'extension-id-help'}
           onChange={(e) => {
             setId(e.target.value);
           }}
@@ -84,10 +88,14 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
       </span>
       <small id="extension-id-help" className="connect-chrome-help">
         In Chrome, open NeuralFeed, Settings, Connect the Mac app, and copy the ID shown there.
-        {savedId && ` Last connected: ${savedId}.`}
       </small>
+      {savedId && (
+        <p className="connect-chrome-current">
+          Connected now: <code>{savedId}</code>
+        </p>
+      )}
       {error && (
-        <p role="alert" className="mform-error">
+        <p id="extension-id-error" role="alert" className="mform-error">
           {error}
         </p>
       )}
