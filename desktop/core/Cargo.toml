@@ -11,6 +11,10 @@ publish.workspace = true
 name = "neuralfeed-native-host"
 path = "src/bin/native_host.rs"
 
+[[bench]]
+name = "sampler"
+harness = false
+
 [dependencies]
 dirs = "6"
 rusqlite = { version = "0.37", features = ["bundled"] }
