@@ -499,7 +499,7 @@ function FirstWeek() {
       <section className="hero" aria-labelledby="first-sentence">
         <div className="hero-figure">
           <p className="metric-label">
-            <span>Active share</span>
+            <span>Active share since Thursday</span>
             <Definition term="Active share">{DEFINITIONS.active}</Definition>
             <ScopeTag />
           </p>
@@ -522,9 +522,9 @@ function FirstWeek() {
         <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(FIRST_WEEK.afterBedtime)} delta={null} />
       </section>
       <section className="section" aria-labelledby="days-first">
-        <SectionHead id="days-first" title="Day by day" />
+        <SectionHead id="days-first" title="Day by day" sub="Installed on Thursday 17 Dec. Monday to Wednesday have nothing to show." />
         <div className="panel">
-          <WeekStrips days={[...Array.from({ length: FIRST_WEEK_OFFSET }, () => []), ...days, []]} />
+          <WeekStrips days={[...Array.from({ length: FIRST_WEEK_OFFSET }, () => []), ...days, []]} notInstalled={FIRST_WEEK_OFFSET} />
           <ModeLegend />
         </div>
       </section>

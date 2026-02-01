@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { scaleBand, scaleLinear } from 'd3-scale';
 import { arc, area, line, curveLinear } from 'd3-shape';
 import { DAYS, MODES, hourLabel, modeColor, modeLabel, type Mode, type PlatformId, type Span } from './data';
@@ -231,9 +231,12 @@ export function WeekStrips({
   gap = 10,
   callout,
   interactive = true,
+  notInstalled = 0,
 }: {
   days: Span[][];
   highlight?: number;
+  /** Leading days before the extension was installed: hatched and labelled, so they don't read as empty days. */
+  notInstalled?: number;
   from?: number;
   rowH?: number;
   gap?: number;
@@ -277,10 +280,19 @@ export function WeekStrips({
   };
   const tip = active ? visible[active[0]]?.[active[1]] : undefined;
   const firstFocusable = visible.findIndex((r) => r.length > 0);
+  const hatchId = 'hatch' + useId().replace(/:/g, '');
   return (
     <figure className="weekstrips" ref={ref}>
       {w > 0 && (
         <svg ref={svg} width={w} height={h} role="group" aria-label="Each day of the week from 08:00 to 04:00, coloured by mode. Use the arrow keys to move between stretches.">
+          {notInstalled > 0 && (
+            <defs>
+              <pattern id={hatchId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="6" height="6" className="weekstrips-hatch-bg" />
+                <line x1="0" y1="0" x2="0" y2="6" className="weekstrips-hatch-line" />
+              </pattern>
+            </defs>
+          )}
           <g transform={`translate(0,${top})`}>
             {ticks.map((m) => (
               <line key={m} className="weekstrips-tick" x1={x(m)} x2={x(m)} y1={0} y2={h - 16 - top} />
@@ -291,7 +303,12 @@ export function WeekStrips({
                 <text className="weekstrips-day" x={0} y={rowH / 2} dy="0.35em" aria-hidden="true">
                   {DAYS[d]}
                 </text>
-                <rect x={labelW} y={0} width={w - labelW} height={rowH} rx={4} className="daystrip-track" />
+                <rect x={labelW} y={0} width={w - labelW} height={rowH} rx={4} className="daystrip-track" style={d < notInstalled ? { fill: `url(#${hatchId})` } : undefined} />
+                {d < notInstalled && (
+                  <text className="weekstrips-note" x={labelW + 8} y={rowH / 2} dy="0.35em">
+                    Not installed yet
+                  </text>
+                )}
                 {spans.map((s, i) => {
                   const x0 = x(Math.max(from, s.start));
                   const isActive = active?.[0] === d && active[1] === i;
