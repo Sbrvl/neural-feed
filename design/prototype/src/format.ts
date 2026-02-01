@@ -34,23 +34,23 @@ export interface Delta {
 
 export function minutesDelta(now: number, before: number): Delta {
   const d = Math.round(now - before);
-  if (d === 0) return { direction: 'flat', amount: 'same', spoken: 'Same as last week' };
+  if (d === 0) return { direction: 'flat', amount: 'same', spoken: 'Same as the week before' };
   const abs = Math.abs(d);
   return {
     direction: d > 0 ? 'up' : 'down',
     amount: minutes(abs),
-    spoken: minutesSpoken(abs) + (d > 0 ? ' more' : ' less') + ' than last week',
+    spoken: minutesSpoken(abs) + (d > 0 ? ' more' : ' less') + ' than the week before',
   };
 }
 
 export function shareDelta(now: number, before: number): Delta {
   const d = Math.round(now * 100) - Math.round(before * 100);
-  if (d === 0) return { direction: 'flat', amount: 'same', spoken: 'Same share as last week' };
+  if (d === 0) return { direction: 'flat', amount: 'same', spoken: 'Same share as the week before' };
   const abs = Math.abs(d);
   const unit = abs === 1 ? 'pt' : 'pts';
   return {
     direction: d > 0 ? 'up' : 'down',
     amount: abs + ' ' + unit,
-    spoken: abs + (abs === 1 ? ' percentage point' : ' percentage points') + (d > 0 ? ' higher' : ' lower') + ' than last week',
+    spoken: abs + (abs === 1 ? ' percentage point' : ' percentage points') + (d > 0 ? ' higher' : ' lower') + ' than the week before',
   };
 }

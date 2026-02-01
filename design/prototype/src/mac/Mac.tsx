@@ -80,7 +80,7 @@ const MAC_NAV: { id: string; label: string; icon: IconName }[] = [
  * The Mac app window: hidden title bar, traffic lights inset into a translucent sidebar, the shared
  * dashboard views on the right. The same views render in the extension's dashboard page.
  */
-export function MacWindow({ active, children }: { active: string; children: ReactNode }) {
+export function MacWindow({ active, period, children }: { active: string; period?: string; children: ReactNode }) {
   return (
     <MacDesktop>
       <div className="macwin" role="application" aria-label="NeuralFeed window">
@@ -107,7 +107,7 @@ export function MacWindow({ active, children }: { active: string; children: Reac
           </div>
         </aside>
         <div className="macwin-content">
-          <MacToolbar active={active} />
+          <MacToolbar active={period ?? active} />
           <main id="main" tabIndex={-1} className="main macwin-main">
             <ScopeProvider value="mac">{children}</ScopeProvider>
           </main>
@@ -120,7 +120,8 @@ export function MacWindow({ active, children }: { active: string; children: Reac
 /** What the unified toolbar names for each view: the title, then the period it shows. */
 const MAC_TITLES: Record<string, { title: string; sub: string; dated: boolean }> = {
   today: { title: 'Today', sub: 'Saturday 19 Dec', dated: true },
-  week: { title: 'Week 50', sub: '7 – 13 Dec', dated: true },
+  week: { title: 'Week 51', sub: '14 – 20 Dec · so far', dated: true },
+  'week-50': { title: 'Week 50', sub: '7 – 13 Dec · last week', dated: true },
   sites: { title: 'Sites and apps', sub: '7 – 13 Dec', dated: true },
   feeds: { title: 'Feeds', sub: '7 – 13 Dec', dated: true },
   focus: { title: 'Limits', sub: 'Apps, sites and the focus timer', dated: false },
@@ -470,7 +471,7 @@ export function AppFocusSection() {
               <span className="apprule-meta">
                 <span className="mode-dot" style={{ background: modeColor(a.mode) }} aria-hidden="true" />
                 <span className="apprule-text">
-                  {modeLabel(a.mode)} · <span className="num">{minutes(a.minutes)}</span> this week{a.note && <> · {a.note}</>}
+                  {modeLabel(a.mode)} · <span className="num">{minutes(a.minutes)}</span> last week{a.note && <> · {a.note}</>}
                 </span>
               </span>
             </span>

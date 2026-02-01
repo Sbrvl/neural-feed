@@ -458,7 +458,7 @@ export interface Goal {
   unit: 'min' | '%' | 'blocks';
   /** "over": aim to reach the target; "under": aim to stay below it. */
   direction: 'over' | 'under';
-  period: 'today' | 'this week';
+  period: 'today' | 'last week';
 }
 
 const todayFeeds = feedSpans(TODAY_SPANS);
@@ -545,16 +545,16 @@ const lastTotal = sum(Object.values(LAST_WEEK_MODES));
 export const DAYWEEK = { ...weekReadout(WEEK_DAYS, BROWSER_SWITCHES, activeOf(LAST_WEEK_MODES)), lastAttended: lastTotal };
 
 export const GOALS: Goal[] = [
-  { id: 'active', label: 'Active share', scope: 'at least 40% a week', target: 40, current: Math.round(DAYWEEK.active * 100), unit: '%', direction: 'over', period: 'this week' },
+  { id: 'active', label: 'Active share', scope: 'at least 40% a week', target: 40, current: Math.round(DAYWEEK.active * 100), unit: '%', direction: 'over', period: 'last week' },
   { id: 'focus', label: 'Focus blocks', scope: 'two a day', target: 2, current: summarise(TODAY_SPANS).focusBlocks, unit: 'blocks', direction: 'over', period: 'today' },
   { id: 'tiktok-daily', label: 'TikTok', scope: 'up to 30 min a day', target: 30, current: todayOn('tiktok'), unit: 'min', direction: 'under', period: 'today' },
-  { id: 'bedtime', label: 'After bedtime', scope: 'up to 60 min a week', target: 60, current: WEEK.afterBedtime, unit: 'min', direction: 'under', period: 'this week' },
+  { id: 'bedtime', label: 'After bedtime', scope: 'up to 60 min a week', target: 60, current: WEEK.afterBedtime, unit: 'min', direction: 'under', period: 'last week' },
 ];
 
 const latest = WEEK_FEEDS.flatMap((d, day) => d.map((s) => ({ s, day, late: afterBedtime([s]) }))).sort((a, b) => b.late - a.late)[0]!;
 export const SUGGESTED_GOAL = {
-  title: 'Keep feed time after 23:00 under an hour next week',
-  why: `It was ${WEEK.afterBedtime} minutes this week. ${latest.late} of them were one ${platformOf(latest.s).name} session on ${WEEKDAYS_LONG[latest.day]}.`,
+  title: 'Keep feed time after 23:00 under an hour this week',
+  why: `It was ${WEEK.afterBedtime} minutes last week. ${latest.late} of them were one ${platformOf(latest.s).name} session on ${WEEKDAYS_LONG[latest.day]}.`,
 };
 
 export type SiteCategory =
@@ -809,6 +809,64 @@ export const MAC_DAYWEEK = {
   ...weekReadout(MAC_WEEK_DAYS, macSwitches, macActive - (DAYWEEK.active - DAYWEEK.lastActive)),
   lastAttended: Math.round(summarise(MAC_WEEK_DAYS.flat()).total * 0.98),
 };
+
+/* ---------- This week so far: Week 51, Monday 14 to today ---------- */
+
+/** Cuts a site's spans so the day stays within a daily limit, scaling posts with the time kept. */
+const withinLimit = (day: Span[], host: string, cap: number): Span[] => {
+  let used = 0;
+  return day.flatMap((s) => {
+    if (s.site !== host) return [s];
+    const end = Math.min(s.end, s.start + Math.max(0, cap - used));
+    if (end <= s.start) return [];
+    used += end - s.start;
+    return [{ ...s, end, posts: s.posts && Math.round((s.posts * (end - s.start)) / len(s)) }];
+  });
+};
+
+/**
+ * Monday to Friday take the shape of last week's days, one weekday on so none repeats itself, under the
+ * rules that held this week: TikTok limited to 30 min a day from 14 Dec, Reddit paused since 11 Dec.
+ * Saturday is today; Sunday hasn't happened.
+ */
+export const CURRENT_WEEK_DAYS: Span[][] = [
+  ...[1, 2, 3, 4, 0].map((i) => withinLimit(WEEK_DAYS[i]!.filter((s) => s.site !== 'reddit.com'), 'tiktok.com', 30)),
+  TODAY_SPANS,
+];
+const CURRENT_SWITCHES = [9, 11, 12, 9, 10, TODAY.switchesPerHour];
+export const MAC_CURRENT_WEEK_DAYS: Span[][] = [...CURRENT_WEEK_DAYS.slice(0, 5).map((d, i) => withApps(d, i + 1)), MAC_TODAY_SPANS];
+const macCurrentSwitches = MAC_CURRENT_WEEK_DAYS.map((d, i) => withAppSwitches(CURRENT_SWITCHES[i]!, d.filter((s) => APP_NAMES.has(s.site)).length));
+
+/** The week in progress against the same days of last week, Monday to Saturday. */
+function weekSoFar(days: Span[][], switches: number[], lastDays: Span[][], lastSwitches: number[]) {
+  const all = summarise(days.flat());
+  const daily = days.map(summarise);
+  const lastDaily = lastDays.map(summarise);
+  const best = daily.reduce((b, d, i) => (d.focusMinutes > daily[b]!.focusMinutes ? i : b), 0);
+  const feeds = days.flatMap(feedSpans);
+  const lastFeeds = lastDays.flatMap(feedSpans);
+  return {
+    number: 51,
+    label: '14 – 20 Dec',
+    days,
+    daily,
+    modes: all.mm,
+    active: all.active,
+    lastActive: summarise(lastDays.flat()).active,
+    focusBlocks: sum(daily.map((d) => d.focusBlocks)),
+    lastFocusBlocks: sum(lastDaily.map((d) => d.focusBlocks)),
+    switchesPerHour: Math.round(sum(switches) / switches.length),
+    lastSwitchesPerHour: Math.round(sum(lastSwitches) / lastSwitches.length),
+    chosen: round2(chosenShare(feeds)),
+    lastChosen: round2(chosenShare(lastFeeds)),
+    feedMinutes: sum(feeds.map(len)),
+    afterBedtime: sum(days.map(afterBedtime)),
+    lastAfterBedtime: sum(lastDays.map(afterBedtime)),
+    sentence: `${best === days.length - 1 ? 'Today' : WEEKDAYS_LONG[best]} had the most focus so far: ${daily[best]!.focusBlocks} blocks, ${minutes(daily[best]!.focusMinutes)}. The full readout comes on Sunday evening.`,
+  };
+}
+export const THIS_WEEK = weekSoFar(CURRENT_WEEK_DAYS, CURRENT_SWITCHES, WEEK_DAYS.slice(0, 6), BROWSER_SWITCHES.slice(0, 6));
+export const MAC_THIS_WEEK = weekSoFar(MAC_CURRENT_WEEK_DAYS, macCurrentSwitches, MAC_WEEK_DAYS.slice(0, 6), macSwitches.slice(0, 6));
 
 const APP_FACTS: Record<string, { id: string; rule: AppRule; note?: string }> = {
   Xcode: { id: 'xcode', rule: 'allow' },

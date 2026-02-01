@@ -3599,3 +3599,20 @@ fieldset.field {
     white-space: normal;
   }
 }
+
+/* This week's page ends on last week's readout: text left, the link right. */
+.week-last {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+@media (max-width: 760px) {
+  .week-last {
+    grid-template-columns: 1fr;
+  }
+}
+.focus-week-head {
+  margin-bottom: var(--space-2);
+  color: var(--text-3);
+  font-size: var(--type-label-size);
+  font-weight: var(--weight-medium);
+}
