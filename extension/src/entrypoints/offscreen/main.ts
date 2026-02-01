@@ -1,4 +1,4 @@
-import { analyzerFor, targetOf } from '../../capture/analyzer';
+import { analyzerFor, sourceOf, targetOf } from '../../capture/analyzer';
 import { ClipRecorder } from '../../capture/clip-recorder';
 import { openTabStream } from '../../capture/tab-stream';
 import { openDatabase } from '../../db';
@@ -32,8 +32,18 @@ async function startQueue(config: CaptureConfig): Promise<UploadQueue> {
   const queue = new UploadQueue({
     store: idbUploadStore(await openDatabase()),
     analyze: analyzerFor(config.connection),
-    onSettled: ({ sessionId, clipId, platform, recordedAt }, outcome, pending) => {
-      const settled = { sessionId, clipId, platform, recordedAt, outcome, pending, capturing };
+    onSettled: ({ target, sessionId, clipId, platform, recordedAt }, outcome, pending) => {
+      const source = sourceOf(target);
+      const settled = {
+        source,
+        sessionId,
+        clipId,
+        platform,
+        recordedAt,
+        outcome,
+        pending,
+        capturing,
+      };
       notify(sendMessage('analysisResult', settled), `the result for clip ${clipId}`);
     },
   });

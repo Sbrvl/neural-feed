@@ -8,6 +8,7 @@ function clip(sessionId: string, recordedAt: number, index = 0): StoredClip {
   if (!result) throw new Error('No demo result');
   return {
     clipId: `${sessionId}-${recordedAt}`,
+    source: 'server',
     sessionId,
     recordedAt,
     platform: 'instagram',
