@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { DAY_ROLLOVER_HOUR, minuteOfDay } from '../time';
 
 const MINUTE_MS = 60_000;
@@ -59,8 +60,25 @@ export function isAfterBedtime(minute: number, bedtimeMinute: number): boolean {
     : minute >= bedtimeMinute && minute < ROLLOVER_MINUTE;
 }
 
-/** Throws unless `minute` is a whole local minute of the day. */
-export function assertMinuteOfDay(minute: number): void {
-  if (!Number.isInteger(minute) || minute < 0 || minute >= MINUTES_PER_DAY)
-    throw new RangeError(`Not a minute of the day: ${minute}`);
+/** The earliest bedtime accepted: 18:00. A bedtime runs to the 04:00 rollover. */
+export const EARLIEST_BEDTIME_MINUTE = 18 * 60;
+
+/**
+ * A bedtime as a local minute of the day: from 18:00 to 03:59. Times from 04:00 to 17:59 are
+ * refused, because the after-bedtime window runs from bedtime to the 04:00 rollover and would
+ * otherwise cover the working day or nothing at all.
+ */
+export const BedtimeMinuteSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(MINUTES_PER_DAY - 1)
+  .refine((minute) => minute < ROLLOVER_MINUTE || minute >= EARLIEST_BEDTIME_MINUTE, {
+    error: 'Bedtime must be between 18:00 and 03:59',
+  });
+
+/** Throws a RangeError unless `minute` is an accepted bedtime (BedtimeMinuteSchema). */
+export function assertBedtimeMinute(minute: number): void {
+  if (!BedtimeMinuteSchema.safeParse(minute).success)
+    throw new RangeError(`Not a bedtime between 18:00 and 03:59: ${minute}`);
 }
