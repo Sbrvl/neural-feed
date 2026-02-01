@@ -7,6 +7,7 @@ use neuralfeed_desktop_core::catalogue::AppInfo;
 use neuralfeed_desktop_core::manifest;
 use neuralfeed_desktop_core::model::Mode;
 use neuralfeed_desktop_core::now_ms;
+use neuralfeed_desktop_core::store::{BrowserConfig, Rollup};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
@@ -175,6 +176,42 @@ pub fn connect_chrome(
         s.registered_exe = Some(host);
     })?;
     Ok(installed.into_iter().map(|item| item.browser).collect())
+}
+
+/// The rollups the extension sent for days `from` to `to` (both included), every scope. Summing
+/// the scopes gives the whole day: the extension already trimmed desktop time the browser covered.
+#[tauri::command]
+pub fn rollups(
+    recorder: State<'_, Arc<Recorder>>,
+    from: String,
+    to: String,
+) -> AppResult<Vec<Rollup>> {
+    Ok(recorder.store.lock()?.rollups_between(&from, &to)?)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserConfigView {
+    revision: i64,
+    #[serde(flatten)]
+    config: BrowserConfig,
+}
+
+/// The site rules, switches and settings the extension enforces, once either side has set them.
+#[tauri::command]
+pub fn browser_config(recorder: State<'_, Arc<Recorder>>) -> AppResult<Option<BrowserConfigView>> {
+    let stored = recorder.store.lock()?.browser_config()?;
+    Ok(stored.map(|(revision, config)| BrowserConfigView { revision, config }))
+}
+
+/// Saves an edit made in the app as the next revision; the native host pushes it to the
+/// extension after its next message.
+#[tauri::command]
+pub fn set_browser_config(
+    recorder: State<'_, Arc<Recorder>>,
+    config: BrowserConfig,
+) -> AppResult<i64> {
+    Ok(recorder.store.lock()?.set_browser_config(&config)?)
 }
 
 /// Opens the app window on a route (today, week, feeds, focus or settings).
