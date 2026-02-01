@@ -3,9 +3,23 @@ name: extension
 on:
   push:
     branches: [main, clean-main]
-    paths: [extension/**, service/**, .github/workflows/extension.yml]
+    paths:
+      - extension/**
+      - packages/**
+      - service/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/extension.yml
   pull_request:
-    paths: [extension/**, service/**, .github/workflows/extension.yml]
+    paths:
+      - extension/**
+      - packages/**
+      - service/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/extension.yml
 
 permissions:
   contents: read
@@ -14,10 +28,6 @@ concurrency:
   group: extension-${{ github.ref }}
   cancel-in-progress: true
 
-defaults:
-  run:
-    working-directory: extension
-
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -25,18 +35,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: extension/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: extension/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm coverage
+      - run: pnpm -r lint
+      - run: pnpm -r typecheck
+      - run: pnpm -r coverage
       - run: pnpm zip
+        working-directory: extension
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: neuralfeed-extension
@@ -55,21 +63,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: extension/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: extension/pnpm-lock.yaml
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install ffmpeg (the service transcodes every clip)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
+        working-directory: extension
       - run: uv sync --frozen
         working-directory: service
       - run: pnpm e2e
+        working-directory: extension
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -91,7 +98,6 @@ jobs:
           name: coverage-summary
           path: ${{ runner.temp }}/coverage
       - name: Publish the coverage badge to the badges branch
-        working-directory: .
         env:
           SUMMARY: ${{ runner.temp }}/coverage/coverage-summary.json
           BADGE: ${{ runner.temp }}/extension-coverage.json
