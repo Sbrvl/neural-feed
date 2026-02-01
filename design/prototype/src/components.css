@@ -1419,3 +1419,20 @@
   stroke: var(--bg);
   stroke-width: 1px;
 }
+
+/* Days before install in the week strips: hatched, with a label, never an empty day. */
+.weekstrips-hatch-bg {
+  fill: var(--data-track);
+}
+.weekstrips-hatch-line {
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.weekstrips-note {
+  fill: var(--text-2);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  paint-order: stroke;
+  stroke: var(--data-track);
+  stroke-width: 4px;
+}
