@@ -33,7 +33,8 @@ export default defineConfig({
       'http://*/*',
     ],
     // End-to-end tests can't answer Chrome's permission prompt, so their build is pre-granted
-    // the site the block page test blocks.
-    ...(mode === 'e2e' && { host_permissions: ['https://www.youtube.com/*'] }),
+    // every https site: the block page test blocks youtube.com and the performance test tracks
+    // fixture feeds and a long page under the Whole browser scope.
+    ...(mode === 'e2e' && { host_permissions: ['https://*/*'] }),
   }),
 });
