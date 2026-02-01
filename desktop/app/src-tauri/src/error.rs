@@ -8,6 +8,8 @@ pub enum AppError {
     Tauri(#[from] tauri::Error),
     #[error("launch at login: {0}")]
     Autostart(#[from] tauri_plugin_autostart::Error),
+    #[error("notification: {0}")]
+    Notification(#[from] tauri_plugin_notification::Error),
     #[error("a background thread crashed while holding app state")]
     Poisoned,
     #[error("connect to Chrome first, so the companion knows the extension id")]
