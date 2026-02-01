@@ -15,6 +15,15 @@ const PAGES = {
   post: [`${SITE}/june.sketches/p/POSTPAGE01/`, post],
 } as const;
 
+/** Places a reel across the middle of the viewport, where the playing reel sits. */
+function atCentre(el: Element): void {
+  const middle = (el.ownerDocument.defaultView?.innerHeight ?? 0) / 2;
+  Object.defineProperty(el, 'getBoundingClientRect', {
+    value: () => ({ top: middle - 100, bottom: middle + 100, height: 200 }),
+    configurable: true,
+  });
+}
+
 function load(page: keyof typeof PAGES): Element[] {
   const [url, html] = PAGES[page];
   return instagram.items(pageAt(url, html));
@@ -71,8 +80,11 @@ describe('instagram feed adapter', () => {
   it('finds each reel by its video and names the playing one from the URL', () => {
     const items = load('reels');
     expect(items).toHaveLength(2);
-    expect(instagram.extract(items[0] as Element)).toBeNull();
-    play(instagram.media?.(items[0] as Element));
+    const reel = items[0] as Element;
+    expect(instagram.extract(reel)).toBeNull();
+    play(instagram.media?.(reel));
+    expect(instagram.extract(reel)).toBeNull();
+    atCentre(reel);
     expect(items.map((el) => instagram.extract(el))).toEqual([
       {
         key: 'instagram:REELNOW001',
@@ -87,6 +99,60 @@ describe('instagram feed adapter', () => {
         author: 'bike.fixes',
         source: 'suggested',
       }),
+    ]);
+  });
+
+  it('never gives a URL code to a second reel, and keeps the first one keyed', () => {
+    const [reel] = load('reels') as [Element];
+    play(instagram.media?.(reel));
+    atCentre(reel);
+    expect(instagram.extract(reel)?.key).toBe('instagram:REELNOW001');
+    const next = reel.cloneNode(true) as Element;
+    reel.after(next);
+    play(instagram.media?.(next));
+    atCentre(next);
+    expect(instagram.extract(next)).toBeNull();
+    play(instagram.media?.(reel), false);
+    expect(instagram.extract(reel)?.key).toBe('instagram:REELNOW001');
+  });
+
+  it('finds a Sponsored label written in dir=auto text, but not in the caption', () => {
+    const [, , ad] = load('home') as [Element, Element, Element];
+    expect(instagram.extract(ad)?.source).toBe('sponsored');
+    const [followed] = load('home') as [Element];
+    followed.querySelector('h1')?.insertAdjacentHTML('beforeend', '<span>Sponsored</span>');
+    expect(instagram.extract(followed)?.source).toBe('followed');
+  });
+
+  it('counts a carousel only when it has its next control', () => {
+    const [, carousel] = load('home') as [Element, Element];
+    expect(instagram.extract(carousel)?.format).toBe('carousel');
+    carousel.querySelector('button[aria-label="Next"]')?.remove();
+    expect(instagram.extract(carousel)?.format).toBe('image');
+  });
+
+  it('reads a French page and gives unknown for a language the tables lack', () => {
+    const [url, html] = PAGES.home;
+    const french = html
+      .replace('<html lang="en">', '<html lang="fr-FR">')
+      .replace('Suggested for you', 'Suggestions pour vous')
+      .replace('>Follow<', '>Suivre<')
+      .replace('Sponsored', 'Sponsorisé')
+      .replace('aria-label="Next"', 'aria-label="Suivant"');
+    const items = instagram.items(pageAt(url, french));
+    expect(items.map((el) => instagram.extract(el)?.source)).toEqual([
+      'followed',
+      'suggested',
+      'sponsored',
+      undefined,
+    ]);
+    expect(instagram.extract(items[1] as Element)?.format).toBe('carousel');
+    const japanese = instagram.items(pageAt(url, html.replace('lang="en"', 'lang="ja"')));
+    expect(japanese.map((el) => instagram.extract(el)?.source)).toEqual([
+      'unknown',
+      'unknown',
+      'unknown',
+      undefined,
     ]);
   });
 
@@ -106,8 +172,10 @@ describe('instagram feed adapter', () => {
     ]);
   });
 
-  it('reads a post page from its URL, caption from h1 rather than comments', () => {
-    const [article] = load('post') as [Element];
+  it('reads a post page, not its "More posts" grid, caption from h1 rather than comments', () => {
+    const items = load('post');
+    expect(items).toHaveLength(1);
+    const [article] = items as [Element];
     expect(instagram.extract(article)).toBeNull();
     article
       .querySelector('header')

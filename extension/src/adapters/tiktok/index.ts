@@ -5,7 +5,7 @@ import {
   capture,
   clipText,
   hasExpandedToggle,
-  hasFollowButton,
+  hasButton,
   hasLabel,
   itemKey,
   outermost,
@@ -13,6 +13,7 @@ import {
   pageUrl,
   videoMs,
 } from '../dom';
+import { labelsFor } from '../labels';
 
 const FEED_PAGES = /^\/(?:$|foryou\/?$|following\/?$|explore\/?$|@[^/]+\/(?:video|photo)\/\d+)/;
 /** Feed cards, Explore grid tiles and the video page player. */
@@ -23,7 +24,6 @@ const ITEM = [
 ].join(', ');
 const POST_ID = /\/(?:video|photo)\/(\d+)/;
 const HANDLE = /^\/(@[^/?#]+)/;
-const SPONSORED = ['Sponsored', 'Ad', 'Promoted'];
 const CAPTION = '[data-e2e="video-desc"]';
 
 function postId(el: Element): string | null {
@@ -38,21 +38,35 @@ function postId(el: Element): string | null {
 
 /**
  * The feed shows one caption, author and action bar for the card on screen, outside the cards,
- * and tags its menu with that card's id. A card's own details win when it renders them itself.
+ * and tags its menu with that card's id. A card that renders its own menu, caption or author is
+ * its own details.
  */
 function details(el: Element, id: string): Element {
-  if (el.querySelector(`${CAPTION}, a[href^="/@"]`)) return el;
-  const doc = el.ownerDocument;
-  const onScreen = doc
-    .querySelector('[data-more-menu-item-id]')
+  if (el.querySelector(`[data-more-menu-item-id], ${CAPTION}, a[href^="/@"]`)) return el;
+  const host = el.ownerDocument.querySelector('[data-e2e="anchoring-chrome-host"]');
+  const onScreen = host
+    ?.querySelector('[data-more-menu-item-id]')
     ?.getAttribute('data-more-menu-item-id');
-  const layer = doc.querySelector('[data-e2e="anchoring-description-layer"]');
+  const layer = host?.querySelector('[data-e2e="anchoring-description-layer"]');
   return onScreen === id && layer ? layer : el;
 }
 
 function format(el: Element): Format {
   const isPhoto = el.querySelector('a[href*="/photo/"]') !== null;
   return isPhoto || pageUrl(el)?.pathname.includes('/photo/') === true ? 'carousel' : 'short_video';
+}
+
+/**
+ * A Sponsored label or a Follow button decides; without them, the surface does. A page in a
+ * language the label tables don't cover can't be read, so its items are `unknown`.
+ */
+function itemSource(el: Element, info: Element): Source {
+  const labels = labelsFor(el);
+  if (!labels) return 'unknown';
+  const sponsored = [el, info].some((scope) => hasLabel(scope, labels.sponsored, CAPTION));
+  if (sponsored) return 'sponsored';
+  if (hasButton(info, labels.follow)) return 'suggested';
+  return pageSource(el, surfaceSource);
 }
 
 function surfaceSource(url: URL): Source {
@@ -72,12 +86,7 @@ export const tiktokAdapter: PlatformAdapter = {
     const id = postId(el);
     if (id === null) return null;
     const info = details(el, id);
-    const source: Source =
-      hasLabel(el, SPONSORED, CAPTION) || hasLabel(info, SPONSORED, CAPTION)
-        ? 'sponsored'
-        : hasFollowButton(info)
-          ? 'suggested'
-          : pageSource(el, surfaceSource);
+    const source = itemSource(el, info);
     return {
       key: itemKey('tiktok', id),
       format: format(el),
