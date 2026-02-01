@@ -235,6 +235,7 @@ describe('tauriSource', () => {
           },
         ],
       }),
+      browser_config: null,
     });
     const source = tauriSource();
     const range = { from: DAY, to: DAY };
@@ -248,6 +249,20 @@ describe('tauriSource', () => {
       totalMs: 10 * MIN,
     });
     expect((await source.getCreators(range, 5, 'x')).top).toEqual([]);
+
+    // Excluding the platform's domain since leaves its sessions out.
+    const before = invoke.getMockImplementation();
+    invoke.mockImplementation((command: string, args: unknown) =>
+      command === 'browser_config'
+        ? Promise.resolve({
+            revision: 1,
+            settings: { excludedDomains: ['youtube.com'] },
+            siteRules: [],
+            featureBlocks: {},
+          })
+        : before?.(command, args),
+    );
+    expect(await source.getSessions(range)).toEqual([]);
   });
 
   it('reads again on a change event and every minute, and stops when unsubscribed', async () => {
