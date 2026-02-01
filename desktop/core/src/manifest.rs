@@ -132,18 +132,58 @@ pub fn install_all_in(
     Ok(installed)
 }
 
-/// Writes the manifest into `dir` and returns its path.
+/// The origins an existing manifest allows, so connecting a second build (a store copy and an
+/// unpacked one) keeps the first. A missing file allows none; an unreadable one is an error.
+fn existing_origins(path: &Path) -> Result<Vec<String>> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => {
+            return Err(Error::File {
+                path: path.to_owned(),
+                source,
+            });
+        }
+    };
+    let existing: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|source| Error::Manifest {
+            path: path.to_owned(),
+            source,
+        })?;
+    Ok(existing["allowed_origins"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|origin| origin.as_str().map(str::to_owned))
+        .collect())
+}
+
+/// Writes the manifest into `dir`, keeping the extensions it already allows, and returns its path.
 pub fn install_in(dir: &Path, host_path: &Path, extension_id: &str) -> Result<PathBuf> {
-    let manifest = manifest(host_path, extension_id)?;
+    let mut manifest = manifest(host_path, extension_id)?;
     std::fs::create_dir_all(dir).map_err(|source| Error::File {
         path: dir.to_owned(),
         source,
     })?;
     let path = dir.join(format!("{HOST_NAME}.json"));
-    std::fs::write(&path, serde_json::to_vec_pretty(&manifest)?).map_err(|source| Error::File {
+    let mut origins = existing_origins(&path)?;
+    let origin = format!("chrome-extension://{extension_id}/");
+    if !origins.contains(&origin) {
+        origins.push(origin);
+    }
+    manifest["allowed_origins"] = json!(origins);
+    let file_error = |source| Error::File {
         path: path.clone(),
         source,
-    })?;
+    };
+    std::fs::write(&path, serde_json::to_vec_pretty(&manifest)?).map_err(file_error)?;
+    // Chrome reads it as the user; nobody else needs to write it.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
+            .map_err(file_error)?;
+    }
     tracing::info!(path = %path.display(), "installed the native messaging manifest");
     Ok(path)
 }
@@ -217,5 +257,71 @@ mod tests {
         }
         // Edge is not installed, so nothing is written for it.
         assert!(!support.path().join(BROWSERS[5].folder()).exists());
+    }
+
+    const OTHER: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
+
+    fn origins(path: &Path) -> serde_json::Value {
+        let written: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        written["allowed_origins"].clone()
+    }
+
+    #[test]
+    fn keeps_the_extensions_already_allowed() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Path::new("/Applications/NeuralFeed.app/Contents/MacOS/neuralfeed-desktop");
+        install_in(dir.path(), host, ID).unwrap();
+        let path = install_in(dir.path(), host, OTHER).unwrap();
+        let both = serde_json::json!([
+            format!("chrome-extension://{ID}/"),
+            format!("chrome-extension://{OTHER}/")
+        ]);
+        assert_eq!(origins(&path), both);
+        // Connecting the same id again adds nothing.
+        install_in(dir.path(), host, ID).unwrap();
+        assert_eq!(origins(&path), both);
+    }
+
+    #[test]
+    fn keeps_origins_from_a_manifest_written_by_hand() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("{HOST_NAME}.json"));
+        std::fs::write(
+            &path,
+            r#"{"name":"com.neuralfeed.desktop","path":"/old","type":"stdio","allowed_origins":["chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"]}"#,
+        )
+        .unwrap();
+        install_in(dir.path(), Path::new("/new"), ID).unwrap();
+        let written: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(written["path"], "/new");
+        assert_eq!(
+            written["allowed_origins"],
+            serde_json::json!([
+                "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+                format!("chrome-extension://{ID}/")
+            ])
+        );
+    }
+
+    #[test]
+    fn refuses_to_overwrite_a_manifest_it_cannot_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("{HOST_NAME}.json"));
+        std::fs::write(&path, "{ not json").unwrap();
+        let error = install_in(dir.path(), Path::new("/new"), ID).unwrap_err();
+        assert!(matches!(error, Error::Manifest { .. }), "{error}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writes_a_manifest_anyone_can_read_and_only_the_user_can_write() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = install_in(dir.path(), Path::new("/new"), ID).unwrap();
+        let mode = std::fs::metadata(path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o644);
     }
 }
