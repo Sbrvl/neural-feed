@@ -1,7 +1,6 @@
 # Secrets and keys
 .env
 .env.*
-!.env.example
 *.pem
 *.key
 *.p12
@@ -40,4 +39,3 @@ coverage/
 *.db
 *.dump
 data/
-!service/src/neuralfeed/data/
