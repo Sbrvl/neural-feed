@@ -93,7 +93,7 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
               </div>
               {r.kind === 'limit' && r.minutes ? (
                 <div className="rule-usage">
-                  <GoalMeter current={r.usedToday ?? 0} target={r.minutes} unit="min" direction="under" warn={r.warnAt} />
+                  <GoalMeter current={r.usedToday ?? 0} target={r.minutes} unit="min" direction="under" warn={r.warnAt} labels />
                   <span className="rule-usage-text num">
                     {minutes(r.usedToday ?? 0)} of {r.minutes} today{r.warnAt && (r.usedToday ?? 0) >= r.warnAt ? ' · nudged at ' + r.warnAt : ''}
                   </span>
@@ -362,13 +362,14 @@ function FocusTimer({ apps }: { apps: boolean }) {
 /** Digits, always: "Opened 1 time last week." */
 const openedLine = (n: number) => `Opened ${n} ${n === 1 ? 'time' : 'times'} last week.`;
 
-export function BlockPage({ variant }: { variant: 'site' | 'reels' }) {
+/** `paused` holds the page at the start of its 5 second pause, so a board can show both states. */
+export function BlockPage({ variant, paused = false }: { variant: 'site' | 'reels'; paused?: boolean }) {
   const reduce = useReducedMotion();
   const capture = isCapture();
-  const [left, setLeft] = useState(capture ? 0 : PAUSE_MS);
+  const [left, setLeft] = useState(capture && !paused ? 0 : PAUSE_MS);
   const [opened, setOpened] = useState(false);
   useEffect(() => {
-    if (left <= 0) return;
+    if (left <= 0 || (paused && capture)) return;
     const start = performance.now() - (PAUSE_MS - left);
     const id = window.setInterval(() => setLeft(Math.max(0, PAUSE_MS - (performance.now() - start))), 100);
     return () => window.clearInterval(id);
@@ -401,7 +402,7 @@ export function BlockPage({ variant }: { variant: 'site' | 'reels' }) {
               transition={done ? { duration: 0.4, ease: [0.37, 0, 0.63, 1] } : { duration: PAUSE_MS / 1000, ease: [0.37, 0, 0.63, 1], times: [0, 0.5, 1] }}
             />
           )}
-          <span className="breath-label">{done ? 'Your call.' : left > PAUSE_MS / 2 ? 'Breathe in' : 'Breathe out'}</span>
+          <span className="breath-label">{done ? 'Your choice.' : `Your choice in ${Math.ceil(left / 1000)} s`}</span>
         </div>
 
         {opened ? (
@@ -429,7 +430,7 @@ export function BlockBoard() {
   return (
     <div className="board">
       <div className="board-head">
-        <p className="eyebrow">Block page · a 5 second pause, then your call</p>
+        <p className="eyebrow">Block page · a 5 second pause, then your choice</p>
         <h1 className="board-title">Calm, named, and always escapable</h1>
       </div>
       <div className="board-row">
@@ -441,9 +442,9 @@ export function BlockBoard() {
               <span />
               <span className="fakefeed-url">x.com</span>
             </div>
-            <BlockPage variant="site" />
+            <BlockPage variant="site" paused />
           </div>
-          <figcaption>A site rule: schedule</figcaption>
+          <figcaption>A site rule: schedule, in its 5 second pause</figcaption>
         </figure>
         <figure className="board-item board-item-wide">
           <div className="browser-frame">
