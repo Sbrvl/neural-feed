@@ -130,7 +130,9 @@ Version 1, documented in full in `desktop/core/src/native.rs`:
 | `ack {ids}` | `acked {count}` |
 | `rollups {rollups: [{day, scope, closed, data}]}` | `stored {stored, frozen}` (the current day is replaced; closed days are frozen) |
 | `summary {day, data}` | `stored` |
-| `config {sinceRevision?}` | `config {revision, settings, siteRules, featureBlocks}` or `unchanged {revision}` |
+| `config {sinceRevision?, storeId?}` | `config {revision, storeId, settings, siteRules, featureBlocks}` or `unchanged {revision, storeId}` |
+| `putConfig {revision, settings, siteRules, featureBlocks}` | `config {...}`: the config that won |
+| `notify {id, title, body, route}` | `notified {shown}`: while the app runs, queued for it to post within a second; otherwise `shown: false` with nothing stored, and the extension shows the nudge in Chrome, so it never shows twice |
 
 Every response carries `"v": 1`, and `hello` is answered whatever version it carries. A
 response over 1 MB (a large config) arrives as `chunk {index, count, data}` messages; join
@@ -138,6 +140,59 @@ response over 1 MB (a large config) arrives as `chunk {index, count, data}` mess
 revision is pushed as an extra `config` message. Errors are `error {code, message}` and the
 connection stays open. Events come again until acknowledged, so ingest is idempotent by id. A
 shared example is in `desktop/fixtures/desktop-app-events.json`.
+
+### The extension's side
+
+The bridge lives in `extension/src/bridge/`. It runs only once the optional `nativeMessaging`
+permission is granted, and stops when it is revoked.
+
+- **Sessions, not a standing port.** Each sync is a session: connect, `hello`, sync,
+  disconnect, so neither the service worker nor the host process stays up between them
+  (measurements in [performance.md](performance.md)). A session runs on an alarm every 2
+  minutes, on browser startup, when the permission is added, and 2 s after the last config edit
+  or rebuilt rollup (several edits within 2 s go out as one revision). A page that opens a
+  runtime port named `neuralfeed-dashboard` (`DASHBOARD_PORT`) keeps the connection open, syncing
+  every 30 s, until it closes. If the app speaks no version this extension speaks, it
+  disconnects and waits for an update. `local:desktopConnected` is `true` while the app answers
+  (set by each session's `hello`, cleared when one fails), and `local:desktopLastSyncAt` holds the
+  end of the last full sync. A failed session is retried on an alarm after 30 s, doubling to 30
+  minutes, and the backoff resets only after a full sync; changes made meanwhile wait for the
+  retry. The same failure (such as the app not being installed) is logged once per browser
+  session.
+- **Sync.** One request is in flight at a time. It pulls
+  events until none are left, stores them as `desktop` visits under their own ids in one
+  transaction, and acknowledges them after the commit. Invalid or out-of-range events are
+  acknowledged and dropped. It then sends the rollups of every day rebuilt since the last sync,
+  packed under 1 MB a message, with a `summary` (the headline numbers) per day. The current day
+  is sent open whenever it changes, and once more closed at 06:00 (2 h after its 04:00 end, so late
+  batches and app spans across 04:00 still reach it; the app takes updates until then). The first sync sends every
+  stored day.
+- **Config.** The config holds the site rules, every hide switch and feature block by id, and
+  the shared settings `bedtimeMinute`, `excludedDomains`, `excludedSensitive`, `pausedUntil` and
+  `focusList`. The tracking scope and platforms stay per browser, since they follow its
+  permissions. On connect the extension asks with `sinceRevision`. An edit on either side wins
+  by revision: the app keeps the revision, an extension edit goes out as the agreed revision
+  plus one, and the app stores it only if that is higher than its own, so an app edit made
+  meanwhile wins the tie. A tie keeps both edits: the extension applies the app's copy, puts its
+  own edits to other rules (by id), switches and settings on top and sends that as the next
+  revision. Where both sides changed the same rule, switch or setting, the app's copy stays and
+  `local:desktopConfigConflict` (`{at, subjects}`) is set for a "Changed on your Mac" notice; the
+  same happens when the app is two or more revisions ahead. A config from the app is applied
+  through the focus store, one write per store, so effect reporting sees its changes. An empty app takes the extension's config as revision 1. Each app
+  database has a random store id, sent with every config: when it differs from the one the
+  extension last synced with (the app was reset or reinstalled), the app wins and the extension
+  adopts its config, whatever the revisions.
+- **Notifications.** Nudges go to the Mac app while `local:desktopConnected` is true: `notify`
+  runs in a session of its own, or on the dashboard's open connection, and the nudge shows in
+  Chrome instead when the app is not running or can't be reached.
+- **In the app.** The `rollups` command returns the stored rollups for a range of days. The
+  extension's rollups already trim desktop time the browser covered, so the sum of a day's
+  scopes is the whole day. `browser_config` and `set_browser_config` read and edit the config;
+  the extension gets an app edit in the next session, within 2 minutes (30 s while the dashboard
+  is open).
+- **Tests.** `extension/src/bridge/*.test.ts` run against a fake host that speaks the protocol.
+  `contract.test.ts` runs the same bridge against the real host binary; CI builds it on macOS and
+  sets `NEURALFEED_NATIVE_HOST`, and the file is skipped without it.
 
 ## Uninstall
 
@@ -150,6 +205,8 @@ shared example is in `desktop/fixtures/desktop-app-events.json`.
 
 ## Limits
 
+- Two browsers connected on the same day send the same scopes, and the later copy replaces the
+  earlier one in the app.
 - macOS only for now. Windows and Linux builds compile but record nothing yet.
 - It knows the kind of app, not what you do in it: an hour in Preview counts as deep reading
   whether or not you read.
