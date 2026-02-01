@@ -40,6 +40,9 @@ export {
 export { AppTile } from './marks/AppTile';
 export {
   chromeFavicons,
+  chromePlaceholder,
+  imageFingerprint,
+  type PlaceholderCheck,
   FaviconProvider,
   PlatformDot,
   PlatformMark,
