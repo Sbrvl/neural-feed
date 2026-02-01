@@ -348,8 +348,9 @@ export function WeekStrips({
                   height={rowH + 6}
                   rx={6}
                 />
-                <line x1={x(callout.span.start) + 1} x2={x(callout.span.start) + 1} y1={callout.day * (rowH + gap) - 3} y2={-14} />
-                <text x={x(callout.span.start) + 1} y={-20}>
+                {/* A key, not a leader line: a line from the label would cross every row above the block. */}
+                <rect x={1} y={-31} width={18} height={13} rx={4} />
+                <text x={28} y={-20}>
                   {callout.text}
                 </text>
               </g>
