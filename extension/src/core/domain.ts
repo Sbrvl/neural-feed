@@ -15,6 +15,10 @@ export const SESSION_GAP_MS = 5 * 60_000;
 export const BATCH_FLUSH_MS = 5_000;
 /** ...or as soon as this many events are waiting. */
 export const BATCH_MAX_EVENTS = 50;
+/** One mode held this long, with no switch longer than FOCUS_GAP_MS, is a focus block. */
+export const FOCUS_BLOCK_MS = 25 * 60_000;
+/** A switch away shorter than this doesn't end a focus block. */
+export const FOCUS_GAP_MS = 60_000;
 /** Text longer than this is cut by the adapter before it leaves the page. */
 export const MAX_TEXT_CHARS = 500;
 /** Daily rollups keep milliseconds for this many creators, the ones with the most time. */
@@ -52,6 +56,72 @@ export type Source = z.infer<typeof SourceSchema>;
 export const INTENTIONS = ['check', 'catch_up', 'pass_time', 'learn'] as const;
 export const IntentionSchema = z.enum(INTENTIONS);
 export type Intention = z.infer<typeof IntentionSchema>;
+
+/**
+ * What the user was doing with an attended second (D33). Exactly one mode per second.
+ * Create, deep_read and learn make up the active share.
+ */
+export const MODES = [
+  'create',
+  'deep_read',
+  'learn',
+  'scroll',
+  'watch',
+  'communicate',
+  'other',
+] as const;
+export const ModeSchema = z.enum(MODES);
+export type Mode = z.infer<typeof ModeSchema>;
+
+/** Modes counted in the active share. */
+export const ACTIVE_MODES: readonly Mode[] = ['create', 'deep_read', 'learn'];
+
+/** What kind of site or desktop app something is, from the bundled lists or page signals. */
+export const CATEGORIES = [
+  'social',
+  'news',
+  'longform',
+  'reference',
+  'learning',
+  'video',
+  'work',
+  'communication',
+  'ai',
+  'shopping',
+  'entertainment',
+  'other',
+] as const;
+export const CategorySchema = z.enum(CATEGORIES);
+export type Category = z.infer<typeof CategorySchema>;
+
+/**
+ * Where a rollup's time happened: one of the six feed platforms, any other site (`web`), or a
+ * desktop app reported by the companion (`desktop`). A day's totals are the sum over scopes.
+ */
+export const SCOPES = [...PLATFORMS, 'web', 'desktop'] as const;
+export const ScopeSchema = z.enum(SCOPES);
+export type Scope = z.infer<typeof ScopeSchema>;
+
+/** Scopes a content script can send a batch for. */
+export const BatchScopeSchema = z.enum([...PLATFORMS, 'web']);
+export type BatchScope = z.infer<typeof BatchScopeSchema>;
+
+/**
+ * A registrable domain such as `example.co.uk`, lowercase, punycode for non-ASCII. Never a
+ * subdomain path, URL or port (D34); the content script reduces the host before sending it.
+ */
+export const DomainSchema = z
+  .string()
+  .max(253)
+  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/, {
+    error: 'Expected a lowercase registrable domain',
+  });
+
+/**
+ * Lower edges of the word-count buckets for a page's main content. A visit keeps only the
+ * bucket index, never the count or the text. 600 words is the deep-read threshold.
+ */
+export const WORD_BUCKET_EDGES = [0, 200, 600, 1_500, 3_000, 6_000] as const;
 
 export const TopicIdSchema = z.enum([...TOPIC_IDS, UNCLASSIFIED]);
 export type TopicId = z.infer<typeof TopicIdSchema>;
@@ -122,6 +192,47 @@ export const ImpressionSchema = z
   .refine(withinInterval, OUTSIDE_INTERVAL);
 export type Impression = z.infer<typeof ImpressionSchema>;
 
+/** Attended time can't exceed the visit, and each second has one mode. */
+const modesWithinInterval = (value: {
+  startedAt: number;
+  endedAt: number;
+  msByMode: Partial<Record<Mode, number>>;
+}) =>
+  value.endedAt >= value.startedAt &&
+  Object.values(value.msByMode).reduce((sum, ms) => sum + ms, 0) <= value.endedAt - value.startedAt;
+const MODES_OUTSIDE_INTERVAL = { error: 'Mode time exceeds the interval', path: ['msByMode'] };
+
+/**
+ * Time on one site or desktop app category (D33, D34). Holds counts and categories only:
+ * never a URL, path, title, text or keystroke.
+ */
+export const VisitSchema = z
+  .object({
+    id: Id,
+    /** The registrable domain for `browser` visits; desktop visits have none. */
+    domain: DomainSchema.optional(),
+    category: CategorySchema,
+    day: DayKeySchema,
+    startedAt: EpochMs,
+    endedAt: EpochMs,
+    msByMode: z.record(ModeSchema, DurationMs),
+    /** Index into WORD_BUCKET_EDGES for the page's main content, when it has some. */
+    wordBucket: z
+      .number()
+      .int()
+      .min(0)
+      .max(WORD_BUCKET_EDGES.length - 1)
+      .optional(),
+    topic: TopicIdSchema.optional(),
+    source: z.enum(['browser', 'desktop']),
+  })
+  .refine(modesWithinInterval, MODES_OUTSIDE_INTERVAL)
+  .refine((visit) => (visit.source === 'browser') === (visit.domain !== undefined), {
+    error: 'Browser visits have a domain and desktop visits do not',
+    path: ['domain'],
+  });
+export type Visit = z.infer<typeof VisitSchema>;
+
 /** Contiguous attended activity on one platform, with gaps under SESSION_GAP_MS. */
 export const SessionSchema = z
   .object({
@@ -139,13 +250,14 @@ export const SessionSchema = z
 export type Session = z.infer<typeof SessionSchema>;
 
 /**
- * Additive building blocks for one platform on one day, kept for good (D29). Two rollups for the
- * same key merge by adding every field (concatenating `sessionMs`), so no medians or finished
- * metrics live here. All times are attended milliseconds.
+ * Additive building blocks for one scope on one day, kept for good (D29). Two rollups for the
+ * same key merge by adding every field (concatenating the arrays), so no medians or finished
+ * metrics live here. All times are attended milliseconds. Feed fields (dwell, source, creators,
+ * quick skips, sessions) stay empty for the `web` and `desktop` scopes.
  */
 export const DailyRollupSchema = z.object({
   day: DayKeySchema,
-  platform: PlatformSchema,
+  scope: ScopeSchema,
   scoringVersion: z.string().min(1),
   attendedMs: DurationMs,
   impressions: Count,
@@ -166,6 +278,12 @@ export const DailyRollupSchema = z.object({
   sessionMs: z.array(DurationMs),
   quickSkips: Count,
   afterBedtimeMs: DurationMs,
+  msByMode: z.record(ModeSchema, DurationMs),
+  msByCategory: z.partialRecord(CategorySchema, DurationMs),
+  /** Changes of tab, site or mode, counted in the scope switched to. */
+  switches: Count,
+  /** Length of each focus block (FOCUS_BLOCK_MS or more in one mode), in the scope where it started. */
+  focusBlocks: z.array(DurationMs.min(FOCUS_BLOCK_MS)),
 });
 export type DailyRollup = z.infer<typeof DailyRollupSchema>;
 
@@ -223,18 +341,39 @@ export const PageEventSchema = z.object({
 });
 export type PageEvent = z.infer<typeof PageEventSchema>;
 
+/**
+ * Attended time on the page since the last activity event, split by mode. Keystrokes are a count
+ * only, and password fields are never counted (D34). `wordCount` is the main content's length,
+ * measured in the page and never sent as text.
+ */
+export const PageActivityEventSchema = z
+  .object({
+    type: z.literal('activity'),
+    domain: DomainSchema,
+    /** The page's own signals (og:type, <article>); the background's domain list wins. */
+    categoryHint: CategorySchema.optional(),
+    startedAt: EpochMs,
+    endedAt: EpochMs,
+    msByMode: z.partialRecord(ModeSchema, DurationMs),
+    keystrokeCount: Count,
+    wordCount: Count.optional(),
+  })
+  .refine(modesWithinInterval, MODES_OUTSIDE_INTERVAL);
+export type PageActivityEvent = z.infer<typeof PageActivityEventSchema>;
+
 export const ContentEventSchema = z.discriminatedUnion('type', [
   ItemSeenSchema,
   ImpressionEventSchema,
   ExpandEventSchema,
   PageEventSchema,
+  PageActivityEventSchema,
 ]);
 export type ContentEvent = z.infer<typeof ContentEventSchema>;
 
-/** Events from one tab on one platform, sent with the `ingest` message. */
+/** Events from one tab, sent with the `ingest` message. `web` batches carry no feed items. */
 export const BatchSchema = z
   .object({
-    platform: PlatformSchema,
+    scope: BatchScopeSchema,
     sentAt: EpochMs,
     events: z.array(ContentEventSchema).min(1).max(BATCH_MAX_EVENTS),
   })
@@ -242,7 +381,7 @@ export const BatchSchema = z
     batch.events.forEach((event, index) => {
       const key =
         event.type === 'item' ? event.key : event.type === 'impression' ? event.itemKey : null;
-      if (key !== null && !keyMatchesPlatform(key, batch.platform))
+      if (key !== null && !key.startsWith(`${batch.scope}:`))
         ctx.addIssue({
           code: 'custom',
           message: "An event's item belongs to another platform",
@@ -252,12 +391,34 @@ export const BatchSchema = z
   });
 export type Batch = z.infer<typeof BatchSchema>;
 
+// ---- Desktop companion to background (native messaging, D36) -----------------------------
+
+/** The frontmost desktop app's category over an interval. Never a title or screen content. */
+export const DesktopAppEventSchema = z
+  .object({
+    type: z.literal('app'),
+    appCategory: CategorySchema,
+    startedAt: EpochMs,
+    endedAt: EpochMs,
+  })
+  .refine((value) => value.endedAt >= value.startedAt, {
+    error: 'An app interval ends before it starts',
+    path: ['endedAt'],
+  });
+export type DesktopAppEvent = z.infer<typeof DesktopAppEventSchema>;
+
 // ---- Helpers ------------------------------------------------------------------------------------
 
 /** Index of the DWELL_BUCKET_EDGES_MS bucket that holds a dwell time. */
 export function dwellBucket(dwellMs: number): number {
   if (!(dwellMs >= 0)) throw new RangeError(`Not a dwell time: ${dwellMs}`);
   return DWELL_BUCKET_EDGES_MS.findLastIndex((edge) => edge <= dwellMs);
+}
+
+/** Index of the WORD_BUCKET_EDGES bucket that holds a word count. */
+export function wordBucket(words: number): number {
+  if (!(words >= 0)) throw new RangeError(`Not a word count: ${words}`);
+  return WORD_BUCKET_EDGES.findLastIndex((edge) => edge <= words);
 }
 
 /**
