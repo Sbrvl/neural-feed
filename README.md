@@ -64,25 +64,10 @@ Run every check from the root: `pnpm lint && pnpm typecheck && pnpm test`, and `
 | Extension unit and component tests | adapters on fixtures, tracker, batcher, ingest, storage and migrations, classifier, categories, focus tools, block page, privacy of stored data | `cd extension && pnpm test` |
 | End-to-end (Playwright) | the built extension in Chromium: a blocked site redirects to the block page | `cd extension && pnpm e2e` |
 
-## Research service
-
-`service/` is the TRIBE v2 inference service from NeuralFeed 2, kept as a standalone, tested research tool for clips you provide (D30). The extension does not use it. Setup and every deploy option: [docs/deploy.md](docs/deploy.md); the model: [docs/model-card.md](docs/model-card.md); variables: [.env.example](.env.example). Checks: `make lint test`.
-
 ## Licenses and credit
 
 - This repository: [MIT](LICENSE).
-- TRIBE v2 code and weights: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). **Any deployment that runs the model must be non-commercial.** Weights are downloaded at runtime and never redistributed here.
-- Built with Llama: TRIBE v2's text features use Llama 3.2 under the Llama 3.2 Community License.
 - See [NOTICE](NOTICE) for all third-party components.
-
-```bibtex
-@article{dascoli2026foundation,
-  title={A foundation model of vision, audition, and language for in-silico neuroscience},
-  author={d'Ascoli, St{\'e}phane and Rapin, J{\'e}r{\'e}my and Benchetrit, Yohann and Brooks, Teon and Begany, Katelyn and Raugel, Jos{\'e}phine and Banville, Hubert and King, Jean-R{\'e}mi},
-  journal={arXiv preprint arXiv:2605.04326},
-  year={2026}
-}
-```
 
 ## Contributing and security
 
