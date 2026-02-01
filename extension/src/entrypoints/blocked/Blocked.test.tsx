@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { dayKey } from '../../core/time';
+import { dayKey } from '@neuralfeed/core/time';
 import { nonceItem, overrideCountsItem } from '../../focus/store';
 import { Blocked, PAUSE_SECONDS, type BlockedActions } from './Blocked';
 

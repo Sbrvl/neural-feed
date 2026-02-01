@@ -1,4 +1,4 @@
-import type { Category } from '../core/domain';
+import type { Category } from '@neuralfeed/core/domain';
 
 /**
  * Hand-curated categories for the most visited sites. They win over the generated lists. A key

@@ -1,5 +1,5 @@
 import { feedAdapterFor } from '../adapters/feed';
-import { platformForHost } from '../core/hosts';
+import { platformForHost } from '@neuralfeed/core/hosts';
 import { onMessage, sendMessage } from '../protocol';
 import { createAttentionTracker } from '../tracking/attention-tracker';
 import { createBatcher } from '../tracking/batcher';
