@@ -36,7 +36,7 @@ export const METRICS: Readonly<Record<MetricId, Metric>> = {
     id: 'focus_blocks',
     unit: 'count',
     sentence:
-      'Stretches of 25 minutes or more in one activity, with no break from it longer than a minute.',
+      'Stretches of 25 minutes or more of writing, deep reading or learning, with no break longer than a minute.',
     compute(input) {
       const { all } = totals(input);
       return all.attendedMs > 0 ? all.focusBlocks.length : null;
@@ -86,7 +86,7 @@ export const METRICS: Readonly<Record<MetricId, Metric>> = {
     sentence: 'Share of posts you moved past within 3 seconds.',
     compute(input) {
       const { feeds } = totals(input);
-      return share(feeds.quickSkips, feeds.impressions);
+      return share(feeds.quickSkips, feeds.itemsSeen);
     },
   },
   longest_feed_session: {

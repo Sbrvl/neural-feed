@@ -56,6 +56,7 @@ describe('METRICS', () => {
       },
       msBySource: { followed: 10, suggested: 25, sponsored: 5, searched: 0, unknown: 60 },
       impressions: 10,
+      itemsSeen: 10,
       quickSkips: 4,
       afterBedtimeMs: 1_000,
       sessionMs: [500, 900],
