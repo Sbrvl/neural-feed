@@ -58,7 +58,7 @@ describe('privacy', () => {
       db: Promise.resolve(db),
       classifier: { classify: () => Promise.resolve({ topic: 'technology', model: 'm1' }) },
       categories: { category: () => null },
-      refreshRollups: () => Promise.resolve(),
+      rollups: { touched: () => Promise.resolve() },
       attended: { addAttended: () => Promise.resolve() },
       newId: () => crypto.randomUUID(),
       now: () => START + 600_000,
