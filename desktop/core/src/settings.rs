@@ -26,8 +26,6 @@ pub struct Settings {
     pub distraction_apps: Vec<String>,
     /// The running Focus session ends at this time (ms since the epoch).
     pub focus_until: Option<i64>,
-    /// Launch at login was switched on at first run (D43). Kept so a later "off" is respected.
-    pub launch_at_login_initialised: bool,
     /// The executable path the login item and browser links were last registered with.
     pub registered_exe: Option<PathBuf>,
 }
@@ -43,7 +41,6 @@ impl Default for Settings {
             paused_until: None,
             distraction_apps: Vec::new(),
             focus_until: None,
-            launch_at_login_initialised: false,
             registered_exe: None,
         }
     }
@@ -130,7 +127,6 @@ mod tests {
             paused_until: Some(10),
             distraction_apps: vec!["com.hnc.Discord".into()],
             focus_until: Some(20),
-            launch_at_login_initialised: true,
             registered_exe: Some(PathBuf::from(
                 "/Applications/NeuralFeed.app/Contents/MacOS/x",
             )),

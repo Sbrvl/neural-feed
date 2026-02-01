@@ -17,6 +17,11 @@ pub fn data_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
+/// `~/Library/Caches/com.neuralfeed.desktop`: what can be rebuilt, such as app icons.
+pub fn cache_dir() -> Result<PathBuf> {
+    Ok(dirs::cache_dir().ok_or(Error::NoDataDir)?.join(APP_ID))
+}
+
 pub fn db_path() -> Result<PathBuf> {
     Ok(data_dir()?.join("neuralfeed.sqlite3"))
 }
