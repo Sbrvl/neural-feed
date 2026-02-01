@@ -9,14 +9,15 @@ mod imp {
     use std::sync::Arc;
 
     use block2::RcBlock;
+    use objc2::AnyThread;
     use objc2_app_kit::{
-        NSRunningApplication, NSWorkspace, NSWorkspaceDidWakeNotification,
-        NSWorkspaceSessionDidBecomeActiveNotification,
+        NSBitmapImageFileType, NSBitmapImageRep, NSRunningApplication, NSWorkspace,
+        NSWorkspaceDidWakeNotification, NSWorkspaceSessionDidBecomeActiveNotification,
         NSWorkspaceSessionDidResignActiveNotification, NSWorkspaceWillSleepNotification,
     };
     use objc2_foundation::{
         NSActivityOptions, NSDictionary, NSDistributedNotificationCenter, NSNotification,
-        NSNotificationCenter, NSNumber, NSProcessInfo, NSString,
+        NSNotificationCenter, NSNumber, NSPoint, NSProcessInfo, NSRect, NSSize, NSString,
     };
 
     use crate::system::SystemEvent;
@@ -168,6 +169,31 @@ mod imp {
         })
     }
 
+    /// An app's icon as a PNG about `px` pixels square, read from its bundle through Launch
+    /// Services. `None` when no app has that bundle id.
+    pub fn app_icon_png(bundle_id: &str, px: f64) -> Option<Vec<u8>> {
+        autoreleasepool(|_| {
+            let workspace = NSWorkspace::sharedWorkspace();
+            let url =
+                workspace.URLForApplicationWithBundleIdentifier(&NSString::from_str(bundle_id))?;
+            let path = url.path()?;
+            let icon = workspace.iconForFile(&path);
+            let mut rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(px, px));
+            // SAFETY: the rect lives for the call; no context or hints are passed.
+            let image =
+                unsafe { icon.CGImageForProposedRect_context_hints(&mut rect, None, None) }?;
+            let bitmap = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &image);
+            // SAFETY: an empty properties dictionary is valid for every file type.
+            let png = unsafe {
+                bitmap.representationUsingType_properties(
+                    NSBitmapImageFileType::PNG,
+                    &NSDictionary::new(),
+                )
+            }?;
+            Some(png.to_vec())
+        })
+    }
+
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
         fn CGEventSourceSecondsSinceLastEventType(state_id: i32, event_type: u32) -> f64;
@@ -219,11 +245,15 @@ mod imp {
     pub fn idle_seconds() -> f64 {
         0.0
     }
+
+    pub fn app_icon_png(_bundle_id: &str, _px: f64) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 pub use imp::{
-    display_sleep_prevented, frontmost_bundle_id, frontmost_is_this_app, hide_apps, idle_seconds,
-    prevent_app_nap, running_apps, watch_system,
+    app_icon_png, display_sleep_prevented, frontmost_bundle_id, frontmost_is_this_app, hide_apps,
+    idle_seconds, prevent_app_nap, running_apps, watch_system,
 };
 
 #[cfg(test)]
@@ -237,5 +267,13 @@ mod tests {
         assert!(idle_seconds() >= 0.0);
         let _ = display_sleep_prevented();
         let _ = running_apps();
+        assert_eq!(app_icon_png("com.neuralfeed.no-such-app", 64.0), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn finder_has_a_png_icon() {
+        let png = app_icon_png("com.apple.finder", 64.0).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     }
 }
