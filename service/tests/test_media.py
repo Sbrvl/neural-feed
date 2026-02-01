@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,18 @@ async def test_workspace_is_removed_even_on_error() -> None:
     with pytest.raises(RuntimeError):
         await fail_inside()
     assert not used[0].exists()
+
+
+async def test_codecs_outside_the_webm_set_are_refused(tmp_path: Path) -> None:
+    clip = tmp_path / "mpeg4.mkv"
+    subprocess.run(  # noqa: S603
+        ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=5",  # noqa: S607
+         "-t", "1", "-c:v", "mpeg4", str(clip)],
+        check=True,
+    )  # fmt: skip
+    async with workspace() as workdir:
+        with pytest.raises(MediaError):
+            await prepare(clip.read_bytes(), workdir, max_duration_s=10)
 
 
 def test_magic_bytes() -> None:
