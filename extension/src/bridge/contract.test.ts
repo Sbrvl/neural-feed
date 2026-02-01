@@ -195,9 +195,23 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
     expect(rules('1')).toEqual(['r1', 'r2', 'r3']);
     expect(await configSyncItem.getValue()).toMatchObject({ revision: 1, storeId: newStore });
 
+    // A nudge is queued for the app; without its window running, the caller shows it in Chrome.
+    const nudge = {
+      id: 'n1',
+      title: 'Bedtime',
+      body: 'Feeds after 23:00',
+      route: 'today',
+    } as const;
+    await bridge.notify(nudge).catch((error: unknown) => {
+      expect(String(error)).toMatch(/not running/);
+    });
+    expect(sql('SELECT id, title, body, route FROM notifications')).toBe(
+      'n1|Bedtime|Feeds after 23:00|today',
+    );
+
     // One host process per session, each gone within seconds.
     await vi.waitFor(() => {
-      expect(lifetimes).toHaveLength(5);
+      expect(lifetimes).toHaveLength(6);
     });
     expect(Math.max(...lifetimes)).toBeLessThan(5_000);
     await bridge.stop();

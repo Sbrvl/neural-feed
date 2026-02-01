@@ -2,6 +2,7 @@ import { storage } from '@wxt-dev/storage';
 import { computeMetrics } from '@neuralfeed/core/metrics/registry';
 import { dayKey, type DayKey } from '@neuralfeed/core/time';
 import type { RollupScheduler } from '../background/rollups';
+import type { Nudge } from '../nudges/notifier';
 import type { Database } from '../storage/db';
 import { CONFIG_ITEMS, createConfigSync } from './config';
 import { Connection, Disconnected, HostError, type NativePort } from './connection';
@@ -67,6 +68,11 @@ export interface DesktopBridge {
    * called: for the dashboard, while it is open.
    */
   hold(): () => void;
+  /**
+   * Has the Mac app post a nudge as a native notification, in a session of its own if none is
+   * open. Rejects when the app can't show it now, so the caller shows it in Chrome.
+   */
+  notify(nudge: Nudge): Promise<void>;
   /** Closes the connection and stops retrying, as when the permission is revoked. */
   stop(): Promise<void>;
 }
@@ -309,26 +315,39 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
   // Edits made within PUSH_DEBOUNCE_MS of each other go out as one revision.
   for (const item of CONFIG_ITEMS) item.watch(soon);
 
+  function hold(): () => void {
+    holders++;
+    if (link === null) void start();
+    else keepSyncing();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      holders--;
+      if (link !== null && holders === 0) {
+        const connection = link;
+        // A sync under way finishes first.
+        void (syncing ?? Promise.resolve()).then(() => {
+          end(connection);
+        });
+      }
+    };
+  }
+
   return {
     start,
     sync,
-    hold() {
-      holders++;
-      if (link === null) void start();
-      else keepSyncing();
-      let released = false;
-      return () => {
-        if (released) return;
-        released = true;
-        holders--;
-        if (link !== null && holders === 0) {
-          const connection = link;
-          // A sync under way finishes first.
-          void (syncing ?? Promise.resolve()).then(() => {
-            end(connection);
-          });
-        }
-      };
+    hold,
+    async notify(nudge) {
+      const release = hold();
+      try {
+        await start();
+        if (link === null) throw new Error('The Mac app is not reachable');
+        const { shown } = await link.request({ type: 'notify', ...nudge });
+        if (!shown) throw new Error('The Mac app is not running');
+      } finally {
+        release();
+      }
     },
     async stop() {
       stopped = true;

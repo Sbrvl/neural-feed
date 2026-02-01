@@ -4,7 +4,7 @@ import { openDatabase } from '../storage/db';
 import { registerFocusTools } from '../focus/background';
 import { largestUsage, liveUsage, visitsUsage } from '../focus/usage';
 import { registerNudges } from '../nudges/background';
-import { chromeNotifier, nativeNotifierStub, routedNotifier } from '../nudges/notifier';
+import { chromeNotifier, routedNotifier } from '../nudges/notifier';
 import { desktopConnectedItem, loadNudgeSettings } from '../nudges/store';
 
 /** Settings of the removed v2 lens, among them a server API key; dropped on update. */
@@ -24,7 +24,8 @@ export default defineBackground(() => {
     db,
     notifier: routedNotifier({
       chrome: chromeNotifier,
-      native: nativeNotifierStub,
+      // Nudges fire on later events, after the bridge below exists.
+      native: { show: (nudge) => desktop.notify(nudge) },
       connected: () => desktopConnectedItem.getValue(),
       privacy: async () => (await loadNudgeSettings()).notificationPrivacy,
     }),
@@ -34,7 +35,7 @@ export default defineBackground(() => {
   });
   const rollups = startTracking(db, nudges);
   registerFocusTools({ usage: largestUsage(liveUsage, visitsUsage(db)) });
-  registerDesktopBridge({ db, rollups });
+  const desktop = registerDesktopBridge({ db, rollups });
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === 'update') void browser.storage.local.remove(LENS_SETTINGS);
