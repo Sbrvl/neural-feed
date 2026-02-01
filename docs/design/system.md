@@ -108,7 +108,7 @@ Each palette was found by optimising OKLCH colours around hue anchors. Each is t
 
 The script self-tests its CIEDE2000 against Sharma's reference pairs and exits 1 on any failure. Run `node docs/design/palette-check.mjs`.
 
-**Modes (7).** Create, Deep read and Learn are the active modes. They are grouped by a bracket above the bar ("Active 47%"), not by a shared hue, so no colour carries a value. Deep read and Watch differ in lightness as well as hue (light: L 0.56 against 0.23).
+**Modes (7).** Create, Deep read and Learn are the active modes. They are grouped by a bracket above the bar ("Active 47%"), not by a shared hue, so no colour carries a value. In light mode Watch is a violet (L 0.42), not a near-black that reads as a hole in the bar, and Other is a neutral grey, so it never passes for Scroll's red.
 
 | Mode | Light | Dark |
 |---|---|---|
@@ -116,9 +116,9 @@ The script self-tests its CIEDE2000 against Sharma's reference pairs and exits 1
 | Deep read | #657c61 | #a5c39d |
 | Learn | #947100 | #dfb446 |
 | Scroll | #963c2d | #c57f58 |
-| Watch | #30112c | #9f869f |
+| Watch | #5f279e | #9f869f |
 | Communicate | #445970 | #7cc9d3 |
-| Other | #644b4c | #919489 |
+| Other | #595854 | #919489 |
 
 **Dark band.** On a near-black surface, very light and very dark fills both shout: the first glows, the second disappears. Every dark categorical colour sits inside OKLCH L 0.62–0.79 and C ≤ 0.14, so no segment outweighs another. The check script fails any dark colour outside the band. Communicate moved from a saturated cyan to a muted teal so it no longer glows.
 
@@ -130,7 +130,7 @@ The script self-tests its CIEDE2000 against Sharma's reference pairs and exits 1
 
 | Palette | Light | Dark |
 |---|---|---|
-| Modes | 12.7 / 12.7 / 13.1 / 12.7 | 17.3 / 13.0 / 13.2 / 13.3 |
+| Modes | 12.7 / 12.7 / 12.8 / 12.7 | 17.3 / 13.0 / 13.2 / 13.3 |
 | Topics | 17.5 / 13.6 / 14.5 / 14.0 | 14.9 / 13.7 / 14.1 / 13.7 |
 | Platforms | 20.1 / 15.4 / 15.4 / 15.5 | 14.4 / 12.5 / 12.6 / 13.2 |
 
