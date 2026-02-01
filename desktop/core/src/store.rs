@@ -10,6 +10,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::activity::DayActivity;
+use crate::day::feed_day;
 use crate::model::{App, DesktopAppEvent, EventType, Mode};
 use crate::{Error, Result};
 
@@ -185,13 +186,13 @@ impl Store {
     }
 
     /// Deletes events that ended more than RETENTION_MS ago, delivered or not, and the
-    /// browser's sites and sessions of days last sent that long ago, as the extension drops its
-    /// raw records. Returns how many events went.
+    /// browser's sites and sessions of days that old, by their day, not when they came: the
+    /// extension sends no day it no longer has raw records for. Returns how many events went.
     pub fn prune(&self, now: i64) -> Result<usize> {
-        self.conn.execute(
-            "DELETE FROM activity WHERE received_at < ?1",
-            [now - RETENTION_MS],
-        )?;
+        if let Some(oldest) = feed_day(now - RETENTION_MS) {
+            self.conn
+                .execute("DELETE FROM activity WHERE day < ?1", [oldest.key])?;
+        }
         Ok(self.conn.execute(
             "DELETE FROM events WHERE ended_at < ?1",
             [now - RETENTION_MS],
@@ -1060,19 +1061,22 @@ mod tests {
             sites: vec![],
             sessions: vec![],
         };
-        q.put_activity(&[day("2026-11-01")], 0).unwrap();
-        q.put_activity(&[day("2026-12-19"), day("2026-12-19")], RETENTION_MS)
+        // 2026-12-20 at noon UTC; every day arrives now, as in a first backfill.
+        let now = 1797768000000;
+        q.put_activity(&[day("2026-11-10"), day("2026-11-25")], now)
+            .unwrap();
+        q.put_activity(&[day("2026-12-19"), day("2026-12-19")], now)
             .unwrap();
         assert!(q.put_activity(&[day("today")], 0).is_err());
-        q.prune(RETENTION_MS + 1).unwrap();
+        q.prune(now).unwrap();
         let days: Vec<String> = q
             .activity_between("0000-00-00", "9999-99-99")
             .unwrap()
             .into_iter()
             .map(|d| d.day)
             .collect();
-        assert_eq!(days, ["2026-12-19"]);
-        assert_eq!(q.export().unwrap()["activity"][0]["day"], "2026-12-19");
+        assert_eq!(days, ["2026-11-25", "2026-12-19"]);
+        assert_eq!(q.export().unwrap()["activity"][1]["day"], "2026-12-19");
         q.wipe_browser().unwrap();
         assert!(
             q.activity_between("0000-00-00", "9999-99-99")
