@@ -53,7 +53,7 @@ describe('Blocked', () => {
 
   it('links the parts of the site a feature block leaves open', () => {
     render(<Blocked search="?f=feature.linkedin.feed" actions={actions()} />);
-    const nav = screen.getByRole('navigation', { name: 'Still open' });
+    const nav = screen.getByRole('navigation', { name: 'Still open:' });
     expect(nav.querySelector('a[href="https://www.linkedin.com/messaging/"]')?.textContent).toBe(
       'Messages',
     );
