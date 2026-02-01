@@ -184,6 +184,7 @@ describe('Sites from a host with site totals', () => {
             category: 'work',
             bundleId: 'com.microsoft.VSCode',
           },
+          { site: 'work', ms: 600_000, modes: { create: 1 }, category: 'work' },
         ]),
     };
     const appIcon = vi.fn((bundleId: string) => <img alt="" data-app={bundleId} />);
@@ -193,6 +194,13 @@ describe('Sites from a host with site totals', () => {
     expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual([
       'news.example',
       'Visual Studio Code',
+      'Apps in Work tools (before app names)',
+    ]);
+    // Only a named app is an app; time from before app names goes as its category.
+    expect(rows.map((r) => within(r).getAllByRole('cell')[0]?.textContent)).toEqual([
+      'News',
+      'App',
+      'Work tools',
     ]);
     expect(container.querySelector('[data-app="com.microsoft.VSCode"]')).toBeTruthy();
     expect(appIcon).toHaveBeenCalledWith('com.microsoft.VSCode', 24);
