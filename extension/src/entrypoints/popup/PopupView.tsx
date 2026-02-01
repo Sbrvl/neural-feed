@@ -2,19 +2,24 @@ import type { Relative } from '../../baseline';
 import type { Mode } from '../../settings';
 import type { ErrorFix, SessionError, SessionState } from '../../session';
 import { formatElapsed, formatSigned } from '../../ui/format';
+import { Notice } from '../../ui/Notice';
+import { ShortcutHint } from '../../ui/ShortcutHint';
 
 export interface PopupActions {
   onToggle: () => void;
   onFix: (fix: ErrorFix) => void;
   onOpenDashboard: () => void;
   onOpenOptions: () => void;
+  onRetry: () => void;
 }
 
 export interface PopupViewProps extends PopupActions {
   state: SessionState;
   mode: Mode;
-  /** Null while results load. */
-  reading: { relative: Relative; sentence: string } | null;
+  /** Null while results load. `context` names the session shown, e.g. "TikTok · Fri 18 Dec". */
+  reading: { relative: Relative; sentence: string; context: string | null } | null;
+  /** Stored results could not be read. */
+  failed: boolean;
   now: number;
   /** A start or stop is on its way to the background. */
   busy: boolean;
@@ -25,14 +30,14 @@ const FIX_LABEL: Record<Exclude<ErrorFix, 'none'>, string> = {
   reloadTab: 'Reload tab',
 };
 
-function Headline({ relative }: { relative: Relative }) {
+function Headline({ relative, context }: { relative: Relative; context: string | null }) {
   if (relative.state === 'calibrating') {
     return (
       <div className="headline">
         <p className="headline-calibrating">
           Calibrating{' '}
-          <span className="mono">
-            · {relative.clips} of {relative.needed}
+          <span className="count">
+            {relative.clips}/{relative.needed}
           </span>
         </p>
         <div className="calibration" aria-hidden="true">
@@ -48,6 +53,7 @@ function Headline({ relative }: { relative: Relative }) {
   }
   return (
     <p className="headline">
+      {context && <span className="headline-context">Last session · {context}</span>}
       <span className="headline-number">{formatSigned(relative.relative)}</span>
       <span className="headline-label">vs your usual</span>
     </p>
@@ -56,7 +62,7 @@ function Headline({ relative }: { relative: Relative }) {
 
 function ErrorNotice({ error, onFix }: { error: SessionError; onFix: (fix: ErrorFix) => void }) {
   return (
-    <div className="notice notice-error popup-error" role="alert">
+    <Notice ok={false}>
       <p>{error.message}</p>
       {error.fix !== 'none' && (
         <button
@@ -68,7 +74,27 @@ function ErrorNotice({ error, onFix }: { error: SessionError; onFix: (fix: Error
           {FIX_LABEL[error.fix]}
         </button>
       )}
-    </div>
+    </Notice>
+  );
+}
+
+function ReadingBody({ props }: { props: PopupViewProps }) {
+  if (props.failed) {
+    return (
+      <Notice ok={false}>
+        <p>Your results could not be read from this browser&apos;s storage.</p>
+        <button className="button" onClick={props.onRetry}>
+          Try again
+        </button>
+      </Notice>
+    );
+  }
+  if (!props.reading) return <div className="skeleton headline-skeleton" />;
+  return (
+    <>
+      <Headline relative={props.reading.relative} context={props.reading.context} />
+      <p className="sentence">{props.reading.sentence}</p>
+    </>
   );
 }
 
@@ -92,7 +118,7 @@ function RecordingStrip({
 }
 
 export function PopupView(props: PopupViewProps) {
-  const { state, mode, reading, now } = props;
+  const { state, mode, now } = props;
   const recording = state.status === 'recording';
   return (
     <main className="popup">
@@ -105,12 +131,7 @@ export function PopupView(props: PopupViewProps) {
       </header>
       {recording && <RecordingStrip state={state} now={now} />}
       <section className="reading" aria-live="polite">
-        {reading ? (
-          <Headline relative={reading.relative} />
-        ) : (
-          <div className="skeleton headline-skeleton" />
-        )}
-        {reading && <p className="sentence">{reading.sentence}</p>}
+        <ReadingBody props={props} />
         <p className="caveat">Model estimate, not a measurement.</p>
       </section>
       {state.error && <ErrorNotice error={state.error} onFix={props.onFix} />}
@@ -121,11 +142,7 @@ export function PopupView(props: PopupViewProps) {
           disabled={props.busy}
         >
           {recording ? 'Stop session' : 'Start session'}
-          <span className="shortcut" aria-label="Shortcut Alt Shift R">
-            <kbd className="kbd">Alt</kbd>
-            <kbd className="kbd">Shift</kbd>
-            <kbd className="kbd">R</kbd>
-          </span>
+          <ShortcutHint />
         </button>
         <button className="button button-quiet" onClick={props.onOpenDashboard}>
           Open dashboard
