@@ -313,10 +313,7 @@ function Drill({ id }: { id: WeekDrill }) {
   );
 }
 
-const ptsDelta = (now: number, before: number) => {
-  const d = Math.round(now * 100) - Math.round(before * 100);
-  return d === 0 ? 'same' : (d > 0 ? '+' : '−') + Math.abs(d) + (Math.abs(d) === 1 ? ' pt' : ' pts');
-};
+const ptsDelta = shareDelta;
 
 function ModesDrill() {
   const total = DAYWEEK.attended;
