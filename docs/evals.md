@@ -4,11 +4,11 @@ NeuralFeed has no LLM step, so its "evals" are checks on the scoring code and on
 
 ## 1. In CI on every change to `service/`
 
-Workflow: [`.github/workflows/service.yml`](../.github/workflows/service.yml). Tests use a synthetic 150-vertex atlas built in `service/tests/conftest.py`, so nothing is downloaded.
+Workflow: [`.github/workflows/service.yml`](../.github/workflows/service.yml). Scoring tests use a synthetic 150-vertex atlas built in `service/tests/conftest.py`. The real atlas ships with the package and `service/tests/test_atlas.py` checks it against the published parcellation (parcels per network, hemisphere split, coverage), so nothing is downloaded.
 
 ### Regression suite
 
-`service/tests/test_regression.py` scores five fixed, seeded inputs and compares the full output (network magnitudes, sensory share, the seven metrics, profile and every timeseries point) with `service/tests/fixtures/regression/*.json`.
+`service/tests/test_regression.py` scores five fixed, seeded inputs and compares the full output (network magnitudes, sensory share, the five metrics, profile and every timeseries point) with `service/tests/fixtures/regression/*.json`.
 
 | Case | Input | Modality | step_s |
 |---|---|---|---|
@@ -19,17 +19,17 @@ Workflow: [`.github/workflows/service.yml`](../.github/workflows/service.yml). T
 | `default_mode_drift` | linear default-mode drift with a constant limbic offset, 60 steps | audio | 1.49 |
 
 - **Tolerance:** absolute 1e-6 on every number; exact match on the profile.
-- **Version gate:** each fixture stores the `scoring_version` it was recorded with. If outputs move while `SCORING_VERSION` is unchanged, the test fails with "scoring output changed without a SCORING_VERSION bump". After a deliberate change, bump the version per [the versioning policy](methodology.md#6-versioning-policy) and run `uv run pytest --regenerate`; review the fixture diff in the pull request.
+- **Version gate:** each fixture stores the `scoring_version` it was recorded with. If outputs move while `SCORING_VERSION` is unchanged, the test fails with "scoring output changed without a SCORING_VERSION bump", and `--regenerate` refuses to overwrite the fixture in that case. After a deliberate change, bump the version per [the versioning policy](methodology.md#6-versioning-policy) and run `uv run pytest --regenerate`; review the fixture diff in the pull request. Two tests prove the gate cannot be bypassed.
 - `service/examples/analysis_result.json` is regenerated the same way and checked against the `AnalysisResult` model.
 
 ### Invariants
 
 `service/tests/test_scoring_invariants.py`:
 
-- For 50 random inputs (25 seeds × 2 modalities, 1-59 time steps, scales from 1e-6 to 1e3): sensory share and all seven metrics lie in [0, 1], magnitudes are ≥ 0, every series has one point per time step and lies within ±10, and every output is finite.
-- Flat inputs (all zeros or any constant) give finite output, `coordination = 0` and all-zero series.
+- For 50 random inputs (25 seeds × 2 modalities, 1-59 time steps, scales from 1e-6 to 1e3): sensory share and all five metrics lie in [0, 1], magnitudes are ≥ 0, every series has one point per time step and lies within ±10, and every output is finite.
+- Flat inputs (all zeros or any constant) give finite output, `dmn_control_correlation = 0`, the `balanced` profile and all-zero series.
 - A single time step is accepted.
-- float32 and float64 inputs with the same values give identical output.
+- Rescaling the whole prediction by 1e-9 to 1e150 leaves every metric, the sensory share, the profile and the series unchanged and multiplies the magnitudes by the factor; inputs around 1e300 do not overflow.
 - NaN or infinite input, wrong dimensionality, zero time steps, a vertex count that does not match the atlas, an unknown modality and a non-positive step are rejected with `ValueError`.
 
 ### Unit tests per metric
