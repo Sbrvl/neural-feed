@@ -99,13 +99,13 @@ Three seconds is about the time needed to take in a short post; moving on sooner
 ## 4. Comparisons
 
 - **Week over week** (`weekOverWeek`): change and relative change for each number. Relative change is undefined when last week was 0.
-- **Weeks compare per day.** Feed time, focus blocks and after bedtime add up over a week, so they are divided by the number of days with data before comparing. A partial week, or a week with days away, then compares fairly.
+- **Weeks compare like with like.** Only this week's closed days count: today is left out until it ends, and until one day of the week has closed the Week readout shows totals and no comparison. Each number is the mean of its daily values, so feed time, focus blocks and after-bedtime time are per day and the longest feed session is the mean of each day's longest. Earlier weeks contribute the same weekdays only: on a Thursday, Monday to Wednesday of each earlier week.
 - **Today is not compared while it runs.** Every number builds up through the day in its own rhythm (work in the morning, feeds in the evening), and rollups keep only attended time per hour, not modes or sources per hour, so a morning cannot be compared fairly with whole days. `todayReadout` gives a live summary instead; once the day closes, `dayReadout` compares it with earlier whole days on every number.
-- **Which numbers moved most.** Once at least **7 days** of earlier data exist, each number gets a robust z-score against its own history: the earlier days for a closed day, up to the last **4 weeks** for Week.
+- **Which numbers moved most.** Each number gets a robust z-score against its own history: for a closed day, the earlier days once at least **7** have data; for Week, the matching weekdays of up to the last **4 weeks**, as daily values, once at least **14** such days exist across at least two earlier weeks (a z-score over four weekly values would rest on too little).
 
   `z = (value − median) / max(1.4826 × MAD, 0.05 × |median|)`, clamped to ±10.
 
-  The median and MAD resist the odd unusual day. 1.4826 × MAD estimates a standard deviation for normal data. The 5% floor keeps a flat history from turning tiny changes into huge scores. The score is scale-free, so changing units (minutes or milliseconds) never changes the ranking; a property test checks this. Before 7 days exist, the week readout ranks by plain relative change against last week. The z-score is used **only to choose what the sentence mentions**; it is never shown as a number.
+  The median and MAD resist the odd unusual day. 1.4826 × MAD estimates a standard deviation for normal data. The 5% floor keeps a flat history from turning tiny changes into huge scores. The score is scale-free, so changing units (minutes or milliseconds) never changes the ranking; a property test checks this. Before its 14 days exist, the week readout ranks by plain relative change against the same days of last week and says "than last week", never "than usual". The z-score is used **only to choose what the sentence mentions**; it is never shown as a number.
 
 - A number is mentioned only if |z| ≥ 1 (or a relative change of at least 10% before z-scores apply), **and** it changed by a material amount: 5 minutes, 5 percentage points, half a focus block, or 1 switch per hour. At most two numbers are mentioned.
 
