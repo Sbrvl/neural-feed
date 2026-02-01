@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyTheme, useResolvedTheme, useTheme } from './theme';
+import { bootTheme, THEME_CACHE_KEY } from './theme-boot';
 
 function mockScheme(dark: boolean) {
   const listeners = new Set<() => void>();
@@ -20,6 +21,7 @@ function mockScheme(dark: boolean) {
 
 afterEach(() => {
   document.documentElement.removeAttribute('data-theme');
+  localStorage.clear();
 });
 
 describe('theme', () => {
@@ -39,7 +41,9 @@ describe('theme', () => {
       { initialProps: { p: 'light' as 'light' | 'system' } },
     );
     expect(document.documentElement.dataset.theme).toBe('light');
+    expect(localStorage.getItem(THEME_CACHE_KEY)).toBe('light');
     rerender({ p: 'system' });
+    expect(localStorage.getItem(THEME_CACHE_KEY)).toBe('system');
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
   });
 
@@ -55,5 +59,36 @@ describe('theme', () => {
     expect(result.current).toBe('dark');
     rerender({ p: 'light' });
     expect(result.current).toBe('light');
+  });
+});
+
+describe('theme boot', () => {
+  it('applies a cached override before React renders', () => {
+    const root = document.createElement('html');
+    localStorage.setItem(THEME_CACHE_KEY, 'dark');
+    bootTheme(localStorage, root);
+    expect(root.dataset.theme).toBe('dark');
+  });
+
+  it('leaves system and unknown values to the media query', () => {
+    const root = document.createElement('html');
+    for (const value of ['system', 'sepia']) {
+      localStorage.setItem(THEME_CACHE_KEY, value);
+      bootTheme(localStorage, root);
+      expect(root.hasAttribute('data-theme')).toBe(false);
+    }
+  });
+
+  it('survives blocked storage', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const blocked = {
+      getItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+      },
+    } as unknown as Storage;
+    const root = document.createElement('html');
+    bootTheme(blocked, root);
+    expect(root.hasAttribute('data-theme')).toBe(false);
+    expect(warn).toHaveBeenCalledOnce();
   });
 });
