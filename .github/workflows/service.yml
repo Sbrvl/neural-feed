@@ -5,10 +5,12 @@ on:
     branches: [main, clean-main]
     paths:
       - "service/**"
+      - "docker-compose.yml"
       - ".github/workflows/service.yml"
   pull_request:
     paths:
       - "service/**"
+      - "docker-compose.yml"
       - ".github/workflows/service.yml"
 
 permissions:
@@ -66,6 +68,14 @@ jobs:
           tags: neuralfeed-service:ci
       - name: Install ffmpeg
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
+      - name: Compose forwards .env to the mock service
+        run: |
+          docker compose config mock > /dev/null
+          printf 'RATE_LIMIT=5/minute\nBACKEND=tribe\n' > .env
+          docker compose config mock | tee compose.txt
+          grep -q 'RATE_LIMIT: 5/minute' compose.txt
+          grep -q 'BACKEND: mock' compose.txt
+          rm .env compose.txt
       - name: Start the mock service
         run: |
           docker run -d --name service -p 8000:8000 neuralfeed-service:ci
