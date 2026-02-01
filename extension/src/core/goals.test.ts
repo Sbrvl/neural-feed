@@ -247,6 +247,32 @@ describe('suggestGoal', () => {
     });
   });
 
+  it.each([
+    [0.6, 0.55],
+    [0.65, 0.6],
+  ])('caps chosen for you at %f one step lower, at %f', (share, cap) => {
+    const feed = (d: number) => [
+      rollup(
+        'tiktok',
+        {
+          attendedMs: HOUR,
+          msBySource: {
+            followed: (1 - share) * HOUR,
+            suggested: share * HOUR,
+            sponsored: 0,
+            searched: 0,
+            unknown: 0,
+          },
+        },
+        at(d),
+      ),
+    ];
+    expect(suggestGoal(week(feed))?.goal).toMatchObject({
+      kind: 'chosen_for_you_cap',
+      maxShare: cap,
+    });
+  });
+
   it('then a bedtime allowance', () => {
     const late = (d: number) => [
       rollup('x', { attendedMs: HOUR, afterBedtimeMs: 40 * MINUTE }, at(d)),
