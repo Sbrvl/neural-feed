@@ -67,12 +67,7 @@ interface Setup {
 }
 
 /** A bridge whose connections go to fresh fake hosts, or the given ones in turn. */
-function setup({
-  hosts = [],
-  permission = true,
-  lastError,
-  now = () => NOW,
-}: Setup = {}) {
+function setup({ hosts = [], permission = true, lastError, now = () => NOW }: Setup = {}) {
   const opened: FakeHost[] = [];
   const bridge = createDesktopBridge({
     db: Promise.resolve(db),
@@ -487,6 +482,13 @@ describe('activity', () => {
         },
       ],
     });
+  });
+
+  it('leaves out the sessions of an excluded platform', async () => {
+    await saveTrackingSettings({ excludedDomains: ['secret.example', 'youtube.com'] });
+    const { bridge, opened } = setup();
+    await bridge.start();
+    expect(opened[0]?.activity.get(DAY)?.sessions).toEqual([]);
   });
 
   it('sends none to an older app, and the stored days once the app takes them', async () => {

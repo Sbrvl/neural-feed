@@ -69,6 +69,19 @@ export const PLATFORM_ORIGINS: Readonly<Record<Platform, readonly string[]>> = {
   reddit: ['https://www.reddit.com/*', 'https://old.reddit.com/*'],
 };
 
+/**
+ * The registrable domain each platform's visits are recorded under: excluding it leaves out the
+ * platform's feed sessions too.
+ */
+export const PLATFORM_DOMAINS: Readonly<Record<Platform, string>> = {
+  youtube: 'youtube.com',
+  tiktok: 'tiktok.com',
+  instagram: 'instagram.com',
+  linkedin: 'linkedin.com',
+  x: 'x.com',
+  reddit: 'reddit.com',
+};
+
 export const FORMATS = [
   'short_video',
   'long_video',

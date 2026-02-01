@@ -1,6 +1,7 @@
 import { listen } from '@tauri-apps/api/event';
 import {
   DEFAULT_BEDTIME_MINUTE,
+  PLATFORM_DOMAINS,
   PLATFORMS,
   SENSITIVE_CATEGORIES,
 } from '@neuralfeed/core/constants';
@@ -221,9 +222,16 @@ export function tauriSource(now = () => Date.now()): DataSource {
 
     // Chrome sends each day's sessions; creators come from its rollups, by hashed id.
     async getSessions(range) {
-      const history = await historyOf(range, systemZone());
+      const [history, config] = await Promise.all([
+        historyOf(range, systemZone()),
+        api.browserConfig(),
+      ]);
+      // A platform excluded since its sessions were sent is left out, as its sites are.
+      const excluded = config?.settings.excludedDomains ?? [];
       return history.activity.flatMap((day) =>
-        day.sessions.map((s): FeedSession => ({ ...s, day: day.day })),
+        day.sessions
+          .filter((s) => !excluded.includes(PLATFORM_DOMAINS[s.platform]))
+          .map((s): FeedSession => ({ ...s, day: day.day })),
       );
     },
 
