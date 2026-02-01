@@ -1,0 +1,7 @@
+node_modules
+dist
+screenshots/scratch
+# Screenshots are local; only the curated, compressed set in screenshots/key is committed.
+screenshots/*
+!screenshots/key/
+test-results
