@@ -1,8 +1,8 @@
-import { DomainSchema, PLATFORMS, type Platform } from './domain';
-import { PLATFORM_ORIGINS } from './constants';
+import { isDomain, PLATFORM_ORIGINS, PLATFORMS } from './constants';
+import type { Platform } from './domain';
 import { PUBLIC_SUFFIX_RULES } from './public-suffixes';
 
-// In constants, so pages that only need the origins don't load the suffix list or zod.
+// In constants, so pages that only need the origins don't load the suffix list.
 export { PLATFORM_ORIGINS };
 
 const hostOfPattern = (pattern: string) => pattern.replace(/^https:\/\//, '').replace(/\/\*$/, '');
@@ -62,7 +62,7 @@ function suffixLength(labels: readonly string[]): number {
  */
 export function registrableDomain(hostname: string): string | null {
   const host = hostname.trim().toLowerCase().replace(/\.$/, '');
-  if (!DomainSchema.safeParse(host).success) return null;
+  if (!isDomain(host)) return null;
   const labels = host.split('.');
   const suffix = suffixLength(labels);
   return labels.length > suffix ? labels.slice(-(suffix + 1)).join('.') : null;
