@@ -2464,14 +2464,17 @@
 }
 .hero-strip-foot {
   display: flex;
+  gap: var(--space-3);
   justify-content: space-between;
   min-height: 28px;
   align-items: center;
 }
 .hero-strip-hint {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  min-width: 0;
+  gap: var(--space-1) var(--space-4);
   color: var(--text-3);
   font-size: var(--type-label-size);
 }
@@ -2592,10 +2595,13 @@
     width: 2px;
     height: auto;
   }
-  /* On a phone the grey key stays; only the drag instruction goes. */
-  .hero-strip-hint-how {
-    display: none;
-  }
+}
+
+.hint-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  white-space: nowrap; /* each key wraps whole, never "bedtime / 23:00" */
 }
 
 /* ---------- Week: on-screen time folded into the hero ---------- */
