@@ -7,29 +7,61 @@ export interface UsageProvider {
   attendedMinutesToday(domain: string, now: number, timeZone: string): Promise<number>;
 }
 
-/**
- * Where tracking reports attended time as it arrives, before visits are stored: ingest calls it
- * for each batch with the attended milliseconds per registrable domain and feed day.
- */
-export interface AttendedTimeSink {
-  addAttendedMs(domain: string, day: DayKey, ms: number): Promise<void>;
+/** A stretch of attended time on a registrable domain, inside one feed day. */
+export interface AttendedSpan {
+  domain: string;
+  day: DayKey;
+  startedAt: number;
+  endedAt: number;
 }
 
-/** Live totals for the current feed day only: `{ day, ms: { [domain]: milliseconds } }`. */
-const liveItem = storage.defineItem<{ day: string; ms: Record<string, number> }>(
-  'session:focusAttended',
-  { fallback: { day: '', ms: {} } },
-);
+/**
+ * Where tracking reports attended time as it arrives, before visits are stored: ingest calls it
+ * for each batch, by batch id, with the batch's attended spans.
+ */
+export interface AttendedTimeSink {
+  /** Counts each batch id once, however often it is resent. */
+  addAttended(batchId: string, spans: readonly AttendedSpan[]): Promise<void>;
+}
+
+/** Batch ids remembered for de-duplication; content scripts resend within seconds. */
+export const LIVE_BATCH_IDS = 500;
+
+interface LiveTotals {
+  day: string;
+  ms: Record<string, number>;
+  /** Per domain, the end of the last span counted, so overlapping tabs never count twice. */
+  creditedUntil: Record<string, number>;
+  batchIds: string[];
+}
+
+/** Live totals for the current feed day only. */
+const liveItem = storage.defineItem<LiveTotals>('session:focusAttended', {
+  fallback: { day: '', ms: {}, creditedUntil: {}, batchIds: [] },
+});
 
 /** Attended time kept in session storage, so it survives service worker restarts. */
 export const liveUsage: AttendedTimeSink & UsageProvider = {
-  async addAttendedMs(domain, day, ms) {
-    if (!(ms > 0)) return;
+  async addAttended(batchId, spans) {
     const live = await liveItem.getValue();
-    // A new day starts from zero; an older day's report is too late to matter for a limit.
-    if (day < live.day) return;
-    const totals = day === live.day ? live.ms : {};
-    await liveItem.setValue({ day, ms: { ...totals, [domain]: (totals[domain] ?? 0) + ms } });
+    if (live.batchIds.includes(batchId)) return;
+    let { day, ms, creditedUntil } = live;
+    for (const span of [...spans].sort((a, b) => a.startedAt - b.startedAt)) {
+      // An older day's report is too late to matter for a limit; a new day starts from zero.
+      if (span.day < day) continue;
+      if (span.day > day) [day, ms, creditedUntil] = [span.day, {}, {}];
+      const from = Math.max(span.startedAt, creditedUntil[span.domain] ?? 0);
+      if (span.endedAt <= from) continue;
+      ms = { ...ms, [span.domain]: (ms[span.domain] ?? 0) + span.endedAt - from };
+      creditedUntil = { ...creditedUntil, [span.domain]: span.endedAt };
+    }
+    // One write holds the time and the batch id, so a resend adds nothing and a failed write nothing.
+    await liveItem.setValue({
+      day,
+      ms,
+      creditedUntil,
+      batchIds: [...live.batchIds, batchId].slice(-LIVE_BATCH_IDS),
+    });
   },
   async attendedMinutesToday(domain, now, timeZone) {
     const live = await liveItem.getValue();

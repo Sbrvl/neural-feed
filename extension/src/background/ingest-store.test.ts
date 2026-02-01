@@ -95,7 +95,7 @@ beforeEach(async () => {
     },
     categories: { category: () => null },
     refreshRollups: vi.fn(() => Promise.resolve()),
-    attended: { addAttendedMs: vi.fn(() => Promise.resolve()) },
+    attended: { addAttended: vi.fn(() => Promise.resolve()) },
     newId: () => `id${++n}`,
     now: () => NOW,
     timeZone: () => TZ,
@@ -425,6 +425,21 @@ describe('ingest pipeline', () => {
     expect(await liveUsage.attendedMinutesToday('youtube.com', NOW, TZ)).toBe(3);
   });
 
+  it('adds the time exactly once when the live-usage write failed and the batch is resent', async () => {
+    const addAttended = vi
+      .fn<typeof liveUsage.addAttended>()
+      .mockRejectedValueOnce(new Error('session storage quota'))
+      .mockImplementation((id, spans) => liveUsage.addAttended(id, spans));
+    const ingest = createIngest({ ...deps, attended: { addAttended } });
+    const sent = batch('youtube', [
+      activity('youtube.com', [seg('scroll', NOW - 300_000, 120_000)]),
+    ]);
+    await expect(ingest(sent, sender(YOUTUBE))).rejects.toThrow('quota');
+    await expect(ingest(sent, sender(YOUTUBE))).resolves.toEqual({ accepted: 0 });
+    await ingest(sent, sender(YOUTUBE));
+    expect(await liveUsage.attendedMinutesToday('youtube.com', NOW, TZ)).toBe(2);
+    expect(await db.count('visits')).toBe(1);
+  });
   it("classifies a batch's items concurrently, and leaves them unclassified while the model is unavailable", async () => {
     const pending: (() => void)[] = [];
     const classify = vi.fn(
