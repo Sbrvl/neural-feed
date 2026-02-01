@@ -7,6 +7,7 @@ import { createRollupScheduler, type RollupScheduler } from '../background/rollu
 import { rulesItem, switchesItem } from '../focus/store';
 import { openDatabase, type Database } from '../storage/db';
 import {
+  attemptsItem,
   BRIDGE_ALARM,
   createDesktopBridge,
   desktopConnected,
@@ -150,6 +151,30 @@ describe('connecting', () => {
     expect(await fakeBrowser.alarms.get(BRIDGE_ALARM)).toBeUndefined();
     expect(second.acked.size).toBe(FIXTURE.length);
     expect(await db.count('visits')).toBe(FIXTURE.length);
+  });
+
+  it('resets the backoff only after a full sync', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await attemptsItem.setValue(3);
+    const failing = new FakeHost();
+    const pull = failing.postMessage.bind(failing);
+    failing.postMessage = (message) => {
+      if ((message as { type?: string }).type === 'pull')
+        queueMicrotask(() => {
+          failing.crash();
+        });
+      else pull(message);
+    };
+    const { bridge } = setup({ hosts: [failing, new FakeHost()] });
+    await bridge.start();
+    await vi.waitFor(async () => {
+      expect(await fakeBrowser.alarms.get(BRIDGE_ALARM)).toBeDefined();
+    });
+    expect(await attemptsItem.getValue()).toBe(4);
+    const alarm = await fakeBrowser.alarms.get(BRIDGE_ALARM);
+    expect((alarm?.scheduledTime ?? 0) - NOW).toBe(8 * RETRY_BASE_MS);
+    await bridge.start();
+    expect(await attemptsItem.getValue()).toBe(0);
   });
 
   it('stops when the permission is revoked, and does not retry', async () => {
@@ -367,15 +392,15 @@ describe('config', () => {
     await bridge.start();
     await vi.waitFor(async () => {
       expect(await rulesItem.getValue()).toEqual([RULE]);
+      expect(await switchesItem.getValue()).toEqual(['hide.youtube']);
     });
-    expect(await switchesItem.getValue()).toEqual(['hide.youtube']);
 
     host.setConfig(wire([OTHER]));
     await bridge.sync();
     await vi.waitFor(async () => {
       expect(await rulesItem.getValue()).toEqual([OTHER]);
+      expect(await switchesItem.getValue()).toEqual([]);
     });
-    expect(await switchesItem.getValue()).toEqual([]);
     await bridge.sync();
     expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
   });
