@@ -1,0 +1,320 @@
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import type { ContentEvent, ModeSegment } from '../core/domain';
+import { dayStart } from '../core/time';
+import { openDatabase, type Database } from '../storage/db';
+import type { CategoryLookup } from '../tracking/domains';
+import { createIngest, IngestRejected, MAX_BATCH_CHARS, type IngestDeps } from './ingest';
+import { DEFAULT_TRACKING_SETTINGS, trackingSettings } from './scopes';
+
+const TZ = 'UTC';
+/** 2026-12-19 12:00 UTC. */
+const NOW = Date.UTC(2026, 11, 19, 12);
+const YOUTUBE = 'https://www.youtube.com/';
+
+type Sender = Browser.runtime.MessageSender;
+const sender = (url: string, patch: Partial<Sender> = {}): Sender => ({
+  id: fakeBrowser.runtime.id,
+  tab: { id: 1, incognito: false } as Browser.tabs.Tab,
+  frameId: 0,
+  url,
+  ...patch,
+});
+
+let db: Database;
+let deps: IngestDeps;
+let ids = 0;
+let batches = 0;
+
+const page = (at: number, state: 'feed' | 'not_feed' = 'feed'): ContentEvent => ({
+  type: 'page',
+  id: `p${++ids}`,
+  state,
+  surfaceSource: 'suggested',
+  at,
+});
+const item = (id: string, at: number, text = 'A secret post about chips'): ContentEvent => ({
+  type: 'item',
+  key: `youtube:${id}`,
+  platform: 'youtube',
+  format: 'short_video',
+  source: 'suggested',
+  author: '@maker',
+  text,
+  at,
+});
+const impression = (id: string, at: number, attendedMs: number): ContentEvent => ({
+  type: 'impression',
+  id: `i-${id}-${at}`,
+  itemKey: `youtube:${id}`,
+  source: 'suggested',
+  startedAt: at,
+  endedAt: at + attendedMs,
+  attendedMs,
+  expanded: false,
+});
+const seg = (mode: ModeSegment['mode'], from: number, ms: number): ModeSegment => ({
+  mode,
+  startedAt: from,
+  endedAt: from + ms,
+});
+const activity = (domain: string, segments: ModeSegment[], extra: object = {}): ContentEvent => ({
+  type: 'activity',
+  id: `a${++ids}`,
+  domain,
+  segments,
+  keystrokeCount: 0,
+  ...extra,
+});
+const batch = (scope: string, events: ContentEvent[], id = `b${++batches}`) => ({
+  id,
+  scope,
+  sentAt: NOW,
+  events,
+});
+
+function grant(...origins: string[]) {
+  vi.spyOn(fakeBrowser.permissions, 'getAll').mockResolvedValue({ origins } as never);
+}
+
+beforeEach(async () => {
+  fakeBrowser.reset();
+  grant('https://www.youtube.com/*');
+  db = await openDatabase(`ingest-${Math.random()}`);
+  let n = 0;
+  deps = {
+    db: Promise.resolve(db),
+    classifier: {
+      classify: vi.fn(() => Promise.resolve({ topic: 'technology' as const, model: 'm1' })),
+    },
+    categories: { category: () => null },
+    refreshRollups: vi.fn(() => Promise.resolve()),
+    newId: () => `id${++n}`,
+    now: () => NOW,
+    timeZone: () => TZ,
+  };
+});
+
+afterEach(() => {
+  db.close();
+});
+
+describe('ingest pipeline', () => {
+  it('stores items, impressions, fast passes, sessions and visits, and refreshes the rollups', async () => {
+    const ingest = createIngest(deps);
+    const t = NOW - 60_000;
+    const result = await ingest(
+      batch('youtube', [
+        page(t),
+        item('a', t),
+        impression('a', t, 4_000),
+        item('b', t + 4_000),
+        impression('b', t + 4_000, 500),
+        activity('youtube.com', [seg('scroll', t, 4_500)]),
+      ]),
+      sender(YOUTUBE),
+    );
+    expect(result).toEqual({ accepted: 6 });
+
+    const [items, impressions, sessions, visits] = await Promise.all([
+      db.getAll('items'),
+      db.getAll('impressions'),
+      db.getAll('sessions'),
+      db.getAll('visits'),
+    ]);
+    expect(items.map((i) => [i.key, i.topic, i.topicModel])).toEqual([
+      ['youtube:a', 'technology', 'm1'],
+      ['youtube:b', 'technology', 'm1'],
+    ]);
+    expect(items[0]).not.toHaveProperty('text');
+    expect(impressions).toEqual([
+      expect.objectContaining({
+        itemKey: 'youtube:a',
+        source: 'suggested',
+        day: '2026-12-19',
+        attendedMs: 4_000,
+      }),
+    ]);
+    expect(sessions).toEqual([
+      expect.objectContaining({
+        platform: 'youtube',
+        day: '2026-12-19',
+        impressions: 1,
+        fastPasses: 1,
+        attendedMs: 4_500,
+        startedAt: t,
+      }),
+    ]);
+    expect(impressions[0]?.sessionId).toBe(sessions[0]?.id);
+    expect(visits).toEqual([
+      expect.objectContaining({
+        domain: 'youtube.com',
+        category: 'other',
+        segments: [seg('scroll', t, 4_500)],
+      }),
+    ]);
+    expect(deps.refreshRollups).toHaveBeenCalledWith(expect.anything(), [
+      { day: '2026-12-19', scope: 'youtube' },
+    ]);
+  });
+
+  it('continues a session across batches and starts a new one after a gap', async () => {
+    const ingest = createIngest(deps);
+    const t = NOW - 3_600_000;
+    await ingest(
+      batch('youtube', [page(t), activity('youtube.com', [seg('scroll', t, 10_000)])]),
+      sender(YOUTUBE),
+    );
+    await ingest(
+      batch('youtube', [activity('youtube.com', [seg('scroll', t + 60_000, 10_000)])]),
+      sender(YOUTUBE),
+    );
+    await ingest(
+      batch('youtube', [activity('youtube.com', [seg('scroll', t + 1_000_000, 5_000)])]),
+      sender(YOUTUBE),
+    );
+    await ingest(
+      batch('youtube', [
+        page(t + 1_100_000, 'not_feed'),
+        activity('youtube.com', [seg('watch', t + 1_100_000, 5_000)]),
+      ]),
+      sender(YOUTUBE),
+    );
+    const sessions = (await db.getAll('sessions')).sort((a, b) => a.startedAt - b.startedAt);
+    expect(sessions.map((s) => s.attendedMs)).toEqual([20_000, 5_000]);
+    const visits = await db.getAll('visits');
+    expect(visits).toHaveLength(2);
+    expect(visits.find((v) => v.startedAt === t)?.segments).toHaveLength(2);
+  });
+
+  it('splits sessions and visits at the 04:00 rollover', async () => {
+    const ingest = createIngest(deps);
+    const rollover = dayStart('2026-12-19', TZ);
+    vi.spyOn(deps, 'now').mockReturnValue(rollover + 3_600_000);
+    await ingest(
+      {
+        ...batch('youtube', [
+          page(rollover - 5_000),
+          activity('youtube.com', [seg('scroll', rollover - 5_000, 10_000)]),
+        ]),
+        sentAt: rollover + 6_000,
+      },
+      sender(YOUTUBE),
+    );
+    const sessions = await db.getAll('sessions');
+    expect(sessions.map((s) => [s.day, s.attendedMs]).sort()).toEqual([
+      ['2026-12-18', 5_000],
+      ['2026-12-19', 5_000],
+    ]);
+    expect((await db.getAll('visits')).map((v) => v.day).sort()).toEqual([
+      '2026-12-18',
+      '2026-12-19',
+    ]);
+  });
+
+  it('classifies a long page text sample into the visit topic and keeps no text', async () => {
+    grant('https://*/*');
+    await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, scope: 'browser' });
+    const ingest = createIngest(deps);
+    await ingest(
+      batch('web', [
+        activity('example.org', [seg('deep_read', NOW - 200_000, 150_000)], {
+          wordCount: 900,
+          categoryHint: 'longform',
+          textSample: 'Confidential essay text',
+        }),
+      ]),
+      sender('https://blog.example.org/private/essay'),
+    );
+    const [visit] = await db.getAll('visits');
+    expect(visit).toMatchObject({
+      domain: 'example.org',
+      category: 'longform',
+      topic: 'technology',
+      wordBucket: 2,
+    });
+    expect(JSON.stringify(visit)).not.toContain('Confidential');
+    expect(await db.count('sessions')).toBe(0);
+  });
+
+  it('keeps text unclassified when the classifier fails, and says so', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    deps.classifier.classify = () => Promise.reject(new Error('model missing'));
+    await createIngest(deps)(batch('youtube', [item('a', NOW - 1_000)]), sender(YOUTUBE));
+    expect((await db.get('items', 'youtube:a'))?.topic).toBe('unclassified');
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('stores a resent batch once and skips stored impressions and items', async () => {
+    const ingest = createIngest(deps);
+    const events = [
+      page(NOW - 10_000),
+      item('a', NOW - 10_000),
+      impression('a', NOW - 10_000, 2_000),
+    ];
+    await ingest(batch('youtube', events, 'same'), sender(YOUTUBE));
+    await expect(ingest(batch('youtube', events, 'same'), sender(YOUTUBE))).resolves.toEqual({
+      accepted: 0,
+    });
+    await ingest(batch('youtube', events), sender(YOUTUBE));
+    expect(await db.count('impressions')).toBe(1);
+    expect((await db.getAll('sessions'))[0]?.impressions).toBe(1);
+    expect(deps.classifier.classify).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops everything while paused, and excluded or sensitive sites', async () => {
+    const ingest = createIngest(deps);
+    const events = () => [activity('youtube.com', [seg('scroll', NOW - 5_000, 1_000)])];
+    await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, pausedUntil: NOW + 1 });
+    await expect(ingest(batch('youtube', events()), sender(YOUTUBE))).resolves.toEqual({
+      accepted: 0,
+    });
+    await trackingSettings.setValue({
+      ...DEFAULT_TRACKING_SETTINGS,
+      excludedDomains: ['youtube.com'],
+    });
+    await expect(ingest(batch('youtube', events()), sender(YOUTUBE))).resolves.toEqual({
+      accepted: 0,
+    });
+
+    grant('https://*/*');
+    await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, scope: 'browser' });
+    const banking: CategoryLookup = { category: (d) => (d === 'bank.com' ? 'banking' : null) };
+    const bankIngest = createIngest({ ...deps, categories: banking });
+    await expect(
+      bankIngest(
+        batch('web', [activity('bank.com', [seg('other', NOW - 5_000, 1_000)])]),
+        sender('https://www.bank.com/'),
+      ),
+    ).resolves.toEqual({ accepted: 0 });
+    expect(await db.count('visits')).toBe(0);
+  });
+
+  it('rejects forged scopes, ungranted platforms, oversized batches and foreign senders', async () => {
+    const ingest = createIngest(deps);
+    const ok = () => batch('youtube', [page(NOW - 1_000)]);
+    await expect(ingest(ok(), sender('https://www.reddit.com/'))).rejects.toThrow(IngestRejected);
+    await expect(
+      ingest(batch('reddit', [page(NOW - 1_000)]), sender('https://www.reddit.com/')),
+    ).rejects.toThrow(/not in the tracking scopes/);
+    await expect(
+      ingest(
+        batch('web', [activity('example.com', [seg('other', NOW - 5_000, 1_000)])]),
+        sender('https://example.com/'),
+      ),
+    ).rejects.toThrow(IngestRejected);
+    const huge = batch('youtube', [page(NOW - 1_000)]);
+    await expect(
+      ingest({ ...huge, padding: 'x'.repeat(MAX_BATCH_CHARS) }, sender(YOUTUBE)),
+    ).rejects.toThrow(/too large/);
+    await expect(ingest(ok(), sender(YOUTUBE, { frameId: 3 }))).rejects.toThrow(/top-frame/);
+    await expect(ingest(ok(), sender(YOUTUBE, { id: 'another-extension' }))).rejects.toThrow(
+      /top-frame/,
+    );
+    await expect(
+      ingest(ok(), sender(YOUTUBE, { tab: { id: 1, incognito: true } as Browser.tabs.Tab })),
+    ).rejects.toThrow(/Incognito/);
+    expect(await db.count('sessions')).toBe(0);
+  });
+});
