@@ -266,6 +266,39 @@ async def test_backend_failure_gives_a_generic_500(clips: dict[str, Path]) -> No
     assert "secret" not in response.text
 
 
+async def test_backend_failure_keeps_cors_headers(clips: dict[str, Path]) -> None:
+    origin = "chrome-extension://abcdef"
+    backend = FailingBackend(make_synthetic_atlas())
+    async with serve(backend=backend, allowed_origins=[origin]) as client:
+        response = await client.post(
+            "/v1/analyze",
+            headers={**AUTH, "Origin": origin},
+            **upload(clips["av"].read_bytes()),
+        )
+    assert_error(response, 500, "internal_error")
+    assert response.headers["access-control-allow-origin"] == origin
+
+
+async def test_atlas_load_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("neuralfeed.api.ATLAS_BACKOFF_S", 0.0)
+    attempts = 0
+
+    def flaky_loader() -> Atlas:
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            raise OSError("download failed")
+        return make_synthetic_atlas()
+
+    async with serve(atlas_loader=flaky_loader) as client:
+        await wait_until(lambda: attempts == 3)
+        for _ in range(100):
+            if (await client.get("/readyz")).status_code == 200:
+                break
+            await asyncio.sleep(0.01)
+        assert (await client.get("/readyz")).status_code == 200
+
+
 async def test_unknown_route_uses_the_error_body() -> None:
     async with serve() as client:
         response = await client.get("/nope")
