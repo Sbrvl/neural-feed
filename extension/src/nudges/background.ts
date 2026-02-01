@@ -6,7 +6,7 @@ import {
   type Platform,
 } from '@neuralfeed/core/domain';
 import { evaluateGoal, goalCrossings, type Goal } from '@neuralfeed/core/goals';
-import { PLATFORM_ORIGINS, registrableDomain } from '@neuralfeed/core/hosts';
+import { PLATFORM_ORIGINS, platformForHost, registrableDomain } from '@neuralfeed/core/hosts';
 import { computeMetrics } from '@neuralfeed/core/metrics/registry';
 import { todayReadout, weekReadout } from '@neuralfeed/core/readout';
 import { weekStart } from '@neuralfeed/core/compare';
@@ -55,7 +55,17 @@ export const STALE_MS = 30 * 60_000;
 export const FALLBACK_MAX_AGE_MS = 2 * 60_000;
 /** Notifications remembered for their buttons; Chrome keeps only a few on screen. */
 const SHOWN_LIMIT = 20;
-const LINKEDIN = 'linkedin.com';
+/**
+ * The platforms where a reminder may appear as a card on the page (spec 6). LinkedIn's pages are
+ * never changed (D25), and every other site, sensitive ones included, gets a notification.
+ */
+export const CARD_PLATFORMS: readonly Platform[] = [
+  'youtube',
+  'tiktok',
+  'instagram',
+  'x',
+  'reddit',
+];
 
 const stateItem = storage.defineItem<NudgeState>('local:nudgeState', { fallback: EMPTY_STATE });
 interface Pending {
@@ -172,14 +182,15 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
     );
   }
 
-  /** The active tab, when it is on `domain` and the card may be shown there (never LinkedIn, D25). */
+  /** The active tab, when it shows `domain` on a platform that allows the card. */
   async function cardTab(domain: string): Promise<number | null> {
-    if (domain === LINKEDIN) return null;
     const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
     // Without a host permission for the tab, Chrome leaves out its URL: no card there.
     const host = tab?.url === undefined ? null : URL.parse(tab.url)?.hostname;
-    if (tab?.id === undefined || !host || registrableDomain(host) !== domain) return null;
-    return tab.id;
+    const platform = host ? platformForHost(host) : null;
+    if (tab?.id === undefined || !host || platform === null || !CARD_PLATFORMS.includes(platform))
+      return null;
+    return registrableDomain(host) === domain ? tab.id : null;
   }
 
   async function show(pending: Pending) {
