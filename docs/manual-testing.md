@@ -164,7 +164,7 @@ and `sqlite3 "$DB"` means
    still open in the app).
 3. **Rollups reach the app.** Within a minute, `sqlite3 "$DB" "select day, scope, closed from
    rollups"` lists today with `closed` 0 for `desktop` and the browser scopes you used, and
-   `select day from summaries` lists today. After 04:00 the previous day shows `closed` 1.
+   `select day from summaries` lists today. After 06:00 the previous day shows `closed` 1.
 4. **Config from the extension.** In the worker console, run
    `await chrome.storage.local.set({ focusRules: [{ id: 't1', domain: 'example.com', kind: 'block',
    enabled: true, createdAt: Date.now() }] })`. Within a few seconds
