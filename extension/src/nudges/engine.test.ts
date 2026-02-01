@@ -9,9 +9,21 @@ const MIN = 60_000;
 const T0 = Date.parse('2026-12-18T10:00:00+01:00');
 const DAY = '2026-12-18' as DayKey;
 const span = (from: number, minutes: number, mode: Mode = 'scroll', domain = 'reddit.com') =>
-  ({ domain, day: DAY, startedAt: T0 + from * MIN, endedAt: T0 + (from + minutes) * MIN, mode }) satisfies AttendedSpan;
+  ({
+    domain,
+    day: DAY,
+    startedAt: T0 + from * MIN,
+    endedAt: T0 + (from + minutes) * MIN,
+    mode,
+  }) satisfies AttendedSpan;
 
-const interval: Reminder = { kind: 'interval', id: 'i', text: 'Look away', enabled: true, everyMinutes: 60 };
+const interval: Reminder = {
+  kind: 'interval',
+  id: 'i',
+  text: 'Look away',
+  enabled: true,
+  everyMinutes: 60,
+};
 const scroll: Reminder = {
   kind: 'behaviour',
   id: 'm',
@@ -98,7 +110,7 @@ describe('forDay', () => {
   it('resets goal crossings at the 04:00 rollover and keeps the rate limit', () => {
     const state = { ...EMPTY_STATE, day: DAY, goalsEmitted: ['g:exceeded'], lastShownAt: 9 };
     expect(forDay(state, DAY)).toBe(state);
-    expect(forDay(state, '2026-12-19' as DayKey)).toEqual({
+    expect(forDay(state, '2026-12-19')).toEqual({
       ...EMPTY_STATE,
       day: '2026-12-19',
       lastShownAt: 9,
