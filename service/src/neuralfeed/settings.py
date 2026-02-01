@@ -24,7 +24,6 @@ class Settings(BaseSettings):
     queue_size: Annotated[int, Field(gt=0)] = 4
     cache_ttl_s: Annotated[int, Field(ge=0)] = 3600
     cache_max_entries: Annotated[int, Field(ge=0)] = 256
-    atlas_dir: Path = Path("/tmp/neuralfeed-atlas")  # noqa: S108 - cache of public atlas files
     hf_token: SecretStr | None = None
     tribe_cache_dir: Path = Path("/tmp/neuralfeed-tribe")  # noqa: S108 - feature cache
     tribe_transcribe: bool = False

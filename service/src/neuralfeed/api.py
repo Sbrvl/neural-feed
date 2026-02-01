@@ -123,7 +123,7 @@ def create_app(
         limit=parse(settings.rate_limit),
         media_slots=asyncio.Semaphore(settings.queue_size),
     )
-    loader = atlas_loader or partial(load_schaefer_fsaverage5, settings.atlas_dir)
+    loader = atlas_loader or load_schaefer_fsaverage5
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

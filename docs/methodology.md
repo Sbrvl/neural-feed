@@ -38,7 +38,7 @@ Earlier versions of this project reported a "brain rot" score, a "reward" channe
 
 ## 3. From vertices to networks
 
-Vertices are grouped with the Schaefer 2018 atlas, 200 parcels in the 7-network solution (Schaefer et al. 2018). nilearn distributes it as a volume, so `neuralfeed.atlas` projects it onto the fsaverage5 pial surface with `nilearn.surface.vol_to_surf` (nearest most frequent label) and caches the vertex labels. Vertices that receive no parcel (mostly the medial wall) are ignored.
+Vertices are grouped with the Schaefer 2018 atlas, 200 parcels in the 7-network solution (Schaefer et al. 2018). The labels come from the native fsaverage5 annotation files published by the CBIG lab, so every vertex carries the parcel the authors assigned to it on that mesh, with no volume-to-surface projection. They ship with the package (`service/src/neuralfeed/data/`, 10 KB) and tests check them against the published parcel counts. The 8.5% of vertices on the medial wall carry no parcel and are ignored.
 
 | Network (API name) | Schaefer label |
 |---|---|
@@ -50,7 +50,7 @@ Vertices are grouped with the Schaefer 2018 atlas, 200 parcels in the 7-network 
 | `control` | Cont (frontoparietal control) |
 | `default_mode` | Default |
 
-The 7-network solution has no separate auditory or language network; auditory cortex falls mostly in the somatomotor network. The projection from volume to surface is approximate at parcel borders.
+The 7-network solution has no separate auditory or language network; auditory cortex falls mostly in the somatomotor network.
 
 For each network *N*, its timeseries is the mean prediction over its vertices:
 
@@ -60,18 +60,20 @@ N(t) = mean over v in N of preds[t, v]
 
 ## 4. Quantities
 
-Notation: `rms(x) = sqrt(mean(x²))`, `std(x)` is the population standard deviation over time, `ε = 1e-6`, and
+Notation: `rms(x) = sqrt(mean(x²))`, `std(x)` is the population standard deviation over time, and
 
 ```text
-share(a, b) = max(a, 0) / (max(a, 0) + max(b, 0) + ε)      ∈ [0, 1]
+share(a, b) = max(a, 0) / (max(a, 0) + max(b, 0))      ∈ [0, 1], and 0 when both are 0
 ```
+
+Before anything but the reported magnitudes is computed, all seven network series are divided by one common scale (their largest absolute value). Every ratio below is therefore exactly scale-free: multiplying the whole prediction by any positive factor changes `networks` by that factor and nothing else, and very large inputs cannot overflow. A test checks this from 1e-9 to 1e150.
 
 ### 4.1 Network magnitudes and sensory share
 
 `networks[N] = rms(N(t))` for each of the seven networks.
 
 ```text
-sensory_share = (rms(visual) + rms(somatomotor)) / (Σ over the seven networks of rms(N) + ε)
+sensory_share = (rms(visual) + rms(somatomotor)) / Σ over the seven networks of rms(N)
 ```
 
 Sensory share is the headline number. It is the most literal quantity available: the fraction of predicted network magnitude that sits in the two sensory networks. It needs no reverse inference, and section 2 states its main confound.
@@ -87,21 +89,19 @@ cognitive_var = std(control) + 0.5 · std(default_mode)
 
 The weights are design choices carried over from scoring 1.x, not fitted coefficients. Audio-only input leans on somatomotor cortex because the visual stream is absent.
 
-### 4.3 The seven metrics
+### 4.3 The five metrics
 
-All seven lie in [0, 1].
+All five lie in [0, 1]. Their names describe the arithmetic, not a mental state.
 
-| Metric | Formula | Reads as |
+| Metric | Formula | What it compares |
 |---|---|---|
-| `coordination` | `|corr(default_mode, control)|` (0 if either signal is flat or shorter than 2 steps) | how tightly the default-mode and control composites move together, in either direction |
-| `control_share` | `share(rms(control), rms(sensory))` | control composite magnitude relative to the sensory composite |
-| `dynamism` | `share(cognitive_var, std(sensory))` | how much of the variability over time sits in control and default-mode rather than sensory networks |
-| `balance` | `1 − |rms(default_mode) − rms(control)| / (rms(default_mode) + rms(control) + ε)` | whether default-mode and control magnitudes are similar |
-| `sensory_dominance` | `share(rms(sensory), rms(control))` | complement of `control_share` (they sum to 1 up to ε) |
-| `fragmentation` | `share(std(sensory), cognitive_var)` | complement of `dynamism` |
-| `salience_capture` | `share(rms(salience) + 0.5·std(salience), rms(control) + 0.5·std(control))` | salience/ventral-attention drive relative to the control composite |
+| `dmn_control_correlation` | `|corr(default_mode, control)|` (0 if either signal is flat or shorter than 2 steps) | how tightly the default-mode and control composites move together, in either direction |
+| `control_vs_sensory` | `share(rms(control), rms(sensory))` | control composite magnitude against the sensory composite |
+| `dmn_control_balance` | `1 − |rms(default_mode) − rms(control)| / (rms(default_mode) + rms(control))` | whether default-mode and control magnitudes are similar |
+| `cognitive_variability_share` | `share(cognitive_var, std(sensory))` | how much of the variability over time sits in control and default-mode rather than sensory networks |
+| `salience_vs_control` | `share(rms(salience) + 0.5·std(salience), rms(control) + 0.5·std(control))` | salience/ventral-attention network against the control composite |
 
-Shares are used instead of per-clip min-max scaling so a metric depends on relative magnitudes, not on the arbitrary scale of one clip.
+Scoring 1.x also reported `sensory_dominance` and `fragmentation`; they were exact complements of `control_vs_sensory` and `cognitive_variability_share` (they summed to 1) and carried no extra information, so 2.0.0 drops them. `coordination`, `dynamism`, `balance` and `salience_capture` were renamed because those words describe a viewer, which the method cannot support.
 
 ### 4.4 Profile
 
@@ -149,4 +149,4 @@ Regression tests pin the full output of five seeded inputs at tolerance 1e-6 tog
 - Fox M.D. et al. 2005. The human brain is intrinsically organized into dynamic, anticorrelated functional networks. *PNAS*. https://pubmed.ncbi.nlm.nih.gov/15976020/
 - Menon V. 2023. 20 years of the default mode network. *Neuron*. https://pubmed.ncbi.nlm.nih.gov/37167968/
 - Seeley W.W. et al. 2007. Dissociable intrinsic connectivity networks for salience processing and executive control. *J Neurosci*. https://pubmed.ncbi.nlm.nih.gov/17329432/
-- nilearn `vol_to_surf`: https://nilearn.github.io/stable/modules/generated/nilearn.surface.vol_to_surf.html
+- Schaefer 2018 fsaverage5 annotation files (CBIG, MIT License): https://github.com/ThomasYeoLab/CBIG/tree/master/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/FreeSurfer5.3/fsaverage5/label
