@@ -145,13 +145,20 @@ shared example is in `desktop/fixtures/desktop-app-events.json`.
 The bridge lives in `extension/src/bridge/`. It runs only once the optional `nativeMessaging`
 permission is granted, and stops when it is revoked.
 
-- **Connect.** On service worker start and when the permission is added, it connects and sends
-  `hello`. If the app speaks no version this extension speaks, it disconnects and waits for an
-  update. `local:desktopConnected` is `true` while connected, and `local:desktopLastSyncAt` holds
-  the end of the last sync. A closed port is retried on an alarm after 30 s, doubling to 30
-  minutes; the same failure (such as the app not being installed) is logged once per browser
+- **Sessions, not a standing port.** Each sync is a session: connect, `hello`, sync,
+  disconnect, so neither the service worker nor the host process stays up between them
+  (measurements in [performance.md](performance.md)). A session runs on an alarm every 2
+  minutes, on browser startup, when the permission is added, and 2 s after the last config edit
+  or rebuilt rollup (several edits within 2 s go out as one revision). A page that opens a
+  runtime port named `neuralfeed-dashboard` (`DASHBOARD_PORT`) keeps the connection open, syncing
+  every 30 s, until it closes. If the app speaks no version this extension speaks, it
+  disconnects and waits for an update. `local:desktopConnected` is `true` while the app answers
+  (set by each session's `hello`, cleared when one fails), and `local:desktopLastSyncAt` holds the
+  end of the last full sync. A failed session is retried on an alarm after 30 s, doubling to 30
+  minutes, and the backoff resets only after a full sync; changes made meanwhile wait for the
+  retry. The same failure (such as the app not being installed) is logged once per browser
   session.
-- **Sync, every 30 s and 2 s after a change.** One request is in flight at a time. It pulls
+- **Sync.** One request is in flight at a time. It pulls
   events until none are left, stores them as `desktop` visits under their own ids in one
   transaction, and acknowledges them after the commit. Invalid or out-of-range events are
   acknowledged and dropped. It then sends the rollups of every day rebuilt since the last sync,
@@ -177,7 +184,8 @@ permission is granted, and stops when it is revoked.
 - **In the app.** The `rollups` command returns the stored rollups for a range of days. The
   extension's rollups already trim desktop time the browser covered, so the sum of a day's
   scopes is the whole day. `browser_config` and `set_browser_config` read and edit the config;
-  the host pushes an app edit after its next answer, so within one 30 s sync.
+  the extension gets an app edit in the next session, within 2 minutes (30 s while the dashboard
+  is open).
 - **Tests.** `extension/src/bridge/*.test.ts` run against a fake host that speaks the protocol.
   `contract.test.ts` runs the same bridge against the real host binary; CI builds it on macOS and
   sets `NEURALFEED_NATIVE_HOST`, and the file is skipped without it.
