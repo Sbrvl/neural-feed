@@ -1,0 +1,240 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as fc from 'fast-check';
+import { describe, expect, it, vi } from 'vitest';
+import { TopicIdSchema } from '../core/domain';
+import { TOPIC_IDS, UNCLASSIFIED } from '../core/taxonomy';
+import { createTopicClassifier, parseClassifierAssets, type ClassifierAssets } from './classifier';
+import reference from './fixtures/reference.json';
+import { isEnglish, type LanguageDetection } from './language';
+import { dot, MODEL_FORMAT_VERSION, normalize, parseEmbeddingMatrix } from './model';
+import { nearestTopic } from './topics';
+import { normalizeBert, splitWords } from './wordpiece';
+
+const ROOT = join(import.meta.dirname, '..', '..');
+const readBuffer = (path: string) => {
+  const bytes = readFileSync(join(ROOT, path));
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+};
+const readJson = (path: string): unknown => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
+
+const assets: ClassifierAssets = {
+  model: readBuffer('public/models/topic-model.bin'),
+  tokenizer: readJson('public/models/topic-tokenizer.json'),
+  centroids: readJson('public/models/topic-centroids.json'),
+};
+const { embedder, centroids } = parseClassifierAssets(assets);
+const vocab = (assets.tokenizer as { vocab: string[] }).vocab;
+
+const english: LanguageDetection = { languages: [{ language: 'en', percentage: 97 }] };
+const french: LanguageDetection = { languages: [{ language: 'fr', percentage: 90 }] };
+
+describe('parity with the Python model2vec reference', () => {
+  it('has 50 tokenizer strings and 20 embedding strings', () => {
+    expect(reference.tokens).toHaveLength(50);
+    expect(reference.embeddings).toHaveLength(20);
+  });
+
+  it.each(reference.tokens)('tokenizes $text', ({ text, pieces }) => {
+    expect(embedder.tokenize(text).map((id) => vocab[id])).toEqual(pieces);
+  });
+
+  it.each(reference.embeddings)('embeds $text within 1e-3 cosine', ({ text, vector }) => {
+    const embedding = embedder.embed(text);
+    if (vector.every((x) => x === 0)) {
+      expect(embedding).toBeNull(); // model2vec returns zeros when no token is known
+      return;
+    }
+    // The bundle keeps the leading PCA dimensions; truncating commutes with mean pooling.
+    const expected = normalize(Float32Array.from(vector.slice(0, embedder.dim)));
+    expect(embedding).not.toBeNull();
+    expect(dot(embedding ?? new Float32Array(embedder.dim), expected)).toBeGreaterThan(1 - 1e-3);
+  });
+});
+
+describe('BERT normalisation and pre-tokenisation', () => {
+  it('strips accents, lowercases per code point and drops control characters', () => {
+    expect(normalizeBert('Crème BRÛLÉE')).toBe('creme brulee');
+    expect(normalizeBert('ΟΔΟΣ')).toBe('οδοσ'); // no context-dependent final sigma
+    expect(normalizeBert('a\x00b\u{200b}c\tz')).toBe('abc z');
+  });
+
+  it('isolates CJK ideographs and punctuation', () => {
+    expect(splitWords(normalizeBert('東京2026!'))).toEqual(['東', '京', '2026', '!']);
+    expect(splitWords("don't-stop...now")).toEqual([
+      'don',
+      "'",
+      't',
+      '-',
+      'stop',
+      '.',
+      '.',
+      '.',
+      'now',
+    ]);
+  });
+
+  it('never yields whitespace or empty words, and is stable when renormalised', async () => {
+    await fc.assert(
+      fc.property(fc.string({ unit: 'grapheme', maxLength: 80 }), (text) => {
+        const words = splitWords(normalizeBert(text));
+        for (const word of words) expect(word).toMatch(/^\S+$/u);
+        expect(splitWords(normalizeBert(normalizeBert(text)))).toEqual(words);
+      }),
+    );
+  });
+});
+
+describe('StaticEmbedder', () => {
+  it('skips scripts the bundled vocabulary dropped, and words over 100 characters', () => {
+    expect(embedder.tokenize('Привет мир')).toEqual([]);
+    expect(embedder.tokenize('x'.repeat(101))).toEqual([]);
+    expect(embedder.embed('   ')).toBeNull();
+  });
+
+  it('returns ids inside the vocabulary and unit vectors that ignore word order', async () => {
+    const word = fc.constantFrom('market', 'goal', 'recipe', 'guitar', 'puppy', 'senate', 'pixel');
+    await fc.assert(
+      fc.property(fc.array(word, { minLength: 1, maxLength: 12 }), (words) => {
+        for (const id of embedder.tokenize(words.join(' '))) expect(id).toBeLessThan(vocab.length);
+        const forward = embedder.embed(words.join(' ')) ?? new Float32Array(embedder.dim);
+        const backward =
+          embedder.embed([...words].reverse().join(' ')) ?? new Float32Array(embedder.dim);
+        expect(dot(forward, forward)).toBeCloseTo(1, 5);
+        expect(dot(forward, backward)).toBeCloseTo(1, 5);
+      }),
+    );
+  });
+});
+
+describe('parseEmbeddingMatrix', () => {
+  const asset = (magic: string, version: number, rows: number, dim: number, extra = 0) => {
+    const buffer = new ArrayBuffer(16 + rows * 4 + rows * dim + extra);
+    const view = new DataView(buffer);
+    for (let i = 0; i < magic.length; i++) view.setUint8(i, magic.charCodeAt(i));
+    view.setUint32(4, version, true);
+    view.setUint32(8, rows, true);
+    view.setUint32(12, dim, true);
+    return buffer;
+  };
+
+  it('reads a well-formed matrix', () => {
+    const matrix = parseEmbeddingMatrix(asset('NFSE', MODEL_FORMAT_VERSION, 3, 2));
+    expect([matrix.rows, matrix.dim, matrix.values.length, matrix.scales.length]).toEqual([
+      3, 2, 6, 3,
+    ]);
+  });
+
+  it.each([
+    ['a truncated header', new ArrayBuffer(8), /truncated/],
+    ['the wrong magic', asset('ONNX', MODEL_FORMAT_VERSION, 3, 2), /magic/],
+    ['an unknown version', asset('NFSE', 99, 3, 2), /Unsupported/],
+    ['a size mismatch', asset('NFSE', MODEL_FORMAT_VERSION, 3, 2, 1), /expected/],
+    ['no rows', asset('NFSE', MODEL_FORMAT_VERSION, 0, 2), /expected/],
+  ])('rejects %s', (_, buffer, message) => {
+    expect(() => parseEmbeddingMatrix(buffer)).toThrow(message);
+  });
+
+  it('rejects a tokenizer that does not match the matrix', () => {
+    expect(() =>
+      parseClassifierAssets({ ...assets, model: asset('NFSE', MODEL_FORMAT_VERSION, 3, 2) }),
+    ).toThrow(/pieces/);
+  });
+});
+
+describe('isEnglish', () => {
+  it.each<[LanguageDetection, boolean]>([
+    [english, true],
+    [{ languages: [{ language: 'en-GB', percentage: 60 }] }, true],
+    [french, false],
+    [
+      {
+        languages: [
+          { language: 'en', percentage: 30 },
+          { language: 'de', percentage: 70 },
+        ],
+      },
+      false,
+    ],
+    [{ languages: [] }, false],
+  ])('%j is English: %s', (detection, expected) => {
+    expect(isEnglish(detection)).toBe(expected);
+  });
+});
+
+describe('nearestTopic', () => {
+  it('is unclassified for nothing to embed or a similarity under the threshold', () => {
+    expect(nearestTopic(null, centroids)).toEqual({ topic: UNCLASSIFIED, similarity: 0 });
+    const embedding = embedder.embed('The senate passed the budget bill after a long debate');
+    expect(nearestTopic(embedding, centroids).topic).toBe('news_politics');
+    expect(nearestTopic(embedding, { ...centroids, threshold: 1 }).topic).toBe(UNCLASSIFIED);
+  });
+});
+
+describe('createTopicClassifier', () => {
+  const make = (detection = english) => {
+    const loadAssets = vi.fn(() => Promise.resolve(assets));
+    const detectLanguage = vi.fn(() => Promise.resolve(detection));
+    return {
+      loadAssets,
+      detectLanguage,
+      classifier: createTopicClassifier({ loadAssets, detectLanguage }),
+    };
+  };
+
+  it('loads the assets once and classifies English text', async () => {
+    const { loadAssets, classifier } = make();
+    const [first, second] = await Promise.all([
+      classifier.classify('Our striker scored twice in the derby and the fans went wild'),
+      classifier.classify('Slow-roasted garlic chicken with a lemon and thyme glaze'),
+    ]);
+    expect(first).toMatchObject({ topic: 'sports', model: centroids.model });
+    expect(second.topic).toBe('food_drink');
+    expect(loadAssets).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves other languages and empty text unclassified', async () => {
+    const { classifier, detectLanguage } = make(french);
+    expect(await classifier.classify('Le match de ce soir était incroyable')).toEqual({
+      topic: UNCLASSIFIED,
+      similarity: 0,
+      model: centroids.model,
+    });
+    await classifier.classify('   ');
+    expect(detectLanguage).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed load on the next call', async () => {
+    const loadAssets = vi
+      .fn<() => Promise<ClassifierAssets>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(assets);
+    const classifier = createTopicClassifier({
+      loadAssets,
+      detectLanguage: () => Promise.resolve(english),
+    });
+    await expect(classifier.classify('hello')).rejects.toThrow('offline');
+    expect(TopicIdSchema.safeParse((await classifier.classify('hello')).topic).success).toBe(true);
+    expect(loadAssets).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('regression on the labelled test split', () => {
+  const rows = readFileSync(join(ROOT, '..', 'docs', 'evals', 'topics.jsonl'), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { topic: string; split: string; text: string });
+  const test = rows.filter((row) => row.split === 'test');
+
+  it('covers every topic and unclassified', () => {
+    expect(new Set(test.map((row) => row.topic))).toEqual(new Set([...TOPIC_IDS, UNCLASSIFIED]));
+  });
+
+  it('stays above the accuracy floor', () => {
+    const correct = test.filter(
+      (row) => nearestTopic(embedder.embed(row.text), centroids).topic === row.topic,
+    ).length;
+    // About 3 points under the accuracy reported in docs/evals.md; raise it with the model.
+    expect(correct / test.length).toBeGreaterThan(0.6);
+  });
+});
