@@ -12,6 +12,7 @@ import { createActivityMonitor, watchedVideoInView, type ActivityMonitor } from 
 import { createItemIndex, pickFocal, type ItemIndex } from './focal';
 import { createModeLedger, decideMode } from './modes';
 import { createScrollPace, measureReading, type ReadingMeasure } from './reading';
+import { sensitiveFromPage, type SensitiveCategory } from './sensitive';
 import {
   IDLE_AFTER_MS,
   TICK_MS,
@@ -45,6 +46,8 @@ interface PageState {
   attendedMs: number;
   reading: ReadingMeasure | null;
   measureScheduled: boolean;
+  /** A sensitive category the page declared about itself, once seen. */
+  sensitive: SensitiveCategory | null;
   sampleSent: boolean;
   scrollHeight: number;
   growths: number;
@@ -55,6 +58,7 @@ const newPage = (href: string, scrollHeight: number): PageState => ({
   attendedMs: 0,
   reading: null,
   measureScheduled: false,
+  sensitive: null,
   sampleSent: false,
   scrollHeight,
   growths: 0,
@@ -315,13 +319,19 @@ class Tracker implements AttentionTracker {
     ) {
       if (this.domain === null) continue;
       const reading = this.page.reading;
-      const textSample = this.page.sampleSent ? undefined : reading?.textSample;
+      // Checked on every report: single-page apps add their JSON-LD after load.
+      this.page.sensitive ??= sensitiveFromPage(this.doc, new URL(this.page.href).hostname);
+      const sensitive = this.page.sensitive;
+      // A sensitive page sends no text at all; its hint alone makes the background drop it.
+      const textSample =
+        this.page.sampleSent || sensitive !== null ? undefined : reading?.textSample;
       this.page.sampleSent ||= textSample !== undefined;
+      const categoryHint = sensitive ?? reading?.categoryHint;
       this.deps.emit({
         type: 'activity',
         id: this.deps.newId(),
         domain: this.domain,
-        ...(reading?.categoryHint !== undefined && { categoryHint: reading.categoryHint }),
+        ...(categoryHint !== undefined && { categoryHint }),
         segments,
         keystrokeCount,
         ...(reading !== null && { wordCount: reading.words }),
