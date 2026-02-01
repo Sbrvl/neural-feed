@@ -65,12 +65,18 @@ export function ReminderCard({ text, when }: { text: string; when: string }) {
       </header>
       <p className="nudge-title">{text}</p>
       <div className="nudge-actions">
-        <Button className="nudge-answer">Thanks</Button>
-        <Button className="nudge-answer">Snooze 30 min</Button>
+        {REMINDER_ACTIONS.map((a) => (
+          <Button key={a} className="nudge-answer">
+            {a}
+          </Button>
+        ))}
       </div>
     </aside>
   );
 }
+
+/** The one action pair every reminder carries, in the browser and on the Mac. */
+export const REMINDER_ACTIONS = ['Done', 'Snooze 30 min'];
 
 const RULES = [
   'One line about what happened. No exclamation marks, no emoji.',
@@ -107,7 +113,7 @@ export function NotificationsBoard() {
             <figcaption>Focus timer ended</figcaption>
           </figure>
           <figure className="board-item">
-            <MacNotification title="Reminder" body="14:00 weekdays: what is the plan for the afternoon?" time="14:00" />
+            <MacNotification title="Reminder" body="14:00 weekdays: what is the plan for the afternoon?" time="14:00" actions={REMINDER_ACTIONS} />
             <figcaption>Time reminder, in your words</figcaption>
           </figure>
         </div>
