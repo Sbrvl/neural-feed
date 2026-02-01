@@ -112,6 +112,10 @@ builds do not register for launch at login.
    support folder exists), and Settings lists the browsers connected.
 4. Reload the extension.
 
+If you move the app, it points the login item and the browser links at its new place the next
+time it starts. Run from the disk image, or straight from Downloads (macOS then runs a temporary
+copy), it registers nothing and the panel asks you to move it to Applications first.
+
 ### The protocol
 
 The extension calls `chrome.runtime.connectNative('com.neuralfeed.desktop')`. Chrome starts the
