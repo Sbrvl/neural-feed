@@ -77,6 +77,24 @@ export function minuteOfDay(ts: number, timeZone: string): number {
   return hour * 60 + minute;
 }
 
+/**
+ * The first instant of a feed day: 04:00 local time on `day`, or the first instant after it
+ * when a DST jump skips 04:00. Sessions and visits are split here so each belongs to one day.
+ */
+export function dayStart(day: DayKey, timeZone: string): number {
+  if (!DAY_KEY_PATTERN.test(day)) throw new RangeError(`Not a day key: ${day}`);
+  const [year, month, date] = day.split('-').map(Number) as [number, number, number];
+  // Local 04:00 lies within 14 hours of 04:00 UTC in every zone; dayKey only moves forward in time.
+  let low = Date.UTC(year, month - 1, date, DAY_ROLLOVER_HOUR) - 15 * 3_600_000;
+  let high = low + 30 * 3_600_000;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (dayKey(middle, timeZone) >= day) high = middle;
+    else low = middle;
+  }
+  return high;
+}
+
 /** The day `days` after `day` (before it when negative). */
 export function addDays(day: DayKey, days: number): DayKey {
   if (!DAY_KEY_PATTERN.test(day)) throw new RangeError(`Not a day key: ${day}`);
