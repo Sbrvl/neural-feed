@@ -4,6 +4,7 @@ import type { RollupSettings } from '@neuralfeed/core/rollup/build';
 import { dayKey, type DayKey } from '@neuralfeed/core/time';
 import type { Database } from '../storage/db';
 import { rebuildDay } from '../storage/repo';
+import { rollupsBuiltAt } from './rollups-built';
 
 export const ROLLUP_ALARM = 'neuralfeed-rollups';
 /** A day's rollups are rebuilt at most this often while batches keep arriving. */
@@ -75,6 +76,7 @@ export function createRollupScheduler(deps: RollupSchedulerDeps): RollupSchedule
         });
       }
       deps.rebuilt?.(days);
+      await rollupsBuiltAt.setValue(deps.now());
     });
 
   const inBackground = (work: Promise<void>) => {
