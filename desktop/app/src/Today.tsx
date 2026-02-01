@@ -17,6 +17,18 @@ export function Today({ today, onPause, onResume, onOpenApp }: Props) {
 
   return (
     <>
+      {today.misplaced && (
+        <section className="move-card" role="status" aria-labelledby="move-title">
+          <h2 id="move-title" className="move-title">
+            <Icon name="warning" size={14} />
+            Move NeuralFeed to Applications
+          </h2>
+          <p className="move-sub">
+            It is running from the disk image or a temporary copy. Drag it into Applications and
+            open it from there, so it can start at login and connect to your browser.
+          </p>
+        </section>
+      )}
       {today.notices.length > 0 && (
         <ul className="notices" role="status">
           {today.notices.map((notice) => (

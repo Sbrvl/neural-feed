@@ -22,6 +22,8 @@ export interface Today {
   focusUntil: number | null;
   /** Problems to show, such as a settings file that could not be used. */
   notices: string[];
+  /** Running from the disk image or a translocated copy. */
+  misplaced: boolean;
 }
 
 export interface SettingsView {

@@ -137,11 +137,15 @@ Build it first: `cd desktop/app && pnpm install && pnpm tauri build`, then move
    "Connected to Chrome" plus any of Chrome Beta, Canary, Chromium, Brave or Edge you have, each
    with the same file in its own `NativeMessagingHosts` folder. Once the extension's sync lands,
    it pulls the app's events; until then, test the host by hand (below).
-10. **Sync after Chrome was closed.** Quit Chrome, use an editor for five minutes, open Chrome.
+10. **Move to Applications.** Open the app straight from the mounted disk image: the panel shows
+    "Move NeuralFeed to Applications", and Connect and Start at login refuse. Quit, drag it to
+    Applications, open it: the card is gone and Login Items lists NeuralFeed from
+    /Applications.
+11. **Sync after Chrome was closed.** Quit Chrome, use an editor for five minutes, open Chrome.
     The extension receives those minutes on its next pull.
-11. **Launch at login.** Log out and in: the menu bar icon is back. Turn **Start at login** off in
+12. **Launch at login.** Log out and in: the menu bar icon is back. Turn **Start at login** off in
     Settings, log out and in: it does not start.
-12. **Quit and uninstall** as in `docs/desktop.md`.
+13. **Quit and uninstall** as in `docs/desktop.md`.
 
 Talking to the native host without the extension (prints the hello reply):
 

@@ -11,7 +11,7 @@ use neuralfeed_desktop_core::session::{self, Attention, Sample, Sessionizer};
 use neuralfeed_desktop_core::settings::Settings;
 use neuralfeed_desktop_core::store::Store;
 use neuralfeed_desktop_core::system::{SystemEvent, SystemState};
-use neuralfeed_desktop_core::{focus, now_ms, paths, platform};
+use neuralfeed_desktop_core::{focus, location, now_ms, paths, platform};
 use tauri::AppHandle;
 
 use crate::error::AppResult;
@@ -27,6 +27,9 @@ pub struct Recorder {
     pub settings_path: PathBuf,
     pub catalogue: Catalogue,
     pub sessionizer: Mutex<Sessionizer>,
+    /// Running from the disk image or a translocated copy: nothing that remembers the app's path
+    /// is registered, and the panel asks to move it to Applications.
+    pub misplaced: bool,
     /// Problems to show in the panel, such as a user file that could not be used.
     pub notices: Vec<String>,
     /// Session, lock and sleep state from system notifications.
@@ -43,6 +46,8 @@ impl Recorder {
             settings: Mutex::new(settings),
             settings_path,
             catalogue,
+            misplaced: std::env::current_exe()
+                .is_ok_and(|exe| location::classify(&exe) != location::Location::Settled),
             notices: settings_notice
                 .into_iter()
                 .chain(catalogue_notice)

@@ -535,3 +535,26 @@ body {
   flex: none;
   margin-top: 2px;
 }
+
+.move-card {
+  margin: var(--space-3) var(--space-4) 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.move-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font-size: var(--type-small-size);
+  font-weight: var(--weight-semibold);
+}
+
+.move-sub {
+  margin: 0;
+  font-size: var(--type-small-size);
+  line-height: 1.45;
+}
