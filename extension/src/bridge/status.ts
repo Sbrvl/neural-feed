@@ -1,0 +1,15 @@
+import { storage } from '@wxt-dev/storage';
+
+/**
+ * The bridge's state as the dashboard shows it. Kept apart from the bridge itself so pages can
+ * read it without loading the connection code.
+ */
+
+/** True while a connection to the Mac app is open and past `hello`. */
+export const desktopConnected = storage.defineItem<boolean>('local:desktopConnected', {
+  fallback: false,
+});
+/** When the last full sync with the Mac app ended, in epoch milliseconds. */
+export const desktopLastSyncAt = storage.defineItem<number | null>('local:desktopLastSyncAt', {
+  fallback: null,
+});
