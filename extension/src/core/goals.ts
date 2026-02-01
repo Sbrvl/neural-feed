@@ -119,27 +119,36 @@ export function evaluateGoal(goal: Goal, rollups: readonly DailyRollup[]): GoalP
 
 export interface GoalCrossing {
   goalId: string;
-  /** `exceeded`: a cap or budget went over. `reached`: a minimum was met. */
-  kind: 'exceeded' | 'reached';
+  /** `exceeded`: a cap or budget went over. `met`: a minimum was reached. */
+  kind: 'exceeded' | 'met';
   value: number;
 }
 
+export interface CrossingResult {
+  /** Crossings to announce now. */
+  crossings: GoalCrossing[];
+  /** Every crossing announced today, as `<goalId>:<kind>`; pass it back on the next call. */
+  emitted: string[];
+}
+
 /**
- * Goals whose status changed into `over` or `reached` between two evaluations, matched by id.
- * A goal missing from `before` counts as not yet crossed. Nudges use these (D32).
+ * Crossings to announce from today's progress: a goal over its cap or budget is `exceeded`, a
+ * minimum reached is `met`. Each is announced at most once per goal per day, however often
+ * progress moves back and forth across the line, because `emitted` (empty at the start of each
+ * day) remembers what was already announced. Nudges use these (D32).
  */
 export function goalCrossings(
-  before: readonly GoalProgress[],
-  after: readonly GoalProgress[],
-): GoalCrossing[] {
-  const previous = new Map(before.map((progress) => [progress.goalId, progress.status]));
-  return after.flatMap((progress): GoalCrossing[] => {
-    const { goalId, status, value } = progress;
-    if (value === null || status === previous.get(goalId)) return [];
-    if (status === 'over') return [{ goalId, kind: 'exceeded', value }];
-    if (status === 'reached') return [{ goalId, kind: 'reached', value }];
-    return [];
+  progress: readonly GoalProgress[],
+  emitted: readonly string[],
+): CrossingResult {
+  const announced = new Set(emitted);
+  const crossings = progress.flatMap(({ goalId, status, value }): GoalCrossing[] => {
+    const kind = status === 'over' ? 'exceeded' : status === 'reached' ? 'met' : null;
+    if (kind === null || value === null || announced.has(`${goalId}:${kind}`)) return [];
+    announced.add(`${goalId}:${kind}`);
+    return [{ goalId, kind, value }];
   });
+  return { crossings, emitted: [...announced] };
 }
 
 export interface GoalSuggestion {

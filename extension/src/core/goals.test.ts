@@ -180,38 +180,46 @@ describe('goalCrossings', () => {
     goalId: string,
     status: GoalProgress['status'],
     value: number | null = 1,
-  ): GoalProgress => ({
-    goalId,
-    kind: 'budget',
-    value,
-    target: 1,
-    fraction: value,
-    status,
-  });
+  ): GoalProgress => ({ goalId, kind: 'budget', value, target: 1, fraction: value, status });
 
-  it('reports goals that just went over or were just reached', () => {
+  it('announces goals that are over or met, and nothing else', () => {
     expect(
       goalCrossings(
         [
-          progress('a', 'within'),
-          progress('b', 'below'),
-          progress('c', 'over'),
-          progress('d', 'reached'),
-        ],
-        [
           progress('a', 'over', 2),
           progress('b', 'reached', 0.5),
-          progress('c', 'over'),
+          progress('c', 'within'),
           progress('d', 'below'),
-          progress('e', 'over', 3),
-          progress('f', 'no_data', null),
+          progress('e', 'no_data', null),
         ],
+        [],
       ),
-    ).toEqual([
-      { goalId: 'a', kind: 'exceeded', value: 2 },
-      { goalId: 'b', kind: 'reached', value: 0.5 },
-      { goalId: 'e', kind: 'exceeded', value: 3 },
-    ]);
+    ).toEqual({
+      crossings: [
+        { goalId: 'a', kind: 'exceeded', value: 2 },
+        { goalId: 'b', kind: 'met', value: 0.5 },
+      ],
+      emitted: ['a:exceeded', 'b:met'],
+    });
+  });
+
+  it('announces each crossing once a day while progress hovers around the line', () => {
+    let emitted: string[] = [];
+    const announced: string[] = [];
+    for (const status of ['within', 'over', 'within', 'over', 'over', 'within', 'over'] as const) {
+      const result = goalCrossings([progress('a', status)], emitted);
+      emitted = result.emitted;
+      announced.push(...result.crossings.map((crossing) => crossing.kind));
+    }
+    expect(announced).toEqual(['exceeded']);
+    expect(goalCrossings([progress('a', 'over')], []).crossings).toHaveLength(1);
+  });
+
+  it('keeps an exceeded and a met apart for the same goal', () => {
+    const first = goalCrossings([progress('a', 'over')], []);
+    const second = goalCrossings([progress('a', 'reached')], first.emitted);
+    expect(second.crossings).toEqual([{ goalId: 'a', kind: 'met', value: 1 }]);
+    expect(second.emitted).toEqual(['a:exceeded', 'a:met']);
   });
 });
 
