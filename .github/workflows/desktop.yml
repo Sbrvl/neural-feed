@@ -3,9 +3,21 @@ name: desktop
 on:
   push:
     branches: [main, clean-main]
-    paths: [desktop/**, extension/src/core/domain.ts, .github/workflows/desktop.yml]
+    paths:
+      - desktop/**
+      - packages/core/src/domain.ts
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/desktop.yml
   pull_request:
-    paths: [desktop/**, extension/src/core/domain.ts, .github/workflows/desktop.yml]
+    paths:
+      - desktop/**
+      - packages/core/src/domain.ts
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/desktop.yml
 
 permissions:
   contents: read
@@ -40,15 +52,12 @@ jobs:
         with:
           workspaces: desktop
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: desktop/app/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: desktop/app/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-        working-directory: desktop/app
+        working-directory: .
       - run: pnpm lint
         working-directory: desktop/app
       - run: pnpm typecheck
