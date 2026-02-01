@@ -1,6 +1,8 @@
 import { storage } from '@wxt-dev/storage';
+import { RAW_RETENTION_MS } from '@neuralfeed/core/constants';
 import { computeMetrics } from '@neuralfeed/core/metrics/registry';
 import { dayKey, type DayKey } from '@neuralfeed/core/time';
+import { loadTrackingSettings } from '../background/scopes';
 import type { RollupScheduler } from '../background/rollups';
 import type { Nudge } from '../nudges/notifier';
 import type { Database } from '../storage/db';
@@ -8,7 +10,14 @@ import { CONFIG_ITEMS, createConfigSync } from './config';
 import { Connection, Disconnected, HostError, type NativePort } from './connection';
 import { ingestAppEvents } from './ingest';
 import { desktopConnected, desktopLastSyncAt, desktopWipePending } from './status';
-import { CLOSE_GRACE_MS, MAX_PULL, PROTOCOL_VERSION, rollupMessages } from './messages';
+import { dayActivity } from './activity';
+import {
+  activityMessages,
+  CLOSE_GRACE_MS,
+  MAX_PULL,
+  PROTOCOL_VERSION,
+  rollupMessages,
+} from './messages';
 
 export { desktopConnected, desktopLastSyncAt };
 
@@ -24,6 +33,13 @@ export const attemptsItem = storage.defineItem<number>('session:desktopAttempts'
   fallback: 0,
 });
 const loggedItem = storage.defineItem<string>('session:desktopLogged', { fallback: '' });
+/**
+ * Set once an app that takes `activity` has been sent every day the extension still has: an
+ * app updated to take it gets this week's sites and sessions, not only new days.
+ */
+const activityBackfilled = storage.defineItem<boolean>('local:desktopActivityBackfilled', {
+  fallback: false,
+});
 
 export const BRIDGE_ALARM = 'neuralfeed-desktop';
 /** A sync session (connect, sync, disconnect) runs this often while nothing else starts one. */
@@ -111,6 +127,8 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
   let stopped = false;
   /** Open dashboards: while any is, the connection stays open. */
   let holders = 0;
+  /** The connected app takes `activity` (its hello lists the feature). */
+  let sendsActivity = false;
 
   /** Ends a session cleanly: Chrome reports no disconnect to the side that closes. */
   function end(connection: Connection): void {
@@ -184,10 +202,14 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
       desktopConnected.setValue(true),
       browser.alarms.create(BRIDGE_ALARM, { when: deps.now() + SESSION_INTERVAL_MS }),
     ]);
-    // The first sync sends every day already rolled up, so the app gets the history.
-    if ((await desktopLastSyncAt.getValue()) === null) {
+    sendsActivity = hello.features?.includes('activity') ?? false;
+    // The first sync sends every day already rolled up, so the app gets the history; so does the
+    // first sync with an app that newly takes activity.
+    const backfill = sendsActivity && !(await activityBackfilled.getValue());
+    if ((await desktopLastSyncAt.getValue()) === null || backfill) {
       const keys = await (await deps.db).getAllKeys('daily');
       await markUnsent([...new Set(keys.map(([day]) => day))]);
+      if (sendsActivity) await activityBackfilled.setValue(true);
     }
     await sync();
     // Held for the dashboard, the open port keeps the service worker alive, so a timer will do.
@@ -282,6 +304,7 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
           data: computeMetrics({ rollups: ofDay }),
         });
     }
+    if (sendsActivity) await pushActivity(connection, days);
     await serialMarks(async () => {
       const now = await unsentDays.getValue();
       const sent = (day: string) => days.includes(day as DayKey) && now[day] === unsent[day];
@@ -294,6 +317,22 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
         ),
       );
     });
+  }
+
+  /**
+   * Sends the days' sites and feed sessions. Only days the extension still has raw records for:
+   * an older day would go empty and replace what the app has.
+   */
+  async function pushActivity(connection: Connection, days: readonly DayKey[]): Promise<void> {
+    const oldest = dayKey(deps.now() - RAW_RETENTION_MS, await deps.timeZone());
+    const [db, settings] = await Promise.all([deps.db, loadTrackingSettings()]);
+    const activity = await Promise.all(
+      days.filter((day) => day >= oldest).map((day) => dayActivity(db, day, settings)),
+    );
+    const { messages, skipped } = activityMessages(activity);
+    if (skipped > 0)
+      console.warn(`NeuralFeed could not send ${skipped} oversized days of sites to the Mac app`);
+    for (const message of messages) await connection.request(message);
   }
 
   /** Sends the wipe, then starts the shared state again from nothing on both sides. */
