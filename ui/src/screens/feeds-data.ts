@@ -1,5 +1,6 @@
 import { PLATFORMS } from '@neuralfeed/core/constants';
-import type { DailyRollup, Platform } from '@neuralfeed/core/domain';
+import type { DailyRollup, Format, Platform } from '@neuralfeed/core/domain';
+import { FORMAT_LABELS } from '@neuralfeed/core/labels';
 import { addDays } from '@neuralfeed/core/time';
 import type { DataSource } from '../data';
 import { feedRollups, metrics, sourceShares, totals } from '../dashboard/model';
@@ -50,3 +51,16 @@ export async function loadFeeds(source: DataSource, param: string | null) {
 }
 
 export type FeedsData = Awaited<ReturnType<typeof loadFeeds>>;
+
+// Shared by the Feeds screen and its drill-downs, which load apart from it.
+
+export type FeedDrill = 'creators' | 'formats' | 'hours' | 'sessions';
+export const DRILLS: readonly { id: FeedDrill; label: string; sub: string }[] = [
+  { id: 'creators', label: 'Creators', sub: 'Who took your time' },
+  { id: 'formats', label: 'Formats', sub: 'Short video to documents' },
+  { id: 'hours', label: 'Hours', sub: 'Day by hour' },
+  { id: 'sessions', label: 'Sessions', sub: 'The longest runs' },
+];
+
+export const formatName = (f: Format) =>
+  FORMAT_LABELS[f].charAt(0).toUpperCase() + FORMAT_LABELS[f].slice(1);
