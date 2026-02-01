@@ -1,4 +1,4 @@
-import { ACTIVE_MODES, MODES, PLATFORMS, type Scope } from '../constants';
+import { ACTIVE_MODES, MODES, PLATFORMS, type Scope, type Source } from '../constants';
 import { sumRollups } from '../rollup/merge';
 import { METRIC_IDS, type Metric, type MetricId, type MetricInput } from './types';
 
@@ -8,6 +8,15 @@ export const MIN_RATE_ATTENDED_MS = 15 * 60_000;
 const isFeedScope = (scope: Scope) => (PLATFORMS as readonly Scope[]).includes(scope);
 
 const share = (part: number, whole: number): number | null => (whole > 0 ? part / whole : null);
+
+/**
+ * Suggested and sponsored time over the time whose source is known; unknown is left out of both,
+ * so an unlabelled post never counts as chosen by you. Null without labelled time.
+ */
+export function chosenForYou(msBySource: Readonly<Record<Source, number>>): number | null {
+  const { followed, suggested, sponsored, searched } = msBySource;
+  return share(suggested + sponsored, followed + suggested + sponsored + searched);
+}
 
 /** The window's totals, with feed-only totals for the metrics defined on feed time. */
 function totals({ rollups }: MetricInput) {
@@ -59,8 +68,7 @@ export const METRICS: Readonly<Record<MetricId, Metric>> = {
     sentence:
       "Share of your feed time spent on posts you didn't follow or search for (suggested or sponsored).",
     compute(input) {
-      const { followed, suggested, sponsored, searched } = totals(input).feeds.msBySource;
-      return share(suggested + sponsored, followed + suggested + sponsored + searched);
+      return chosenForYou(totals(input).feeds.msBySource);
     },
   },
   after_bedtime: {

@@ -1,7 +1,7 @@
 import { ACTIVE_MODES, FOCUS_BLOCK_MS, FOCUS_GAP_MS, PLATFORMS } from '@neuralfeed/core/constants';
 import { weekDays, weekStart } from '@neuralfeed/core/compare';
 import type { DailyRollup, Platform, Scope, Source } from '@neuralfeed/core/domain';
-import { computeMetrics, type MetricValues } from '@neuralfeed/core/metrics/registry';
+import { chosenForYou, computeMetrics, type MetricValues } from '@neuralfeed/core/metrics/registry';
 import { sumRollups, type RollupTotals } from '@neuralfeed/core/rollup/merge';
 import { addDays, type DayKey } from '@neuralfeed/core/time';
 import { MODES, msByMode, spanMs, type DaySpan, type Mode } from '../modes';
@@ -78,7 +78,10 @@ export const metrics = (rollups: readonly DailyRollup[]): MetricValues =>
 export const forDay = (rollups: readonly DailyRollup[], day: DayKey): DailyRollup[] =>
   rollups.filter((r) => r.day === day);
 
-/** Who put the feed time there: chosen (suggested and sponsored), sponsored alone, unknown. */
+/**
+ * Who put the feed time there. Chosen and sponsored are shares of the labelled time, as core's
+ * chosen_for_you; unknown is the share of all feed time that couldn't be labelled.
+ */
 export interface SourceShares {
   chosen: number;
   sponsored: number;
@@ -87,11 +90,11 @@ export interface SourceShares {
 
 export function sourceShares(msBySource: Readonly<Record<Source, number>>): SourceShares {
   const total = Object.values(msBySource).reduce((a, b) => a + b, 0);
-  if (total === 0) return { chosen: 0, sponsored: 0, unknown: 0 };
+  const labelled = total - msBySource.unknown;
   return {
-    chosen: (msBySource.suggested + msBySource.sponsored) / total,
-    sponsored: msBySource.sponsored / total,
-    unknown: msBySource.unknown / total,
+    chosen: chosenForYou(msBySource) ?? 0,
+    sponsored: labelled > 0 ? msBySource.sponsored / labelled : 0,
+    unknown: total > 0 ? msBySource.unknown / total : 0,
   };
 }
 

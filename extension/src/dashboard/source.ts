@@ -1,4 +1,11 @@
-import { PLATFORM_ORIGINS, PLATFORMS, SENSITIVE_CATEGORIES } from '@neuralfeed/core/constants';
+import {
+  PLATFORM_ORIGINS,
+  PLATFORMS,
+  SENSITIVE_CATEGORIES,
+  SOURCES,
+  type Source,
+} from '@neuralfeed/core/constants';
+import { chosenForYou } from '@neuralfeed/core/metrics/registry';
 import type { DailyRollup, Impression, Platform, Scope } from '@neuralfeed/core/domain';
 import { dayKey } from '@neuralfeed/core/time';
 import type {
@@ -44,14 +51,11 @@ async function platformAccess(
   return Object.fromEntries(entries) as Record<Platform, PlatformAccess>;
 }
 
-/** Share of the impressions' time that was suggested or sponsored. */
+/** Core's chosen-for-you share over one session's impressions. */
 function chosenShare(impressions: readonly Impression[]): number | null {
-  const total = impressions.reduce((a, i) => a + i.attendedMs, 0);
-  if (impressions.length === 0 || total === 0) return null;
-  const chosen = impressions
-    .filter((i) => i.source === 'suggested' || i.source === 'sponsored')
-    .reduce((a, i) => a + i.attendedMs, 0);
-  return chosen / total;
+  const ms = Object.fromEntries(SOURCES.map((s) => [s, 0])) as Record<Source, number>;
+  for (const i of impressions) ms[i.source] += i.attendedMs;
+  return chosenForYou(ms);
 }
 
 /**
