@@ -93,7 +93,19 @@ export function createSessionController(deps: ControllerDeps) {
     };
     await sessionState.setValue(next);
     await deps.showBadge(0);
-    await deps.openRecorder();
+    try {
+      await deps.openRecorder();
+    } catch (error) {
+      const idle: SessionState = {
+        status: 'idle',
+        lastSessionId: next.sessionId,
+        endReason: 'captureError',
+        error: { message: `Could not start the recorder: ${messageOf(error)}`, fix: 'none' },
+      };
+      await sessionState.setValue(idle);
+      await deps.showBadge(null);
+      return idle;
+    }
     return next;
   }
 
@@ -175,8 +187,9 @@ export function createSessionController(deps: ControllerDeps) {
   async function analysisResult(settled: ClipSettled): Promise<void> {
     const { outcome } = settled;
     if (outcome.ok) {
-      const { sessionId, clipId, platform, recordedAt } = settled;
-      await deps.results.add({ sessionId, clipId, platform, recordedAt, result: outcome.result });
+      const { source, sessionId, clipId, platform, recordedAt } = settled;
+      const result = outcome.result;
+      await deps.results.add({ source, sessionId, clipId, platform, recordedAt, result });
       await resultsChangedAt.setValue(deps.now());
       const state = await sessionState.getValue();
       if (state.error) await sessionState.setValue({ ...state, error: null });

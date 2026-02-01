@@ -15,6 +15,7 @@ function renderPopup(overrides: Partial<PopupViewProps> = {}) {
     mode: 'demo',
     reading: { relative: { state: 'ready', relative: 0.18 }, sentence: 'A sentence.' },
     now: 0,
+    busy: false,
     onToggle: vi.fn(),
     onFix: vi.fn(),
     onOpenDashboard: vi.fn(),
@@ -56,6 +57,11 @@ describe('PopupView', () => {
     });
     expect(screen.getByText('· 4 of 10')).toBeTruthy();
     expect(screen.queryByText(/%/)).toBeNull();
+  });
+
+  it('disables the toggle while a start or stop is on its way', () => {
+    renderPopup({ busy: true });
+    expect(screen.getByRole('button', { name: /Start session/ })).toHaveProperty('disabled', true);
   });
 
   it('shows a loading placeholder until results arrive', () => {

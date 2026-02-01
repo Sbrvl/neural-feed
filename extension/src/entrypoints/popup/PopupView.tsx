@@ -16,6 +16,8 @@ export interface PopupViewProps extends PopupActions {
   /** Null while results load. */
   reading: { relative: Relative; sentence: string } | null;
   now: number;
+  /** A start or stop is on its way to the background. */
+  busy: boolean;
 }
 
 const FIX_LABEL: Record<Exclude<ErrorFix, 'none'>, string> = {
@@ -116,6 +118,7 @@ export function PopupView(props: PopupViewProps) {
         <button
           className={recording ? 'button toggle' : 'button button-primary toggle'}
           onClick={props.onToggle}
+          disabled={props.busy}
         >
           {recording ? 'Stop session' : 'Start session'}
           <span className="shortcut" aria-label="Shortcut Alt Shift R">
