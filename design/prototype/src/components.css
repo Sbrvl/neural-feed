@@ -353,6 +353,7 @@
   white-space: nowrap;
 }
 .delta-pending {
+  white-space: normal; /* a narrow tile wraps the note rather than spilling it */
   color: var(--text-3);
   font-family: var(--font-ui);
   font-size: var(--type-small-size);

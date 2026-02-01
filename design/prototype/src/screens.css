@@ -2241,18 +2241,18 @@
     padding: var(--space-2) var(--space-4);
     background: var(--bg);
     border-bottom: 1px solid var(--border);
-    overflow-x: auto;
-    scrollbar-width: none;
   }
+  /* Every section on show, wrapped onto two lines: nothing hides off the edge. */
   .settings-nav ul {
     display: flex;
-    gap: var(--space-1);
+    flex-wrap: wrap;
+    gap: 0 var(--space-1);
   }
   .settings-nav a {
     white-space: nowrap;
   }
   .settings-body [id] {
-    scroll-margin-top: 160px;
+    scroll-margin-top: 210px; /* clears the top bar and the wrapped section links */
   }
   .insights {
     grid-template-columns: 1fr;
@@ -2763,6 +2763,44 @@
   .drill-grid-8-4,
   .thennow {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  /* Narrow: one measure per row, the two weeks side by side under it, each labelled. */
+  .thennow-table,
+  .thennow-table tbody {
+    display: block;
+  }
+  .thennow-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .thennow-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .thennow-table tbody th,
+  .thennow-table td {
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .thennow-table tbody th {
+    grid-column: 1 / -1;
+  }
+  .thennow-table td::before {
+    content: attr(data-label);
+    margin-right: var(--space-2);
+    color: var(--text-3);
+    font-size: var(--type-label-size);
+    font-weight: var(--weight-regular);
   }
 }
 @media (max-width: 760px) {
