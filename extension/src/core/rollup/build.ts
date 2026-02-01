@@ -9,6 +9,7 @@ import {
   type FeedItem,
   type Impression,
   type ItemKey,
+  type Mode,
   type Platform,
   type Scope,
   type Session,
@@ -105,32 +106,49 @@ function subtract(interval: Interval, cover: readonly Interval[]): Interval[] {
 
 interface Piece extends TimelineSegment {
   category: Visit['category'];
+  /** A desktop piece inside a browser visit's span, filling a gap where the browser was idle. */
+  idleFill: boolean;
 }
 
 /**
- * Every attended mode segment of the day as a timeline piece. Desktop segments are trimmed where
- * the browser reports attended time, because the browser knows that time in more detail.
+ * Every attended mode segment of the day as a timeline piece, with no instant counted twice.
+ * Overlapping browser segments (two tabs reporting at once) are trimmed to the earlier one.
+ * Desktop segments are trimmed wherever the browser reports attended time, because the browser
+ * knows that time in more detail, and then against each other.
  */
 function piecesOf(visits: readonly Visit[]): Piece[] {
-  const browser = visits
-    .filter((visit) => visit.source === 'browser')
-    .flatMap((visit) => visit.segments)
-    .sort((a, b) => a.startedAt - b.startedAt);
-  return visits.flatMap((visit) => {
-    const site = visit.domain ?? `app:${visit.category}`;
-    const scope = visit.domain === undefined ? 'desktop' : scopeForDomain(visit.domain);
-    return visit.segments.flatMap((segment) =>
-      (visit.source === 'browser' ? [segment] : subtract(segment, browser)).map((part) => ({
-        scope,
-        site,
-        category: visit.category,
-        mode: segment.mode,
-        startedAt: part.startedAt,
-        endedAt: part.endedAt,
-        attendedMs: part.endedAt - part.startedAt,
-      })),
-    );
+  const piece = (visit: Visit, mode: Mode, part: Interval, idleFill: boolean): Piece => ({
+    scope: visit.domain === undefined ? 'desktop' : scopeForDomain(visit.domain),
+    site: visit.domain ?? `app:${visit.category}`,
+    category: visit.category,
+    mode,
+    startedAt: part.startedAt,
+    endedAt: part.endedAt,
+    attendedMs: part.endedAt - part.startedAt,
+    idleFill,
   });
+  const browserVisits = visits.filter((visit) => visit.source === 'browser');
+  const browser = normaliseTimeline(
+    browserVisits.flatMap((visit) =>
+      visit.segments.map((segment) => piece(visit, segment.mode, segment, false)),
+    ),
+  );
+  const insideBrowserVisit = (part: Interval) =>
+    browserVisits.some(
+      (visit) => visit.startedAt <= part.startedAt && part.endedAt <= visit.endedAt,
+    );
+  const desktop = normaliseTimeline(
+    visits
+      .filter((visit) => visit.source === 'desktop')
+      .flatMap((visit) =>
+        visit.segments.flatMap((segment) =>
+          subtract(segment, browser).map((part) =>
+            piece(visit, segment.mode, part, insideBrowserVisit(part)),
+          ),
+        ),
+      ),
+  );
+  return [...browser, ...desktop];
 }
 
 const bump = (values: number[], index: number, by: number) => {
@@ -224,7 +242,9 @@ export function buildDailyRollups(
     bump(rollup.dwellHistogram, 0, session.fastPasses);
   }
   const timeline = normaliseTimeline(pieces);
-  for (const [scope, count] of countSwitches(timeline)) rollupFor(scope).switches += count;
+  // A desktop app shown while the browser idled is not a change of activity.
+  const switches = countSwitches(timeline.filter((piece) => !piece.idleFill));
+  for (const [scope, count] of switches) rollupFor(scope).switches += count;
   for (const block of detectFocusBlocks(timeline))
     rollupFor(block.scope).focusBlocks.push(block.ms);
 
