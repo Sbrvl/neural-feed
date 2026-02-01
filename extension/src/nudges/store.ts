@@ -1,6 +1,5 @@
-import { storage } from '@wxt-dev/storage';
 import { z } from 'zod';
-import { GoalSchema, type Goal } from '@neuralfeed/core/goals';
+import { GoalSchema, type Goal } from '@neuralfeed/core/goal-schema';
 import {
   DEFAULT_NUDGE_SETTINGS,
   LocalTimeSchema,
@@ -12,21 +11,12 @@ import {
   type QuietHours,
   type Reminder,
 } from './schema';
+import { desktopConnectedItem, goalsItem, nudgeSettingsItem, remindersItem } from './items';
 
 const MAX_REMINDERS = 50;
 const MAX_GOALS = 50;
 
-export const remindersItem = storage.defineItem<Reminder[]>('local:nudgeReminders', {
-  fallback: [],
-});
-export const goalsItem = storage.defineItem<Goal[]>('local:goals', { fallback: [] });
-export const nudgeSettingsItem = storage.defineItem<NudgeSettings>('local:nudgeSettings', {
-  fallback: DEFAULT_NUDGE_SETTINGS,
-});
-/** Set by the Mac app bridge while the app is connected; notifications then go to the app. */
-export const desktopConnectedItem = storage.defineItem<boolean>('local:desktopConnected', {
-  fallback: false,
-});
+export { desktopConnectedItem, goalsItem, nudgeSettingsItem, remindersItem };
 
 /** Keeps the entries that pass `schema`; reports the rest, which are never used. */
 function valid<T>(schema: z.ZodType<T>, values: readonly unknown[], what: string): T[] {

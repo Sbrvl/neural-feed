@@ -3,12 +3,12 @@ import { type DailyRollup, type Scope } from './domain';
 import {
   evaluateGoal,
   goalCrossings,
-  GoalSchema,
   MIN_SHARE_GOAL_MS,
   suggestGoal,
   type Goal,
   type GoalProgress,
 } from './goals';
+import { GoalSchema } from './goal-schema';
 import { emptyRollup } from './rollup/merge';
 import { modes as modeRecord } from './testing/arbitraries';
 import { addDays, type DayKey } from './time';

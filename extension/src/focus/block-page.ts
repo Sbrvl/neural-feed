@@ -1,6 +1,6 @@
-import { z } from 'zod';
+import { isDomain } from '@neuralfeed/core/constants';
 import { findFeature, type FeatureBlock } from './hide';
-import { RuleDomainSchema, type BlockReason } from './rules';
+import type { BlockReason } from './rules';
 
 /** The extension page blocked navigations are redirected to. */
 export const BLOCK_PAGE = '/blocked.html';
@@ -34,27 +34,41 @@ export function pageNonce(search: string): string | null {
   return new URLSearchParams(search).get('n');
 }
 
-const Minutes = z.coerce.number().int().min(1).max(1440);
-const ReasonSchema = z.discriminatedUnion('r', [
-  z.object({ r: z.literal('block') }).transform(() => ({ kind: 'block' as const })),
-  z
-    .object({ r: z.literal('focus'), u: z.coerce.number().int().positive() })
-    .transform(({ u }) => ({ kind: 'focus' as const, until: u })),
-  z
-    .object({ r: z.literal('schedule'), u: z.string().regex(/^\d{2}:\d{2}$/) })
-    .transform(({ u }) => ({ kind: 'schedule' as const, until: u })),
-  z
-    .object({ r: z.literal('limit'), m: Minutes })
-    .transform(({ m }) => ({ kind: 'limit' as const, dailyMinutes: m })),
-]);
+/** A whole number written in plain digits, or null. */
+const digits = (value: string | undefined) =>
+  value !== undefined && /^\d{1,15}$/.test(value) ? Number(value) : null;
+
+/** The reason in the block page's query; null when it doesn't read as one. */
+function reasonOf(query: Record<string, string>): BlockReason | null {
+  switch (query.r) {
+    case 'block':
+      return { kind: 'block' };
+    case 'focus': {
+      const until = digits(query.u);
+      return until !== null && until > 0 ? { kind: 'focus', until } : null;
+    }
+    case 'schedule':
+      return query.u !== undefined && /^\d{2}:\d{2}$/.test(query.u)
+        ? { kind: 'schedule', until: query.u }
+        : null;
+    case 'limit': {
+      const minutes = digits(query.m);
+      return minutes !== null && minutes >= 1 && minutes <= 1440
+        ? { kind: 'limit', dailyMinutes: minutes }
+        : null;
+    }
+    default:
+      return null;
+  }
+}
 
 /** Reads the block page's query; null when it names nothing the extension knows. */
 export function parseBlockPage(search: string): BlockTarget | null {
   const query = Object.fromEntries(new URLSearchParams(search));
   const feature = query.f === undefined ? undefined : findFeature(query.f);
   if (feature) return { type: 'feature', feature };
-  const domain = RuleDomainSchema.safeParse(query.d);
-  const reason = ReasonSchema.safeParse(query);
-  if (!domain.success || !reason.success) return null;
-  return { type: 'site', domain: domain.data, reason: reason.data };
+  // Shown and recorded only: recordOverride checks the domain fully before storing it.
+  const reason = reasonOf(query);
+  if (query.d === undefined || !isDomain(query.d) || reason === null) return null;
+  return { type: 'site', domain: query.d, reason };
 }
