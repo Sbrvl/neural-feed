@@ -305,6 +305,32 @@ describe('behaviour reminders', () => {
     expect(shown).toHaveLength(1);
   });
 
+  it('drops the fallback when the injection failed too late or in quiet hours', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    activeUrl = 'https://www.reddit.com/';
+    await opening('reddit.com');
+    executeScript.mockImplementation(() => {
+      clock += 3 * MIN;
+      return Promise.reject(new Error('the tab was busy'));
+    });
+    const hooks = start();
+    hooks.attended([span(0, 1, 'scroll', 'reddit.com')]);
+    await hooks.settled();
+    expect(executeScript).toHaveBeenCalled();
+    expect(shown).toEqual([]);
+
+    await setQuietHours({ start: '10:31', end: '12:00' });
+    clock = T0 + 30 * MIN;
+    executeScript.mockImplementation(() => {
+      clock += MIN;
+      return Promise.reject(new Error('no access'));
+    });
+    hooks.attended([span(20, 1, 'scroll', 'reddit.com')]);
+    await hooks.settled();
+    expect(executeScript).toHaveBeenCalledTimes(2);
+    expect(shown).toEqual([]);
+  });
+
   it('notifies when the card cannot be injected', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     activeUrl = 'https://www.reddit.com/';
