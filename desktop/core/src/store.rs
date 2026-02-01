@@ -528,14 +528,16 @@ impl Store {
 
     /// Forgets everything the browser sent and the shared config, in one transaction, after the
     /// user deleted everything in the extension, and takes a new store id so no copy of the old
-    /// config counts again. The app's own events are its records and stay. A wipe the app asked
-    /// for is done once the extension sends this.
+    /// config counts again. The app's own events are its records and stay, and go to the
+    /// extension again, since its rollups that held them are gone. A wipe the app asked for is
+    /// done once the extension sends this.
     pub fn wipe_browser(&mut self) -> Result<()> {
         let store_id = random_id();
         let tx = self.conn.transaction()?;
         tx.execute_batch(
             "DELETE FROM rollups; DELETE FROM summaries; DELETE FROM browser_config;
-             DELETE FROM meta WHERE key = 'wipe_requested';",
+             DELETE FROM meta WHERE key = 'wipe_requested';
+             UPDATE events SET acked_at = NULL;",
         )?;
         tx.execute(
             "UPDATE meta SET value = ?1 WHERE key = 'store_id'",
@@ -859,6 +861,16 @@ mod tests {
 
         q.wipe_browser().unwrap();
         assert!(!q.wipe_requested().unwrap());
+    }
+
+    #[test]
+    fn a_browser_wipe_sends_the_apps_spans_again() {
+        let mut q = Store::open_in_memory().unwrap();
+        q.push(&event(0, 1_000, Mode::Create)).unwrap();
+        q.ack(&[event(0, 1_000, Mode::Create).id], 5).unwrap();
+        assert!(q.pending(10).unwrap().is_empty());
+        q.wipe_browser().unwrap();
+        assert_eq!(q.pending(10).unwrap(), vec![event(0, 1_000, Mode::Create)]);
     }
 
     #[test]

@@ -6,6 +6,7 @@
 
 pub mod catalogue;
 pub mod config;
+pub mod day;
 pub mod error;
 pub mod focus;
 pub mod location;
