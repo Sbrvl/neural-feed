@@ -6,7 +6,9 @@
 
 pub mod catalogue;
 pub mod error;
+pub mod manifest;
 pub mod model;
+pub mod native;
 pub mod paths;
 pub mod platform;
 pub mod queue;
