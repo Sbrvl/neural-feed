@@ -49,6 +49,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitest/coverage-v8": "4.1.2",
     "@wxt-dev/module-react": "^1.2.2",
+    "axe-core": "^4.11.2",
     "eslint": "^10.1.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react-hooks": "^7.0.1",
