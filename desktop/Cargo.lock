@@ -2151,14 +2151,18 @@ dependencies = [
 name = "neuralfeed-desktop"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "dirs 6.0.0",
  "neuralfeed-desktop-core",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
  "tauri-plugin-notification",
  "tauri-plugin-positioner",
  "tauri-plugin-single-instance",
+ "tempfile",
  "thiserror 2.0.21",
  "tracing",
 ]

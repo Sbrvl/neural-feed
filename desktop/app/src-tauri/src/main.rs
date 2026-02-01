@@ -1,11 +1,14 @@
 // No console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app;
 mod commands;
 mod error;
+mod glyph;
 mod notify;
 mod recorder;
 mod tray;
+mod windows;
 
 use std::process::ExitCode;
 
@@ -27,7 +30,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    match tray::run() {
+    match app::run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(%error, "the app stopped");
