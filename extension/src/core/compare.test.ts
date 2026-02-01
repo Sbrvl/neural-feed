@@ -1,9 +1,8 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  CUMULATIVE_METRICS,
   median,
-  perDay,
+  meanValues,
   rankByChange,
   rankByRobustZ,
   relativeChange,
@@ -135,28 +134,12 @@ describe('rankByChange', () => {
   });
 });
 
-describe('perDay', () => {
-  it('divides cumulative metrics only', () => {
-    const result = perDay(
-      values({
-        feed_time: 70,
-        focus_blocks: 14,
-        after_bedtime: 7,
-        quick_skips: 0.5,
-        longest_feed_session: 9,
-      }),
-      7,
-    );
-    expect(result).toMatchObject({
-      feed_time: 10,
-      focus_blocks: 2,
-      after_bedtime: 1,
-      quick_skips: 0.5,
-      longest_feed_session: 9,
-      active_share: null,
-    });
-    expect(CUMULATIVE_METRICS).toHaveLength(3);
-    expect(() => perDay(values(), 0)).toThrow(RangeError);
+describe('meanValues', () => {
+  it('averages each metric over the days that have it', () => {
+    expect(
+      meanValues([values({ feed_time: 10, quick_skips: 0.5 }), values({ feed_time: 30 })]),
+    ).toMatchObject({ feed_time: 20, quick_skips: 0.5, active_share: null });
+    expect(meanValues([]).feed_time).toBeNull();
   });
 });
 
