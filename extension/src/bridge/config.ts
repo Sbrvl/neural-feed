@@ -42,6 +42,15 @@ export const configSyncItem = storage.defineItem<{
   storeId: string;
 }>('local:desktopConfigSync', { fallback: { revision: 0, synced: '', storeId: '' } });
 
+/**
+ * What a sync could not keep, for a "Changed on your Mac" notice: the rules (by id), switches
+ * and settings edited on both sides, where the app's copy was kept.
+ */
+export const configConflictItem = storage.defineItem<{ at: number; subjects: string[] } | null>(
+  'local:desktopConfigConflict',
+  { fallback: null },
+);
+
 /** The stored items a config is made of; a change to any of them is sent to the app. */
 export const CONFIG_ITEMS = [rulesItem, switchesItem, focusListItem, trackingSettings] as const;
 
@@ -109,6 +118,75 @@ export function fromWire(wire: WireConfig, local: BrowserConfig): BrowserConfig 
 }
 
 /**
+ * Three-way merge of one part of a config. With `keepLocal`, a key changed only here keeps the
+ * local value; every other key takes the app's. Local edits that lost are listed in `lost`.
+ */
+function mergePart<T>(
+  base: Readonly<Record<string, T>>,
+  local: Readonly<Record<string, T>>,
+  remote: Readonly<Record<string, T>>,
+  keepLocal: boolean,
+  lost: string[],
+): Record<string, T> {
+  const merged: Record<string, T> = {};
+  for (const key of new Set([
+    ...Object.keys(base),
+    ...Object.keys(local),
+    ...Object.keys(remote),
+  ])) {
+    const [b, l, r] = [base[key], local[key], remote[key]].map((value) => canonical(value));
+    const value = keepLocal && l !== b && r === b ? local[key] : remote[key];
+    if (l !== b && canonical(value) !== l) lost.push(key);
+    if (value !== undefined) merged[key] = value;
+  }
+  return merged;
+}
+
+const rulesById = (rules: readonly SiteRule[]) =>
+  Object.fromEntries(rules.map((rule) => [rule.id, rule]));
+
+/**
+ * Merges local edits into the app's config, both made on `base`. With `keepLocal` (a tie), each
+ * rule (by id), switch and setting changed only locally keeps the local value; otherwise the
+ * app's copy wins whole. Local edits that did not survive are listed in `conflicts`.
+ */
+export function mergeConfigs(
+  base: BrowserConfig,
+  local: BrowserConfig,
+  remote: BrowserConfig,
+  keepLocal: boolean,
+): { merged: BrowserConfig; conflicts: string[] } {
+  const conflicts: string[] = [];
+  const merged: BrowserConfig = {
+    // Every setting is in all three, so the merge has them all.
+    settings: mergePart(
+      base.settings,
+      local.settings,
+      remote.settings,
+      keepLocal,
+      conflicts,
+    ) as SharedSettings,
+    siteRules: Object.values(
+      mergePart(
+        rulesById(base.siteRules),
+        rulesById(local.siteRules),
+        rulesById(remote.siteRules),
+        keepLocal,
+        conflicts,
+      ),
+    ).sort(byId),
+    featureBlocks: mergePart(
+      base.featureBlocks,
+      local.featureBlocks,
+      remote.featureBlocks,
+      keepLocal,
+      conflicts,
+    ),
+  };
+  return { merged, conflicts };
+}
+
+/**
  * Writes a config with one write per store, through the focus store so effect reporting records
  * rule and switch changes as if the user made them here.
  */
@@ -128,8 +206,10 @@ export async function applyConfig(target: BrowserConfig, now: number): Promise<v
 /**
  * Keeps the extension's config and the app's in step, last writer wins by revision. The app
  * holds the revision: a local edit goes out as the agreed revision plus one, and the app keeps
- * it only if that is higher than its own, so an app edit made meanwhile wins a tie. Whatever
- * the app answers or pushes with a revision at least the agreed one is applied here.
+ * it only if that is higher than its own. A tie (both sides edited the agreed revision) keeps
+ * both: the app's copy is applied with the local edits that touch other rules, switches and
+ * settings on top, and sent back as the next revision; edits to the same rule take the app's
+ * and are noted in configConflictItem. An app copy two or more revisions ahead wins outright.
  */
 export function createConfigSync(now: () => number) {
   let queue: Promise<unknown> = Promise.resolve();
@@ -197,8 +277,19 @@ export function createConfigSync(now: () => number) {
           const remote = fromWire(message, local);
           const text = canonical(remote);
           const ours = sent?.revision === message.revision && sent.config === text;
+          const localText = canonical(local);
+          // The agreed config again is no news: local edits on it are still to send.
+          const known = message.revision === state.revision && text === state.synced;
           // Our own edit coming back is already here, and a later one may be too.
-          if (!ours && text !== canonical(local)) await applyConfig(remote, now());
+          if (!ours && !known && text !== localText) {
+            const edited = state.synced !== '' && localText !== state.synced;
+            const base = edited ? (JSON.parse(state.synced) as BrowserConfig) : remote;
+            const tie = message.revision === state.revision + 1;
+            const { merged, conflicts } = mergeConfigs(base, local, remote, edited && tie);
+            await applyConfig(merged, now());
+            if (edited && conflicts.length > 0)
+              await configConflictItem.setValue({ at: now(), subjects: conflicts });
+          }
           // Recorded only once applied, so a worker stopped halfway applies it again next time.
           await configSyncItem.setValue({
             revision: message.revision,
