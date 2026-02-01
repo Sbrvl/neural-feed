@@ -8,7 +8,7 @@ import { createTopicClassifier, parseClassifierAssets, type ClassifierAssets } f
 import reference from './fixtures/reference.json';
 import { isConfidentlyNotEnglish, type LanguageDetection } from './language';
 import { dot, MODEL_FORMAT_VERSION, normalize, parseEmbeddingMatrix } from './model';
-import { nearestTopic } from './topics';
+import { predictTopic, probabilities, toTopicHead, TopicHeadAssetSchema } from './topics';
 import { normalizeBert, splitWords } from './wordpiece';
 
 const ROOT = join(import.meta.dirname, '..', '..');
@@ -21,9 +21,9 @@ const readJson = (path: string): unknown => JSON.parse(readFileSync(join(ROOT, p
 const assets: ClassifierAssets = {
   model: readBuffer('public/models/topic-model.bin'),
   tokenizer: readJson('public/models/topic-tokenizer.json'),
-  centroids: readJson('public/models/topic-centroids.json'),
+  head: readJson('public/models/topic-head.json'),
 };
-const { embedder, centroids } = parseClassifierAssets(assets);
+const { embedder, head } = parseClassifierAssets(assets);
 const vocab = (assets.tokenizer as { vocab: string[] }).vocab;
 
 const english: LanguageDetection = { languages: [{ language: 'en', percentage: 97 }] };
@@ -186,12 +186,36 @@ describe('isConfidentlyNotEnglish', () => {
   });
 });
 
-describe('nearestTopic', () => {
-  it('is unclassified for nothing to embed or a similarity under the threshold', () => {
-    expect(nearestTopic(null, centroids)).toEqual({ topic: UNCLASSIFIED, similarity: 0 });
+describe('the softmax head', () => {
+  const asset = TopicHeadAssetSchema.parse(assets.head);
+
+  it('is unclassified for nothing to embed or a probability under the threshold', () => {
+    expect(predictTopic(null, head)).toEqual({ topic: UNCLASSIFIED, confidence: 0 });
     const embedding = embedder.embed('The senate passed the budget bill after a long debate');
-    expect(nearestTopic(embedding, centroids).topic).toBe('news_politics');
-    expect(nearestTopic(embedding, { ...centroids, threshold: 1 }).topic).toBe(UNCLASSIFIED);
+    expect(predictTopic(embedding, head).topic).toBe('news_politics');
+    expect(predictTopic(embedding, { ...head, threshold: 1.01 }).topic).toBe(UNCLASSIFIED);
+  });
+
+  it('rejects a head for another dimension or with a missing class', () => {
+    expect(() => toTopicHead(asset, embedder.dim + 1)).toThrow(/dims/);
+    expect(() => toTopicHead({ ...asset, labels: asset.labels.slice(1) }, embedder.dim)).toThrow(
+      /one class per topic/,
+    );
+    expect(() =>
+      toTopicHead({ ...asset, weights: asset.weights.map((row) => row.slice(1)) }, embedder.dim),
+    ).toThrow(/weights/);
+  });
+
+  it('gives probabilities that sum to 1', async () => {
+    await fc.assert(
+      fc.property(fc.string({ minLength: 1, maxLength: 200 }), (text) => {
+        const embedding = embedder.embed(text);
+        if (!embedding) return;
+        const features = normalize(embedding.map((x, j) => x - (head.center[j] ?? 0)));
+        const total = probabilities(features, head.weights).reduce((sum, p) => sum + p, 0);
+        expect(total).toBeCloseTo(1, 5);
+      }),
+    );
   });
 });
 
@@ -212,7 +236,7 @@ describe('createTopicClassifier', () => {
       classifier.classify('Our striker scored twice in the derby and the fans went wild'),
       classifier.classify('Slow-roasted garlic chicken with a lemon and thyme glaze'),
     ]);
-    expect(first).toMatchObject({ topic: 'sports', model: centroids.model });
+    expect(first).toMatchObject({ topic: 'sports', model: head.model });
     expect(second.topic).toBe('food_drink');
     expect(loadAssets).toHaveBeenCalledTimes(1);
   });
@@ -235,8 +259,8 @@ describe('createTopicClassifier', () => {
     const { classifier, detectLanguage } = make(french);
     expect(await classifier.classify('Le match de ce soir était incroyable')).toEqual({
       topic: UNCLASSIFIED,
-      similarity: 0,
-      model: centroids.model,
+      confidence: 0,
+      model: head.model,
     });
     await classifier.classify('   ');
     expect(detectLanguage).toHaveBeenCalledTimes(1);
@@ -270,9 +294,9 @@ describe('regression on the labelled test split', () => {
 
   it('stays above the accuracy floor', () => {
     const correct = test.filter(
-      (row) => nearestTopic(embedder.embed(row.text), centroids).topic === row.topic,
+      (row) => predictTopic(embedder.embed(row.text), head).topic === row.topic,
     ).length;
     // About 3 points under the accuracy reported in docs/evals.md; raise it with the model.
-    expect(correct / test.length).toBeGreaterThan(0.6);
+    expect(correct / test.length).toBeGreaterThan(0.69);
   });
 });
