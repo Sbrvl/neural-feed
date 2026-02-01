@@ -1,4 +1,4 @@
 import { mount } from '../mount';
-import { Settings } from './Settings';
+import { paneOf, Settings } from './Settings';
 
-mount(<Settings />);
+mount(<Settings initial={paneOf(window.location.hash)} />);

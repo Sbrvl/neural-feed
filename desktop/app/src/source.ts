@@ -4,12 +4,19 @@ import {
   PLATFORMS,
   SENSITIVE_CATEGORIES,
 } from '@neuralfeed/core/constants';
-import type { DailyRollup, DesktopAppEvent, Scope, Visit } from '@neuralfeed/core/domain';
+import type { DailyRollup, DesktopAppEvent, Platform, Scope, Visit } from '@neuralfeed/core/domain';
 import { mergeTotals } from '@neuralfeed/core/rollup/merge';
 import { addDays, dayKey, dayStart, type DayKey } from '@neuralfeed/core/time';
-import type { DataSource, DayRange, PlatformAccess, UiSettings } from '@neuralfeed/ui';
-import { spansFromVisits } from '@neuralfeed/ui/dashboard';
-import { api, type History } from './api';
+import type {
+  CreatorTime,
+  DataSource,
+  DayRange,
+  FeedSession,
+  PlatformAccess,
+  UiSettings,
+} from '@neuralfeed/ui';
+import { siteTotals, spansFromVisits, type SiteRow } from '@neuralfeed/ui/dashboard';
+import { api, type History, type RecordedSpan, type SharedSettings } from './api';
 
 /** How often a shown window reads again without a change event, as the open span grows. */
 export const REFRESH_MS = 60_000;
@@ -61,6 +68,78 @@ export async function mergeHistory(
 }
 
 /**
+ * Time per site and app from `from` to `to` (ms): the app's spans by app, and Chrome's time
+ * per domain as the extension sent it. Browsers are never recorded as apps, so browser time is
+ * counted once. A domain or sensitive category excluded since it was sent is left out.
+ */
+export function siteRows(
+  history: History,
+  from: number,
+  to: number,
+  shared: SharedSettings,
+): SiteRow[] {
+  const spans: RecordedSpan[] = history.open ? [...history.spans, history.open] : history.spans;
+  const apps = spans.flatMap((s): SiteRow[] => {
+    const ms = Math.min(to, s.endedAt) - Math.max(from, s.startedAt);
+    if (ms <= 0) return [];
+    // Spans recorded before the app was kept go by their category, as before.
+    const site = s.app?.name ?? s.appCategory;
+    return [
+      {
+        site,
+        mode: s.mode,
+        ms,
+        category: s.appCategory,
+        ...(s.app ? { bundleId: s.app.bundleId } : {}),
+      },
+    ];
+  });
+  const excluded = new Set<string>([
+    ...(shared.excludedDomains ?? []),
+    ...(shared.excludedSensitive ?? []),
+  ]);
+  const sites = history.activity.flatMap((day) =>
+    day.sites
+      .filter((s) => !excluded.has(s.domain) && !excluded.has(s.category))
+      .flatMap((s) =>
+        Object.entries(s.msByMode).map(([mode, ms]): SiteRow => ({
+          site: s.domain,
+          mode: mode as SiteRow['mode'],
+          ms,
+          category: s.category,
+        })),
+      ),
+  );
+  return [...apps, ...sites];
+}
+
+/** Creators with the most feed time in the rollups, by the hashed id the rollups keep. */
+export function topCreators(
+  history: History,
+  limit: number,
+  platform?: Platform,
+): { top: CreatorTime[]; others: number; totalMs: number } {
+  const isPlatform = (scope: string): scope is Platform =>
+    (PLATFORMS as readonly string[]).includes(scope);
+  const totals = new Map<string, CreatorTime>();
+  for (const { scope, data } of history.rollups) {
+    if (!isPlatform(scope) || (platform !== undefined && scope !== platform)) continue;
+    for (const [handle, ms] of Object.entries(data.creatorMs)) {
+      const key = `${scope}:${handle}`;
+      const row = totals.get(key) ?? { handle, platform: scope, ms: 0 };
+      row.ms += ms;
+      totals.set(key, row);
+    }
+  }
+  const ranked = [...totals.values()].sort((a, b) => b.ms - a.ms);
+  return {
+    top: ranked.slice(0, limit),
+    others: Math.max(0, ranked.length - limit),
+    totalMs: ranked.reduce((a, c) => a + c.ms, 0),
+  };
+}
+
+/**
  * The screens' DataSource over the app's store: the extension's rollups for every scope merged
  * with the app's own spans, today live with the span still open.
  */
@@ -98,6 +177,14 @@ export function tauriSource(now = () => Date.now()): DataSource {
       return spansOf(await historyOf(range, timeZone), range, timeZone);
     },
 
+    async getSiteTimes(range) {
+      const timeZone = systemZone();
+      const [history, { shared }] = await Promise.all([historyOf(range, timeZone), settingsNow()]);
+      const from = dayStart(range.from, timeZone);
+      const to = dayStart(addDays(range.to, 1), timeZone);
+      return siteTotals(siteRows(history, from, to, shared));
+    },
+
     async getTodayLive() {
       const settings = await rollupSettings();
       const day = dayKey(now(), settings.timeZone);
@@ -132,9 +219,17 @@ export function tauriSource(now = () => Date.now()): DataSource {
       };
     },
 
-    // Sessions and creators come from raw feed records, which stay in the browser.
-    getSessions: () => Promise.resolve([]),
-    getCreators: () => Promise.resolve({ top: [], others: 0, totalMs: 0 }),
+    // Chrome sends each day's sessions; creators come from its rollups, by hashed id.
+    async getSessions(range) {
+      const history = await historyOf(range, systemZone());
+      return history.activity.flatMap((day) =>
+        day.sessions.map((s): FeedSession => ({ ...s, day: day.day })),
+      );
+    },
+
+    async getCreators(range, limit, platform) {
+      return topCreators(await historyOf(range, systemZone()), limit, platform);
+    },
 
     subscribe(onChange) {
       const visible = () => {
