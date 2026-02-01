@@ -64,7 +64,7 @@ export function SitesView() {
                   Category
                 </th>
                 <th scope="col" className="col-hide-sm">
-                  Mode mix
+                  Time by mode
                 </th>
                 <th scope="col" className="num">
                   Time
@@ -90,7 +90,7 @@ export function SitesView() {
                         <SiteIcon domain={s.domain} size={24} />
                         <span className="sites-domain-text">
                           {s.domain}
-                          {/* Narrow screens: the bar's length is the site's time, its colours the mode mix. */}
+                          {/* Narrow screens: the same bar as the desktop column, its length the site's time, its colours the mode mix. */}
                           <span className="sites-modes sites-modes-inline" aria-hidden="true" style={{ '--share': s.minutes / longest } as CSSProperties}>
                             {Object.entries(s.modes).map(([m, v]) => (
                               <span key={m} style={{ flexGrow: v, background: modeColor(m as Mode) }} />
@@ -101,7 +101,7 @@ export function SitesView() {
                     </th>
                     <td className="col-hide-sm muted">{s.category}</td>
                     <td className="col-hide-sm">
-                      <span className="sites-modes" role="img" aria-label={Object.entries(s.modes).map(([m, v]) => `${modeLabel(m as Mode)} ${percent(v)}`).join(', ')}>
+                      <span className="sites-modes" role="img" style={{ '--share': s.minutes / longest } as CSSProperties} aria-label={Object.entries(s.modes).map(([m, v]) => `${modeLabel(m as Mode)} ${percent(v)}`).join(', ')}>
                         {Object.entries(s.modes).map(([m, v]) => (
                           <span key={m} style={{ flexGrow: v, background: modeColor(m as Mode) }} title={`${modeLabel(m as Mode)} ${percent(v)}`} />
                         ))}
