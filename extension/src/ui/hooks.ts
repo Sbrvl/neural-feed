@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react';
-import { relativeToUsual, BASELINE_WINDOW } from '../baseline';
-import type { Relative } from '../baseline';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { WxtStorageItem } from '@wxt-dev/storage';
 import { openDatabase } from '../db';
-import type { StoredClip } from '../db';
 import { sendMessage } from '../protocol';
 import { ResultsRepository } from '../results';
 import { resultsChangedAt, sessionState } from '../session';
@@ -15,6 +13,16 @@ export function useSessionState(): SessionState | undefined {
     return sessionState.watch(setState);
   }, []);
   return state;
+}
+
+/** The current value of a storage item, kept in sync with changes from any page. */
+export function useStored<T>(item: WxtStorageItem<T, Record<string, unknown>>): T | undefined {
+  const [value, setValue] = useState<T>();
+  useEffect(() => {
+    void item.getValue().then(setValue);
+    return item.watch(setValue);
+  }, [item]);
+  return value;
 }
 
 /** Re-renders once per second while `active`, for timers. */
@@ -39,36 +47,47 @@ export function getRepository(): Promise<ResultsRepository> {
   return repository;
 }
 
-export interface SessionSummary {
-  relative: Relative;
-  clips: StoredClip[];
-}
+export type Loadable<T> =
+  { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; message: string };
 
-export async function summarize(sessionId: string | null): Promise<SessionSummary> {
-  const repo = await getRepository();
-  const [clips, recent] = await Promise.all([
-    sessionId === null ? Promise.resolve([]) : repo.listBySession(sessionId),
-    repo.listRecent(BASELINE_WINDOW),
-  ]);
-  const shares = (list: StoredClip[]) => list.map((clip) => clip.result.sensory_share);
-  return { relative: relativeToUsual(shares(clips), shares(recent)), clips };
-}
-
-/** The summary of a session, refreshed whenever a new result is stored. */
-export function useSessionSummary(sessionId: string | null): SessionSummary | undefined {
-  const [summary, setSummary] = useState<SessionSummary>();
+/**
+ * Reads stored results and reads them again whenever a new result is stored. `key` names
+ * what `read` depends on.
+ */
+export function useResults<T>(
+  read: (repo: ResultsRepository) => Promise<T>,
+  key: string,
+): [Loadable<T>, () => void] {
+  const [loaded, setLoaded] = useState<Loadable<T>>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const latestRead = useRef(read);
+  useEffect(() => {
+    latestRead.current = read;
+  });
   useEffect(() => {
     let current = true;
-    const load = () =>
-      void summarize(sessionId).then((next) => {
-        if (current) setSummary(next);
-      });
+    const load = () => {
+      getRepository()
+        .then((repo) => latestRead.current(repo))
+        .then(
+          (value) => {
+            if (current) setLoaded({ status: 'ready', value });
+          },
+          (error: unknown) => {
+            if (current) setLoaded({ status: 'error', message: String(error) });
+          },
+        );
+    };
     load();
     const unwatch = resultsChangedAt.watch(load);
     return () => {
       current = false;
       unwatch();
     };
-  }, [sessionId]);
-  return summary;
+  }, [key, attempt]);
+  const retry = useCallback(() => {
+    setLoaded({ status: 'loading' });
+    setAttempt((n) => n + 1);
+  }, []);
+  return [loaded, retry];
 }
