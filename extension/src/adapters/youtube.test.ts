@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { adapterFor } from '.';
+import { adapterFor, adapterForHost } from '.';
 import { at } from './test-dom';
 import { youtube } from './youtube';
 
@@ -24,5 +24,10 @@ describe('adapterFor', () => {
     expect(adapterFor('https://www.youtube.com/shorts/abc')?.platform).toBe('youtube');
     expect(adapterFor('https://www.youtube.com/watch?v=abc')).toBeUndefined();
     expect(adapterFor('https://example.com/')).toBeUndefined();
+  });
+
+  it('finds the site adapter by host for the content script, on any page', () => {
+    expect(adapterForHost('www.instagram.com')?.platform).toBe('instagram');
+    expect(adapterForHost('example.com')).toBeUndefined();
   });
 });

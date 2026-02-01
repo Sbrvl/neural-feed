@@ -24,10 +24,6 @@ export function defineAdapter(spec: Omit<PlatformAdapter, 'observe'>): PlatformA
   };
 }
 
-export function hostOf(url: string): string | undefined {
-  return URL.parse(url)?.hostname;
-}
-
 /** The first video that is playing, which is the clip the user is watching. */
 export function playingVideo(doc: Document): HTMLVideoElement | undefined {
   return Array.from(doc.querySelectorAll('video')).find((v) => !v.paused && !v.ended);
