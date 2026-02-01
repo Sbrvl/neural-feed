@@ -58,6 +58,8 @@ interface ProtocolMap {
   analysisResult(data: ClipSettled): void;
   /** [page → background] tracked feed events; the background validates them (BatchSchema) */
   ingest(data: Batch): { accepted: number };
+  /** [background → page] host permissions were removed; trackers on matching pages stop */
+  trackingRevoked(data: { origins: string[] }): void;
 }
 
 export const { sendMessage, onMessage } = defineExtensionMessaging<ProtocolMap>();
