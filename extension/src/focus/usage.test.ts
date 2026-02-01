@@ -16,6 +16,7 @@ const span = (domain: string, day: string, from: string, minutes: number): Atten
   day: day as DayKey,
   startedAt: at(from),
   endedAt: at(from) + minutes * 60_000,
+  mode: 'scroll',
 });
 
 describe('liveUsage', () => {
