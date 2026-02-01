@@ -2,6 +2,10 @@ import { ApiError, createApiClient } from '../api/client';
 import type { ServerInfo } from '../api/schema';
 import { originPattern, serverSettingsSchema } from '../settings';
 
+/**
+ * /v1/info needs no key, so a successful check proves the server is reachable; the key is
+ * checked by the first upload.
+ */
 export type ConnectionCheck =
   | { ok: true; serverUrl: string; apiKey: string; info: ServerInfo }
   | { ok: false; message: string };
