@@ -6,11 +6,17 @@ import {
   scopeAllowed,
   syncContentScripts,
   TRACKER_SCRIPT_ID,
+  stopRevokedTrackers,
   watchPlatforms,
 } from './platforms';
 import { DEFAULT_TRACKING_SETTINGS, trackingSettings, type TrackingSettings } from './scopes';
 
 type Registration = Browser.scripting.RegisteredContentScript;
+
+const messages = vi.hoisted(() => ({
+  sendMessage: vi.fn<(type: string, data: unknown, tabId: number) => Promise<void>>(),
+}));
+vi.mock('../protocol', () => ({ sendMessage: messages.sendMessage }));
 
 let origins: string[];
 let registered: Map<string, Registration>;
@@ -127,7 +133,7 @@ describe('syncContentScripts', () => {
     });
 
     origins = [];
-    for (const fn of listeners.removed) fn();
+    for (const fn of listeners.removed) (fn as (p: { origins: string[] }) => void)({ origins: [] });
     await vi.waitFor(() => {
       expect(registered.size).toBe(0);
     });
@@ -178,6 +184,30 @@ describe('syncContentScripts', () => {
   it('does nothing when there is nothing to register', async () => {
     await syncContentScripts();
     expect(fakeBrowser.scripting.registerContentScripts).not.toHaveBeenCalled();
+  });
+});
+
+describe('stopRevokedTrackers', () => {
+  it('tells every open tab which origins were removed, whether or not a tracker answers', async () => {
+    vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([{ id: 1 }, { id: 2 }, {}] as never);
+    messages.sendMessage.mockImplementation((_type: string, _data: unknown, tabId: number) =>
+      tabId === 2 ? Promise.reject(new Error('No receiver')) : Promise.resolve(),
+    );
+    await stopRevokedTrackers(['https://www.youtube.com/*']);
+    expect(messages.sendMessage.mock.calls).toEqual([
+      ['trackingRevoked', { origins: ['https://www.youtube.com/*'] }, 1],
+      ['trackingRevoked', { origins: ['https://www.youtube.com/*'] }, 2],
+    ]);
+  });
+
+  it('runs when permissions are removed', async () => {
+    vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([] as never);
+    watchPlatforms();
+    for (const fn of listeners.removed)
+      (fn as (p: { origins: string[] }) => void)({ origins: ['https://x.com/*'] });
+    await vi.waitFor(() => {
+      expect(fakeBrowser.tabs.query).toHaveBeenCalled();
+    });
   });
 });
 
