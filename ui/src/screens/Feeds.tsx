@@ -102,7 +102,7 @@ function feedSentence(data: FeedsData): string {
     : lead;
 }
 
-const daily = (data: FeedsData, pick: (r: DailyRollup[]) => number) =>
+const daily = <T extends number | null>(data: FeedsData, pick: (r: DailyRollup[]) => T) =>
   weekDays(data.start).map((day) => pick(forDay(data.feeds, day)));
 
 function FeedsView({ data }: { data: FeedsData }) {
@@ -170,14 +170,18 @@ function FeedsView({ data }: { data: FeedsData }) {
               ? shareDelta(now.quick_skips, before.quick_skips)
               : null
           }
-          days={daily(data, (r) => metrics(r).quick_skips ?? 0)}
+          days={daily(data, (r) => metrics(r).quick_skips)}
           format={share}
         />
         <Tile
           label="Longest session"
           definition={DEFINITIONS.longest}
-          value={duration(now.longest_feed_session ?? 0)}
-          delta={durationDelta(now.longest_feed_session ?? 0, before.longest_feed_session ?? 0)}
+          value={now.longest_feed_session === null ? '–' : duration(now.longest_feed_session)}
+          delta={
+            now.longest_feed_session !== null && before.longest_feed_session !== null
+              ? durationDelta(now.longest_feed_session, before.longest_feed_session)
+              : null
+          }
           days={dailyLongest}
           format={duration}
           highlight={longestDay}

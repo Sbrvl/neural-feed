@@ -1189,6 +1189,10 @@
   border-radius: 2px 2px 0 0;
   background: var(--data-paper);
 }
+/* A day without data: a dotted stub on the baseline, so it doesn't read as zero. */
+.days-col.is-gap {
+  border-bottom: 2px dotted var(--data-hairline);
+}
 .days-col.is-highlight .days-bar {
   background: var(--data-ink);
 }

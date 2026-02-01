@@ -79,7 +79,17 @@ const countDelta = (now: number, before: number, unit: string, units: string): D
   };
 };
 
-const maxIndex = (xs: readonly number[]) => xs.indexOf(Math.max(0, ...xs));
+const maxIndex = (xs: readonly (number | null)[]) => {
+  const top = Math.max(0, ...xs.map((x) => x ?? 0));
+  return top > 0 ? xs.indexOf(top) : -1;
+};
+
+/** A null metric reads as an en dash, never as 0. */
+const dash = <T,>(v: T | null, format: (v: T) => string) => (v === null ? '–' : format(v));
+
+/** A comparison only when both weeks have the number. */
+const both = <R,>(now: number | null, before: number | null, f: (a: number, b: number) => R) =>
+  now === null || before === null ? undefined : f(now, before);
 
 /** The week's days as strips, Monday first; days not yet begun are empty rows. */
 function weekStrips(data: WeekData): WeekDay[] {
@@ -90,7 +100,7 @@ function weekStrips(data: WeekData): WeekDay[] {
 }
 
 /** Per day of the week, Monday first: a number from that day's rollups. */
-const perDay = (data: WeekData, pick: (rollups: DailyRollup[]) => number) =>
+const perDay = (data: WeekData, pick: (rollups: DailyRollup[]) => number | null) =>
   weekDays(data.start).map((day) => pick(forDay(data.week, day)));
 
 /** The week's headline numbers from its rollups. */
@@ -99,11 +109,11 @@ function figures(rollups: readonly DailyRollup[]) {
   const feeds = feedRollups(rollups);
   const t = totals(rollups);
   return {
-    active: all.active_share ?? 0,
-    focusBlocks: all.focus_blocks ?? 0,
-    switches: Math.round(all.switches_per_hour ?? 0),
+    active: all.active_share,
+    focusBlocks: all.focus_blocks,
+    switches: all.switches_per_hour === null ? null : Math.round(all.switches_per_hour),
     chosen: metrics(feeds).chosen_for_you,
-    afterBedtime: all.after_bedtime ?? 0,
+    afterBedtime: all.after_bedtime,
     attended: t.attendedMs,
     byMode: t.msByMode,
     feedMs: totals(feeds).attendedMs,
@@ -138,15 +148,19 @@ function Readout({ data }: { data: WeekData }) {
   const trend = [...data.previousWeeks]
     .reverse()
     .filter((w) => w.length > 0)
-    .map((w) => figures(w).active)
-    .concat(now.active);
+    .map((w) => figures(w).active ?? 0)
+    .concat(now.active ?? 0);
   const trendLabels = Array.from({ length: trend.length }, (_, i) =>
     shortDate(addDays(start, -7 * (trend.length - 1 - i))),
   );
-  const dailyFocus = perDay(data, (r) => metrics(r).focus_blocks ?? 0);
-  const dailyBedtime = perDay(data, (r) => metrics(r).after_bedtime ?? 0);
-  const dailyChosen = perDay(data, (r) => metrics(feedRollups(r)).chosen_for_you ?? 0);
-  const dailySwitches = perDay(data, (r) => Math.round(metrics(r).switches_per_hour ?? 0));
+  // Days without data are gaps, not zeros.
+  const dailyFocus = perDay(data, (r) => metrics(r).focus_blocks);
+  const dailyBedtime = perDay(data, (r) => metrics(r).after_bedtime);
+  const dailyChosen = perDay(data, (r) => metrics(feedRollups(r)).chosen_for_you);
+  const dailySwitches = perDay(data, (r) => {
+    const v = metrics(r).switches_per_hour;
+    return v === null ? null : Math.round(v);
+  });
   const sites = siteTimes([...data.spans.values()].flat()).slice(0, 6);
   return (
     <div className="page">
@@ -162,8 +176,10 @@ function Readout({ data }: { data: WeekData }) {
             <Definition term="Active share">{DEFINITIONS.active}</Definition>
             <CoverageTag coverage={settings.coverage} />
           </p>
-          <Figure value={share(now.active)} size="display" />
-          <DeltaTag delta={before.attended ? shareDelta(now.active, before.active) : null} />
+          <Figure value={dash(now.active, share)} size="display" />
+          <DeltaTag
+            delta={before.attended ? (both(now.active, before.active, shareDelta) ?? null) : null}
+          />
         </div>
         <div className="hero-side">
           <p id="week-sentence" className="hero-sentence">
@@ -199,8 +215,10 @@ function Readout({ data }: { data: WeekData }) {
         <Tile
           label="Focus blocks"
           definition={DEFINITIONS.focus}
-          value={String(now.focusBlocks)}
-          delta={countDelta(now.focusBlocks, before.focusBlocks, 'block', 'blocks')}
+          value={dash(now.focusBlocks, String)}
+          delta={both(now.focusBlocks, before.focusBlocks, (a, b) =>
+            countDelta(a, b, 'block', 'blocks'),
+          )}
           days={dailyFocus}
           format={(v) => `${String(v)} blocks`}
           highlight={maxIndex(dailyFocus)}
@@ -209,8 +227,10 @@ function Readout({ data }: { data: WeekData }) {
         <Tile
           label="Switches per hour"
           definition={DEFINITIONS.switches}
-          value={String(now.switches)}
-          delta={countDelta(now.switches, before.switches, 'switch', 'switches')}
+          value={dash(now.switches, String)}
+          delta={both(now.switches, before.switches, (a, b) =>
+            countDelta(a, b, 'switch', 'switches'),
+          )}
           days={dailySwitches}
           format={(v) => `${String(v)} an hour`}
         />
@@ -231,9 +251,9 @@ function Readout({ data }: { data: WeekData }) {
         <Tile
           label="After bedtime"
           definition={DEFINITIONS.bedtime}
-          value={duration(now.afterBedtime)}
-          valueLabel={durationSpoken(now.afterBedtime)}
-          delta={durationDelta(now.afterBedtime, before.afterBedtime)}
+          value={dash(now.afterBedtime, duration)}
+          valueLabel={now.afterBedtime === null ? 'No data' : durationSpoken(now.afterBedtime)}
+          delta={both(now.afterBedtime, before.afterBedtime, durationDelta)}
           days={dailyBedtime}
           format={duration}
           highlight={maxIndex(dailyBedtime)}
@@ -357,9 +377,9 @@ function WeekSoFar({ data }: { data: WeekData }) {
             <Definition term="Active share">{DEFINITIONS.active}</Definition>
             <CoverageTag coverage={settings.coverage} />
           </p>
-          <Figure value={share(now.active)} size="display" />
+          <Figure value={dash(now.active, share)} size="display" />
           <DeltaTag
-            delta={before.attended ? shareDelta(now.active, before.active) : null}
+            delta={before.attended ? (both(now.active, before.active, shareDelta) ?? null) : null}
             context={vs}
           />
         </div>
@@ -376,15 +396,15 @@ function WeekSoFar({ data }: { data: WeekData }) {
         <Tile
           label="Focus blocks"
           definition={DEFINITIONS.focus}
-          value={String(now.focusBlocks)}
-          note={earlier(String(before.focusBlocks))}
+          value={dash(now.focusBlocks, String)}
+          note={earlier(dash(before.focusBlocks, String))}
           href={href('/week/focus')}
         />
         <Tile
           label="Switches per hour"
           definition={DEFINITIONS.switches}
-          value={String(now.switches)}
-          note={earlier(String(before.switches))}
+          value={dash(now.switches, String)}
+          note={earlier(dash(before.switches, String))}
         />
         <Tile
           label="Chosen for you"
@@ -397,9 +417,9 @@ function WeekSoFar({ data }: { data: WeekData }) {
         <Tile
           label="After bedtime"
           definition={DEFINITIONS.bedtime}
-          value={duration(now.afterBedtime)}
-          valueLabel={durationSpoken(now.afterBedtime)}
-          note={earlier(duration(before.afterBedtime))}
+          value={dash(now.afterBedtime, duration)}
+          valueLabel={now.afterBedtime === null ? 'No data' : durationSpoken(now.afterBedtime)}
+          note={earlier(dash(before.afterBedtime, duration))}
         />
       </section>
       <DayByDay data={data} sub="08:00 to 04:00. Later days fill in as they come." />
@@ -411,7 +431,8 @@ function WeekSoFar({ data }: { data: WeekData }) {
               {rangeLabel(addDays(start, -7), addDays(start, -1))}
             </p>
             <h2 id="last-week-title" className="goal-suggest-title">
-              {share(figures(lastWeek).active)} active, {figures(lastWeek).focusBlocks} focus blocks
+              {dash(figures(lastWeek).active, share)} active,{' '}
+              {dash(figures(lastWeek).focusBlocks, String)} focus blocks
             </h2>
           </div>
           <LinkButton href={href(`/week?w=${addDays(start, -7)}`)} icon="arrowRight">
@@ -450,7 +471,7 @@ function FirstWeek({ data, firstDay }: { data: WeekData; firstDay: DayKey }) {
             <Definition term="Active share">{DEFINITIONS.active}</Definition>
             <CoverageTag coverage={settings.coverage} />
           </p>
-          <Figure value={share(now.active)} size="display" />
+          <Figure value={dash(now.active, share)} size="display" />
           <DeltaTag delta={null} />
         </div>
         <div className="hero-side">
@@ -468,13 +489,13 @@ function FirstWeek({ data, firstDay }: { data: WeekData; firstDay: DayKey }) {
         <Tile
           label="Focus blocks"
           definition={DEFINITIONS.focus}
-          value={String(now.focusBlocks)}
+          value={dash(now.focusBlocks, String)}
           delta={null}
         />
         <Tile
           label="Switches per hour"
           definition={DEFINITIONS.switches}
-          value={String(now.switches)}
+          value={dash(now.switches, String)}
           delta={null}
         />
         {dayN < FEED_INSIGHT_DAY ? (
@@ -495,8 +516,8 @@ function FirstWeek({ data, firstDay }: { data: WeekData; firstDay: DayKey }) {
         <Tile
           label="After bedtime"
           definition={DEFINITIONS.bedtime}
-          value={duration(now.afterBedtime)}
-          valueLabel={durationSpoken(now.afterBedtime)}
+          value={dash(now.afterBedtime, duration)}
+          valueLabel={now.afterBedtime === null ? 'No data' : durationSpoken(now.afterBedtime)}
           delta={null}
         />
       </section>
@@ -671,8 +692,10 @@ function FocusDrill({ data }: { data: WeekData }) {
         <Tile
           label="Focus blocks"
           definition={DEFINITIONS.focus}
-          value={String(now.focusBlocks)}
-          delta={countDelta(now.focusBlocks, before.focusBlocks, 'block', 'blocks')}
+          value={dash(now.focusBlocks, String)}
+          delta={both(now.focusBlocks, before.focusBlocks, (a, b) =>
+            countDelta(a, b, 'block', 'blocks'),
+          )}
         />
         <Tile
           label="Time in focus blocks"
@@ -814,7 +837,7 @@ function WeeksDrill({ data }: { data: WeekData }) {
   return (
     <div className="drill">
       <div className="panel">
-        <Sparkline values={rows.map((r) => r.active)} labels={starts.map(shortDate)} />
+        <Sparkline values={rows.map((r) => r.active ?? 0)} labels={starts.map(shortDate)} />
       </div>
       <div className="panel panel-flush">
         <table className="sessions thennow-table">
@@ -834,15 +857,15 @@ function WeeksDrill({ data }: { data: WeekData }) {
           <tbody>
             {line(
               'Active share',
-              rows.map((r) => (r.attended ? share(r.active) : '–')),
+              rows.map((r) => dash(r.active, share)),
             )}
             {line(
               'Focus blocks',
-              rows.map((r) => String(r.focusBlocks)),
+              rows.map((r) => dash(r.focusBlocks, String)),
             )}
             {line(
               'Switches per hour',
-              rows.map((r) => String(r.switches)),
+              rows.map((r) => dash(r.switches, String)),
             )}
             {line(
               'Chosen for you',
@@ -850,7 +873,7 @@ function WeeksDrill({ data }: { data: WeekData }) {
             )}
             {line(
               'After bedtime',
-              rows.map((r) => duration(r.afterBedtime)),
+              rows.map((r) => dash(r.afterBedtime, duration)),
             )}
             {line(
               'On screen',
