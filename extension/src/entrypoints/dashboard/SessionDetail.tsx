@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { NETWORKS } from '../../api/schema';
 import type { Network } from '../../api/schema';
 import { CALIBRATION_CLIPS } from '../../baseline';
-import type { StoredClip } from '../../db';
+import type { StoredClip } from '../../storage/db';
 import { networkDeltas } from '../../sessions';
 import { PROFILE_LABEL, formatPercent, formatSigned, formatWhen } from '../../ui/format';
 import { NETWORK_LABEL } from '../../ui/sentence';

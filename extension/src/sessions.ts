@@ -3,7 +3,7 @@ import type { AnalysisResult, Network } from './api/schema';
 import type { Platform } from './adapters';
 import { BASELINE_WINDOW, CALIBRATION_CLIPS, median, relativeToUsual } from './baseline';
 import type { Relative } from './baseline';
-import type { StoredClip } from './db';
+import type { StoredClip } from './storage/db';
 
 export interface SessionRecord {
   sessionId: string;

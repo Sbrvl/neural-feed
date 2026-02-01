@@ -1,6 +1,6 @@
 import { createApiClient } from '../api/client';
 import type { AnalysisResult } from '../api/schema';
-import type { PendingUpload, ResultSource } from '../db';
+import type { PendingUpload, ResultSource } from '../storage/db';
 import { demoResult } from '../demo/fixtures';
 import type { Connection } from '../settings';
 

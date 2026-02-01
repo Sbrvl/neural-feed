@@ -1,5 +1,6 @@
 import { onMessage, sendMessage } from '../protocol';
 import { sessionState } from '../session';
+import { ingest } from './ingest';
 import type { SessionController } from './session-controller';
 
 type Sender = Browser.runtime.MessageSender;
@@ -53,6 +54,10 @@ export function registerMessages(controller: SessionController): void {
   onMessage('analysisResult', ({ sender, data }) => {
     guard(sender, fromRecorder, 'analysisResult');
     return controller.analysisResult(data);
+  });
+  onMessage('ingest', ({ sender, data }) => {
+    guard(sender, fromPage, 'ingest');
+    return ingest(data, sender.url, Date.now());
   });
 }
 

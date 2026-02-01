@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { StoredClip } from './db';
+import type { StoredClip } from './storage/db';
 import { DEMO_RESULTS } from './demo/fixtures';
 import { groupSessions, networkDeltas, networkShares } from './sessions';
 
