@@ -11,6 +11,7 @@ import type { CategoryLookup } from '../tracking/domains';
 import { bundledCategories } from './categories';
 import { createIngest, IngestRejected, MAX_BATCH_CHARS, type IngestDeps } from './ingest';
 import { DEFAULT_TRACKING_SETTINGS, trackingSettings } from './scopes';
+import { ModelUnavailable } from './topics';
 
 const TZ = 'UTC';
 /** 2026-12-19 12:00 UTC. */
@@ -422,6 +423,36 @@ describe('ingest pipeline', () => {
       sender(YOUTUBE),
     );
     expect(await liveUsage.attendedMinutesToday('youtube.com', NOW, TZ)).toBe(3);
+  });
+
+  it("classifies a batch's items concurrently, and leaves them unclassified while the model is unavailable", async () => {
+    const pending: (() => void)[] = [];
+    const classify = vi.fn(
+      () =>
+        new Promise<{ topic: 'technology'; model: string }>((resolve) =>
+          pending.push(() => {
+            resolve({ topic: 'technology', model: 'm1' });
+          }),
+        ),
+    );
+    const t = NOW - 60_000;
+    const run = createIngest({ ...deps, classifier: { classify } })(
+      batch('youtube', [page(t), item('a', t), item('b', t), item('c', t)]),
+      sender(YOUTUBE),
+    );
+    await vi.waitFor(() => {
+      expect(classify).toHaveBeenCalledTimes(3);
+    });
+    for (const resolve of pending) resolve();
+    await run;
+    const unavailable = vi.fn(() => Promise.reject(new ModelUnavailable('loading')));
+    const warn = vi.spyOn(console, 'warn');
+    await createIngest({ ...deps, classifier: { classify: unavailable } })(
+      batch('youtube', [item('d', t)]),
+      sender(YOUTUBE),
+    );
+    expect(await db.get('items', 'youtube:d')).toMatchObject({ topic: 'unclassified' });
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('never stores unlisted sensitive sites, and stores an unlisted blog without a topic', async () => {
