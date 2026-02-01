@@ -9,6 +9,8 @@ export interface FocusState {
   switches: readonly SwitchId[];
   overrides: readonly Override[];
   session: FocusSession | null;
+  /** Added to block page paths; see blockPagePath(). */
+  nonce?: string;
 }
 
 type Rule = chrome.declarativeNetRequest.Rule;
@@ -65,7 +67,12 @@ export function blockedSites(
       timeZone,
     );
     return decision.blocked
-      ? [{ domain, path: blockPagePath({ type: 'site', domain, reason: decision.reason }) }]
+      ? [
+          {
+            domain,
+            path: blockPagePath({ type: 'site', domain, reason: decision.reason }, state.nonce),
+          },
+        ]
       : [];
   });
 }
@@ -101,7 +108,9 @@ export function desiredRules(
           priority: PRIORITY.feature,
           action: {
             type: 'redirect',
-            redirect: { extensionPath: blockPagePath({ type: 'feature', feature: s }) },
+            redirect: {
+              extensionPath: blockPagePath({ type: 'feature', feature: s }, state.nonce),
+            },
           },
           condition: { regexFilter: s.urlRegex, resourceTypes: MAIN_FRAME() },
         },
