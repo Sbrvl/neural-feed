@@ -692,7 +692,8 @@ export function PlatformRow({ items, names }: { items: [PlatformId, number][]; n
 
 /* ---------- Goal progress: a 4px ink track with the goal as a tick ---------- */
 
-export function GoalMeter({ current, target, unit, direction = 'under' }: { current: number; target: number; unit: 'min' | '%' | 'blocks'; direction?: 'under' | 'over' }) {
+/** `warn`: a limit's earlier step, where a nudge comes before the block; drawn as a shorter tick. */
+export function GoalMeter({ current, target, unit, direction = 'under', warn }: { current: number; target: number; unit: 'min' | '%' | 'blocks'; direction?: 'under' | 'over'; warn?: number }) {
   const scaleMax = unit === '%' ? 100 : Math.max(target, current) * 1.15;
   const fill = Math.min(100, (current / scaleMax) * 100);
   const tick = (target / scaleMax) * 100;
@@ -701,6 +702,7 @@ export function GoalMeter({ current, target, unit, direction = 'under' }: { curr
     <span className={`meter meter-${direction}${met ? ' is-met' : ''}`} aria-hidden="true">
       <span className="meter-track" />
       <span className="meter-fill" style={{ width: `${fill}%` }} />
+      {warn !== undefined && <span className="meter-warn" style={{ left: `${(warn / scaleMax) * 100}%` }} />}
       <span className="meter-target" style={{ left: `${tick}%` }} />
     </span>
   );
