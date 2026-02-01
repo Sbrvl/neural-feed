@@ -10,8 +10,8 @@ import type {
   Scope,
   Session,
   Visit,
-} from '../core/domain';
-import type { DayKey } from '../core/time';
+} from '@neuralfeed/core/domain';
+import type { DayKey } from '@neuralfeed/core/time';
 
 /** Where a result came from. "Your usual" only compares results from the same source. */
 export type ResultSource = 'demo' | 'server';

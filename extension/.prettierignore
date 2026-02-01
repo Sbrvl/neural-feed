@@ -5,4 +5,3 @@ pnpm-lock.yaml
 public/models
 src/categories/lists
 src/classifier/fixtures
-src/core/public-suffixes.ts

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import type { DayKey } from '../core/time';
+import type { DayKey } from '@neuralfeed/core/time';
 import { largestUsage, liveUsage, type AttendedSpan } from './usage';
 
 const PARIS = 'Europe/Paris';

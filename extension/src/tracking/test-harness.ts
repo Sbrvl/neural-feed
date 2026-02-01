@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import type { PlatformAdapter } from '../adapters/types';
-import type { ContentEvent, Mode } from '../core/domain';
+import type { ContentEvent, Mode } from '@neuralfeed/core/domain';
 import { createAttentionTracker } from './attention-tracker';
 import { unlistedCategories, type CategoryLookup } from './domains';
 import type { AttentionTracker } from './types';

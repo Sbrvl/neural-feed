@@ -7,8 +7,8 @@ import {
   SENSITIVE_CATEGORIES,
   type Category,
   type Platform,
-} from '../core/domain';
-import { BedtimeMinuteSchema, DEFAULT_BEDTIME_MINUTE } from '../core/rollup/clock';
+} from '@neuralfeed/core/domain';
+import { BedtimeMinuteSchema, DEFAULT_BEDTIME_MINUTE } from '@neuralfeed/core/rollup/clock';
 
 /**
  * What the user lets NeuralFeed track (D34, D35). "Feeds only" tracks the granted platforms;

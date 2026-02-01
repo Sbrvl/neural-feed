@@ -1,4 +1,4 @@
-import { UNCLASSIFIED } from '../core/taxonomy';
+import { UNCLASSIFIED } from '@neuralfeed/core/taxonomy';
 import { isConfidentlyNotEnglish, type DetectLanguage } from './language';
 import { parseEmbeddingMatrix, StaticEmbedder, TokenizerAssetSchema } from './model';
 import {

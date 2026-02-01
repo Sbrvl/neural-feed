@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { TopicIdSchema, type TopicId } from '../core/domain';
-import { TOPIC_IDS, UNCLASSIFIED } from '../core/taxonomy';
+import { TopicIdSchema, type TopicId } from '@neuralfeed/core/domain';
+import { TOPIC_IDS, UNCLASSIFIED } from '@neuralfeed/core/taxonomy';
 import { dot, normalize } from './model';
 
 /**

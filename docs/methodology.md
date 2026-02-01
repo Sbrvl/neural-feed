@@ -1,6 +1,6 @@
 # Scoring methodology
 
-Scoring version: **3.0.0** (`SCORING_VERSION` in [`extension/src/core/domain.ts`](../extension/src/core/domain.ts)). Every number is computed by pure functions in [`extension/src/core/`](../extension/src/core/), with no browser APIs, and each has unit and property tests.
+Scoring version: **3.0.0** (`SCORING_VERSION` in [`packages/core/src/domain.ts`](../packages/core/src/domain.ts)). Every number is computed by pure functions in [`packages/core/`](../packages/core/) (`@neuralfeed/core`), with no browser APIs, and each has unit and property tests.
 
 This page says exactly what NeuralFeed counts, how each number is defined, which thresholds it uses and why, and what the numbers cannot tell you.
 

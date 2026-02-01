@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { MAX_CLOCK_SKEW_MS, RAW_RETENTION_MS } from '../core/domain';
+import { MAX_CLOCK_SKEW_MS, RAW_RETENTION_MS } from '@neuralfeed/core/domain';
 import { IngestRejected, validateBatch } from './ingest';
 
 const NOW = 1_800_000_000_000;

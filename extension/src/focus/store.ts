@@ -1,7 +1,7 @@
 import { storage } from '@wxt-dev/storage';
 import { z } from 'zod';
-import { DayKeySchema } from '../core/domain';
-import { addDays, dayKey, type DayKey } from '../core/time';
+import { DayKeySchema } from '@neuralfeed/core/domain';
+import { addDays, dayKey, type DayKey } from '@neuralfeed/core/time';
 import type { FocusState } from './dnr';
 import { isSwitchId, type FeatureBlock, type SwitchId } from './hide';
 import {
