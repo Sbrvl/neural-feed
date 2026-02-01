@@ -16,7 +16,7 @@ describe('dayStart', () => {
 describe('durationParts', () => {
   it('shows minutes under an hour and hours with minutes above', () => {
     expect(durationParts(0)).toEqual([['0', 'min']]);
-    expect(durationParts(59_999)).toEqual([['0', 'min']]);
+    expect(durationParts(59_999)).toEqual([['<1', 'min']]);
     expect(durationParts(12 * 60_000)).toEqual([['12', 'min']]);
     expect(durationParts(192 * 60_000)).toEqual([
       ['3', 'h'],
@@ -34,7 +34,8 @@ describe('mode summaries', () => {
   });
   it('computes the active share', () => {
     expect(activeShare({})).toBeNull();
-    expect(activeShare({ create: 30, deep_read: 10, communicate: 60 })).toBe(40);
+    expect(activeShare({ create: 30_000 })).toBeNull();
+    expect(activeShare({ create: 30_000, deep_read: 10_000, communicate: 60_000 })).toBe(40);
   });
 });
 
