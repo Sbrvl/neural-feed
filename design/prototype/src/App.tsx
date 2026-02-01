@@ -76,7 +76,8 @@ export function App() {
       break;
     case 'mac':
       shell = 'bare';
-      page = macView(sub, third, state);
+      // Every Mac board, desktop or not, takes the Mac layer: system type and the system accent.
+      page = <div className="platform-mac">{macView(sub, third, state)}</div>;
       break;
     case 'block':
       if (sub) {

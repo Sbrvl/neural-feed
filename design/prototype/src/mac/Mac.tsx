@@ -196,7 +196,7 @@ export function MenuBarBoard() {
 }
 
 /** "7 h 51" for the panel's one line: the unit is clear from the hours. */
-const short = (m: number) => minutes(m).replace(/ min$/, '');
+const short = (m: number) => minutes(m).replace(/\smin$/, '');
 const hiddenApps = DESKTOP_APPS.filter((a) => a.rule === 'hide').map((a) => a.name);
 
 export function MenuBarPanel({ focus = false, paused = false }: { focus?: boolean; paused?: boolean }) {
