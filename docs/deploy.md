@@ -18,7 +18,7 @@ docker compose up --build
 curl localhost:8000/readyz        # {"status":"ready"}
 ```
 
-The port is bound to `127.0.0.1` only. Without `API_KEY` the mock accepts unauthenticated requests, which is fine on localhost; set `API_KEY` (and `ALLOWED_ORIGINS=chrome-extension://<id>`) in your shell or `.env` to require it. The atlas ships inside the package, so the container starts offline.
+The port is bound to `127.0.0.1` only. Without `API_KEY` the mock accepts unauthenticated requests, which is fine on localhost; copy `.env.example` to `.env` and set `API_KEY` (and `ALLOWED_ORIGINS=chrome-extension://<id>`) to require it. Every setting in `.env` reaches the mock service; only `BACKEND` is fixed to `mock`. The atlas ships inside the package, so the container starts offline.
 
 ## 2. Local, real model
 
@@ -29,7 +29,7 @@ cp .env.example .env              # set API_KEY and HF_TOKEN
 docker compose --profile gpu up --build gpu
 ```
 
-The first clip downloads TRIBE v2, V-JEPA 2, Wav2Vec-BERT and Llama 3.2 3B into the `model-cache` volume (tens of GB) and takes several minutes; later clips reuse them. The service refuses to start without `API_KEY` and `HF_TOKEN`.
+The first clip downloads TRIBE v2, V-JEPA 2, Wav2Vec-BERT and Llama 3.2 3B into the `model-cache` volume (tens of GB) and takes several minutes; later clips reuse them. The service refuses to start without `API_KEY` and `HF_TOKEN`. The image has no `uv`, so keep `TRIBE_TRANSCRIBE=false`: with `true` the service refuses to start rather than fail on the first clip.
 
 ## 3. Any container host
 

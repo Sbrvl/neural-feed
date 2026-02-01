@@ -7,10 +7,12 @@ services:
     image: neuralfeed-service:mock
     ports:
       - "127.0.0.1:8000:8000"
+    # Every setting in .env applies when the file exists; the service defaults apply otherwise.
+    env_file:
+      - path: .env
+        required: false
     environment:
       BACKEND: mock
-      API_KEY: ${API_KEY:-}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
     restart: unless-stopped
 
   gpu:
