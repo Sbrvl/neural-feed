@@ -5,11 +5,13 @@ import {
   listGoals,
   listReminders,
   loadNudgeSettings,
+  nudgeSettingsItem,
   remindersItem,
   removeGoal,
   removeReminder,
   saveGoal,
   saveReminder,
+  setNotificationPrivacy,
   setQuietHours,
   setWeeklyReadout,
   setWrapUpTime,
@@ -70,6 +72,21 @@ describe('goals', () => {
     await expect(saveGoal({ ...goal, maxShare: 2 })).rejects.toThrow();
     await removeGoal('g');
     expect(await listGoals()).toEqual([]);
+  });
+});
+
+describe('notification privacy', () => {
+  it('shows details by default, can be made generic, and survives settings saved before it', async () => {
+    expect((await loadNudgeSettings()).notificationPrivacy).toBe('details');
+    await setNotificationPrivacy('generic');
+    expect((await loadNudgeSettings()).notificationPrivacy).toBe('generic');
+    // Settings stored before the privacy setting existed.
+    const older = { wrapUpAt: null, weeklyReadout: false, goalNudges: false, quietHours: null };
+    await nudgeSettingsItem.setValue(older as typeof DEFAULT_NUDGE_SETTINGS);
+    expect(await loadNudgeSettings()).toEqual({
+      ...DEFAULT_NUDGE_SETTINGS,
+      weeklyReadout: false,
+    });
   });
 });
 
