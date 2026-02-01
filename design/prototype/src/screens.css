@@ -2227,7 +2227,7 @@
   .scope-cards,
   .onboarding-columns,
   .timeline {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .settings {
     gap: var(--space-4);
@@ -2590,7 +2590,8 @@
     width: 2px;
     height: auto;
   }
-  .hero-strip-hint {
+  /* On a phone the grey key stays; only the drag instruction goes. */
+  .hero-strip-hint-how {
     display: none;
   }
 }
@@ -3638,4 +3639,17 @@ fieldset.field {
   font-weight: var(--weight-regular);
   line-height: 16px;
   letter-spacing: 0;
+}
+.sessions-meta-inline {
+  display: none;
+}
+@media (max-width: 760px) {
+  /* Chosen for you and the intention stay, stacked under the feed. */
+  .sessions-meta-inline {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-2);
+    font-size: var(--type-label-size);
+    white-space: normal;
+  }
 }
