@@ -89,6 +89,13 @@ export interface Schedule {
   end: string;
 }
 
+/** How connecting went in one browser (BrowserLink in commands.rs). */
+export interface BrowserLink {
+  browser: string;
+  /** Why this browser could not be connected. */
+  error: string | null;
+}
+
 /** A site rule as the extension stores it (SiteRuleSchema in extension/src/focus/rules.ts). */
 export interface SiteRule {
   id: string;
@@ -141,8 +148,8 @@ export const api = {
   listApps: () => invoke<AppInfo[]>('list_apps'),
   appIcon: (bundleId: string) => invoke<string | null>('app_icon', { bundleId }),
   openExtensionHelp: () => invoke<null>('open_extension_help'),
-  /** Writes the browser link for this extension id; returns the browsers it went into. */
-  connectChrome: (extensionId: string) => invoke<string[]>('connect_chrome', { extensionId }),
+  /** Writes the browser link for this extension id in each browser; returns how each went. */
+  connectChrome: (extensionId: string) => invoke<BrowserLink[]>('connect_chrome', { extensionId }),
   startFocus: (minutes: number) => invoke<number>('start_focus', { minutes }),
   stopFocus: () => invoke<null>('stop_focus'),
   browserConfig: () => invoke<(BrowserConfig & { revision: number }) | null>('browser_config'),

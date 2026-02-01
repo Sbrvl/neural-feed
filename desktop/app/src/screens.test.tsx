@@ -155,7 +155,10 @@ describe('Settings', () => {
   });
 
   it('connects an extension id and lists the browsers it went into', async () => {
-    responses.connect_chrome = ['Chrome', 'Brave'];
+    responses.connect_chrome = [
+      { browser: 'Chrome', error: null },
+      { browser: 'Brave', error: null },
+    ];
     const { container } = render(<Settings initial="chrome" />);
     const field = await screen.findByRole('textbox', { name: 'Extension ID' });
     await userEvent.type(field, ` ${'a'.repeat(32)} `);
@@ -175,6 +178,35 @@ describe('Settings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/32 letters from a to p/);
     expect(invoke).not.toHaveBeenCalledWith('connect_chrome', expect.anything());
+  });
+
+  it('says which browsers failed when others connected', async () => {
+    responses.connect_chrome = [
+      { browser: 'Chrome', error: null },
+      { browser: 'Edge', error: 'could not read /x: denied' },
+    ];
+    render(<Settings initial="chrome" />);
+    const field = await screen.findByRole('textbox', { name: 'Extension ID' });
+    await userEvent.type(field, 'a'.repeat(32));
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    const done = (await screen.findByRole('status')).textContent;
+    expect(done).toMatch(/^Connected in Chrome./);
+    expect(done).toMatch(/Edge failed: could not read \/x: denied\.$/);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows an error when no browser connected', async () => {
+    responses.connect_chrome = [{ browser: 'Chrome', error: 'could not read /x: denied' }];
+    render(<Settings initial="chrome" />);
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'Extension ID' }),
+      'a'.repeat(32),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Chrome failed: could not read /x: denied.',
+    );
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('shows why connecting failed', async () => {
@@ -221,7 +253,7 @@ describe('first run', () => {
 
   it('connects Chrome from the first step with the same field', async () => {
     responses.get_settings = settings({ onboarded: false, extensionSeenAt: null });
-    responses.connect_chrome = ['Chrome'];
+    responses.connect_chrome = [{ browser: 'Chrome', error: null }];
     const { container } = render(<Welcome />);
     await userEvent.type(
       await screen.findByRole('textbox', { name: 'Extension ID' }),

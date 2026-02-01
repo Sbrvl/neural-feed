@@ -99,37 +99,38 @@ pub fn support_dir() -> Result<PathBuf> {
     dir.ok_or(Error::NoDataDir)
 }
 
-/// A browser the manifest was written for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Installed {
+/// What writing the manifest for one browser came to: its path, or why it failed.
+#[derive(Debug)]
+pub struct Attempt {
     pub browser: &'static str,
-    pub path: PathBuf,
+    pub result: Result<PathBuf>,
 }
 
 /// Writes the manifest for Chrome and for every other listed browser whose support folder exists
-/// under `support`.
+/// under `support`. Each browser is tried on its own, so one bad folder never stops the others;
+/// only an invalid id fails the whole call.
 pub fn install_all_in(
     support: &Path,
     host_path: &Path,
     extension_id: &str,
-) -> Result<Vec<Installed>> {
-    let mut installed = Vec::new();
+) -> Result<Vec<Attempt>> {
+    validate_extension_id(extension_id)?;
+    let mut attempts = Vec::new();
     for (index, browser) in BROWSERS.iter().enumerate() {
         let folder = support.join(browser.folder());
         if index > 0 && !folder.is_dir() {
             continue;
         }
-        let path = install_in(
-            &folder.join("NativeMessagingHosts"),
-            host_path,
-            extension_id,
-        )?;
-        installed.push(Installed {
+        attempts.push(Attempt {
             browser: browser.name,
-            path,
+            result: install_in(
+                &folder.join("NativeMessagingHosts"),
+                host_path,
+                extension_id,
+            ),
         });
     }
-    Ok(installed)
+    Ok(attempts)
 }
 
 /// The origins an existing manifest allows, so connecting a second build (a store copy and an
@@ -205,7 +206,7 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 /// Writes the manifest where Chrome and the other installed browsers look for it.
-pub fn install(host_path: &Path, extension_id: &str) -> Result<Vec<Installed>> {
+pub fn install(host_path: &Path, extension_id: &str) -> Result<Vec<Attempt>> {
     install_all_in(&support_dir()?, host_path, extension_id)
 }
 
@@ -259,20 +260,45 @@ mod tests {
         let brave = BROWSERS[4];
         std::fs::create_dir_all(support.path().join(brave.folder())).unwrap();
         let host = Path::new("/Applications/NeuralFeed.app/Contents/MacOS/neuralfeed-desktop");
-        let installed = install_all_in(support.path(), host, ID).unwrap();
-        let names: Vec<_> = installed.iter().map(|i| i.browser).collect();
+        let attempts = install_all_in(support.path(), host, ID).unwrap();
+        let names: Vec<_> = attempts.iter().map(|a| a.browser).collect();
         assert_eq!(names, vec!["Chrome", "Brave"]);
-        for item in &installed {
-            assert!(item.path.exists());
-            assert!(
-                item.path
-                    .parent()
-                    .unwrap()
-                    .ends_with("NativeMessagingHosts")
-            );
+        for attempt in &attempts {
+            let path = attempt.result.as_ref().unwrap();
+            assert!(path.exists());
+            assert!(path.parent().unwrap().ends_with("NativeMessagingHosts"));
         }
         // Edge is not installed, so nothing is written for it.
         assert!(!support.path().join(BROWSERS[5].folder()).exists());
+    }
+
+    #[test]
+    fn one_browser_failing_leaves_the_others_connected() {
+        let support = tempfile::tempdir().unwrap();
+        let brave = BROWSERS[4];
+        // A file where Brave's NativeMessagingHosts folder should be: that folder cannot be made.
+        std::fs::create_dir_all(support.path().join(brave.folder())).unwrap();
+        std::fs::write(
+            support
+                .path()
+                .join(brave.folder())
+                .join("NativeMessagingHosts"),
+            "",
+        )
+        .unwrap();
+        let attempts = install_all_in(support.path(), Path::new("/new"), ID).unwrap();
+        assert_eq!(attempts[0].browser, "Chrome");
+        assert!(attempts[0].result.is_ok());
+        assert_eq!(attempts[1].browser, "Brave");
+        assert!(attempts[1].result.is_err());
+    }
+
+    #[test]
+    fn an_invalid_id_fails_before_any_browser() {
+        let support = tempfile::tempdir().unwrap();
+        let error = install_all_in(support.path(), Path::new("/new"), "nope").unwrap_err();
+        assert!(matches!(error, Error::InvalidExtensionId(_)), "{error}");
+        assert!(!support.path().join(BROWSERS[0].folder()).exists());
     }
 
     const OTHER: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";

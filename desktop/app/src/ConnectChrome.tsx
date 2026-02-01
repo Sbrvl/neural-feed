@@ -1,9 +1,16 @@
 import { useState, type SyntheticEvent } from 'react';
 import { Button } from '@neuralfeed/ui';
-import { api, errorMessage } from './api';
+import { api, errorMessage, type BrowserLink } from './api';
 
 /** Chrome extension ids are 32 letters from a to p (validate_extension_id in the core). */
 export const EXTENSION_ID = /^[a-p]{32}$/;
+
+/** The browsers that could not be connected, and why. */
+const failures = (links: BrowserLink[]) =>
+  links
+    .filter((link) => link.error !== null)
+    .map((link) => `${link.browser} failed: ${link.error ?? ''}.`)
+    .join(' ');
 
 /**
  * Pastes an extension's id and writes the browser link for it in every Chromium browser found.
@@ -13,11 +20,11 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
   const [id, setId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [browsers, setBrowsers] = useState<string[] | null>(null);
+  const [links, setLinks] = useState<BrowserLink[] | null>(null);
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     const trimmed = id.trim();
-    setBrowsers(null);
+    setLinks(null);
     if (!EXTENSION_ID.test(trimmed)) {
       setError('An extension ID is 32 letters from a to p. Copy it from the extension.');
       return;
@@ -26,8 +33,12 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
     setBusy(true);
     api
       .connectChrome(trimmed)
-      .then((names) => {
-        setBrowsers(names);
+      .then((result) => {
+        if (result.every((link) => link.error !== null)) {
+          setError(failures(result));
+          return;
+        }
+        setLinks(result);
         setId('');
       })
       .catch((caught: unknown) => {
@@ -70,9 +81,14 @@ export function ConnectChrome({ savedId }: { savedId: string | null }) {
           {error}
         </p>
       )}
-      {browsers && (
+      {links && (
         <p role="status" className="connect-chrome-done">
-          Connected in {browsers.join(', ')}. Reload the extension in chrome://extensions.
+          Connected in{' '}
+          {links
+            .filter((link) => link.error === null)
+            .map((link) => link.browser)
+            .join(', ')}
+          . Reload the extension in chrome://extensions. {failures(links)}
         </p>
       )}
     </form>
