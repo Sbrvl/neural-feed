@@ -27,6 +27,8 @@ pub struct Recorder {
     pub settings_path: PathBuf,
     pub catalogue: Catalogue,
     pub sessionizer: Mutex<Sessionizer>,
+    /// Problems to show in the panel, such as a user file that could not be used.
+    pub notices: Vec<String>,
     /// Session, lock and sleep state from system notifications.
     pub system: Mutex<SystemState>,
 }
@@ -34,11 +36,17 @@ pub struct Recorder {
 impl Recorder {
     pub fn open() -> AppResult<Self> {
         let settings_path = paths::settings_path()?;
+        let (settings, settings_notice) = Settings::load_or_default(&settings_path);
+        let (catalogue, catalogue_notice) = Catalogue::load_or_bundled(&paths::overrides_path()?)?;
         Ok(Self {
             store: Mutex::new(Store::open(&paths::db_path()?)?),
-            settings: Mutex::new(Settings::load(&settings_path)?),
+            settings: Mutex::new(settings),
             settings_path,
-            catalogue: Catalogue::load(&paths::overrides_path()?)?,
+            catalogue,
+            notices: settings_notice
+                .into_iter()
+                .chain(catalogue_notice)
+                .collect(),
             sessionizer: Mutex::new(Sessionizer::default()),
             system: Mutex::new(SystemState::default()),
         })
