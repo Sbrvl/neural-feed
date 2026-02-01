@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  clock,
-  duration,
-  durationDelta,
-  durationSpoken,
-  hourLabel,
-  share,
-  shareDelta,
-} from './format';
+import { duration, durationDelta, durationSpoken, hourLabel, share, shareDelta } from './format';
 
 const min = 60_000;
 
@@ -47,10 +39,7 @@ describe('format', () => {
     expect(shareDelta(0.401, 0.399)).toMatchObject({ direction: 'flat', amount: 'same' });
   });
 
-  it('reads feed-day minutes as clock times from 04:00', () => {
-    expect(clock(0)).toBe('04:00');
-    expect(clock(1181)).toBe('23:41');
-    expect(clock(1260)).toBe('01:00');
+  it('labels feed-day hours as clock times from 04:00', () => {
     expect(hourLabel(4)).toBe('08:00');
     expect(hourLabel(23)).toBe('03:00');
   });
