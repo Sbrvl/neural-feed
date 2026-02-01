@@ -1,7 +1,14 @@
 import { PLATFORM_ORIGINS } from '../core/hosts';
-import { applyDynamicRules, desiredRules, domainsNeedingUsage, nextCheckAt } from './dnr';
+import {
+  applyDynamicRules,
+  blockedSites,
+  desiredRules,
+  domainsNeedingUsage,
+  nextCheckAt,
+} from './dnr';
 import { SWITCHES, hideScripts, syncHideScripts } from './hide';
 import { loadFocusState, overridesItem, rulesItem, sessionItem, switchesItem } from './store';
+import { coversDomain } from './rules';
 import type { UsageProvider } from './usage';
 
 const ALARM = 'focus-sync';
@@ -21,6 +28,28 @@ async function grantedSwitches(enabled: readonly string[]) {
   return granted.flat();
 }
 
+/**
+ * Sends tabs already open on a blocked site to the block page: rules only catch new
+ * navigations, and a limit usually runs out while the site is open. Only tabs on hosts the
+ * user granted show their URL, so only those are seen.
+ */
+export async function redirectOpenTabs(blocked: readonly { domain: string; path: string }[]) {
+  if (blocked.length === 0) return;
+  const tabs = await browser.tabs.query({
+    url: blocked.flatMap(({ domain }) => [`*://${domain}/*`, `*://*.${domain}/*`]),
+  });
+  await Promise.all(
+    tabs.map(async (tab) => {
+      const host = tab.url === undefined ? null : URL.parse(tab.url)?.hostname;
+      const target = host ? blocked.find(({ domain }) => coversDomain(domain, host)) : undefined;
+      if (tab.id !== undefined && target)
+        await browser.tabs.update(tab.id, {
+          url: browser.runtime.getURL(target.path),
+        });
+    }),
+  );
+}
+
 /** Computes the focus rules and applies them: DNR rules, hide CSS and the next check alarm. */
 async function syncFocus(usage: UsageProvider): Promise<void> {
   const now = Date.now();
@@ -34,6 +63,7 @@ async function syncFocus(usage: UsageProvider): Promise<void> {
     ),
   );
   await applyDynamicRules(browser.declarativeNetRequest, desiredRules(state, now, zone, minutes));
+  await redirectOpenTabs(blockedSites(state, now, zone, minutes));
   await syncHideScripts(browser.scripting, hideScripts(await grantedSwitches(state.switches)));
   const next = nextCheckAt(state, now, zone, minutes);
   if (next === null) await browser.alarms.clear(ALARM);
