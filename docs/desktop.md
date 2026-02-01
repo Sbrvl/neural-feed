@@ -23,6 +23,10 @@ start and an end. Only these spans are stored.
   group) keeps counting without input for up to 3 hours, but only while macOS reports that
   something is keeping the display awake, as players do during playback. A paused video gets
   the normal 60 s.
+- **Away from the screen does not count.** Sampling stops while the screen is locked, the Mac
+  sleeps, or another user's session is in front (fast user switching), and the open span ends at
+  its last sample. macOS is also asked not to App-Nap the recorder, and a tick that arrives late
+  while you kept typing still counts the time in between.
 - **Browsers are skipped.** Chrome, Safari, Firefox, Arc and other browsers are left to the
   extension, so browser time is never counted twice.
 - **Excluded apps** (Settings) are never recorded.

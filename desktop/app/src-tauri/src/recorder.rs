@@ -10,6 +10,7 @@ use neuralfeed_desktop_core::catalogue::Catalogue;
 use neuralfeed_desktop_core::session::{self, Attention, Sample, Sessionizer};
 use neuralfeed_desktop_core::settings::Settings;
 use neuralfeed_desktop_core::store::Store;
+use neuralfeed_desktop_core::system::{SystemEvent, SystemState};
 use neuralfeed_desktop_core::{focus, now_ms, paths, platform};
 use tauri::AppHandle;
 
@@ -26,6 +27,8 @@ pub struct Recorder {
     pub settings_path: PathBuf,
     pub catalogue: Catalogue,
     pub sessionizer: Mutex<Sessionizer>,
+    /// Session, lock and sleep state from system notifications.
+    pub system: Mutex<SystemState>,
 }
 
 impl Recorder {
@@ -37,7 +40,21 @@ impl Recorder {
             settings_path,
             catalogue: Catalogue::load(&paths::overrides_path()?)?,
             sessionizer: Mutex::new(Sessionizer::default()),
+            system: Mutex::new(SystemState::default()),
         })
+    }
+
+    /// Applies a session, lock or sleep notification. Leaving the screen ends the open span at
+    /// its last sample, so the time away never counts.
+    pub fn on_system_event(&self, event: SystemEvent) -> AppResult<()> {
+        tracing::debug!(?event, "system event");
+        let mut system = self.system.lock()?;
+        system.apply(event);
+        if system.sampling_allowed() {
+            return Ok(());
+        }
+        drop(system);
+        self.flush()
     }
 
     /// Changes the settings and saves them.
@@ -106,6 +123,9 @@ impl Recorder {
     }
 
     fn tick(&self) -> AppResult<()> {
+        if !self.system.lock()?.sampling_allowed() {
+            return Ok(());
+        }
         if platform::frontmost_is_this_app() {
             // Looking at the panel: leave the span of the app underneath open.
             return Ok(());

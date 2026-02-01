@@ -20,6 +20,7 @@ const ROUTES: [&str; 5] = ["today", "week", "feeds", "focus", "settings"];
 
 pub fn run() -> AppResult<()> {
     let recorder = Arc::new(Recorder::open()?);
+    let recorder_for_setup = Arc::clone(&recorder);
     let app = tauri::Builder::default()
         // Two recorders would count every second twice.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -50,10 +51,17 @@ pub fn run() -> AppResult<()> {
             commands::stop_focus,
             commands::set_distraction_apps,
         ])
-        .setup(|app| {
+        .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             neuralfeed_desktop_core::platform::prevent_app_nap();
+            let watcher = recorder_for_setup;
+            // Setup runs on the main thread, whose run loop delivers the notifications.
+            neuralfeed_desktop_core::platform::watch_system(move |event| {
+                if let Err(error) = watcher.on_system_event(event) {
+                    tracing::error!(%error, "handling a system event failed");
+                }
+            });
             launch_at_login_by_default(app.handle())?;
             build_tray(app.handle())?;
             Ok(())
