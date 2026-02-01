@@ -283,13 +283,17 @@ function CreatorsDrill() {
   const top = CREATORS.reduce((a, c) => a + c.minutes, 0);
   return (
     <div className="drill">
-      <div className="drill-grid">
-        <div className="panel">
+      <section className="hero hero-feeds" aria-label="Creators">
+        <div className="hero-figure">
           <Figure value={percent(top / WEEK.feedMinutes)} size="display" />
-          <p className="prose">
+        </div>
+        <div className="hero-side">
+          <p className="hero-sentence">
             of your feed time went to 5 creators. The rest was spread across {OTHER_CREATOR_COUNT.toLocaleString('en-GB')} others.
           </p>
         </div>
+      </section>
+      <div className="drill-grid">
         <div className="panel">
           <h2 className="panel-title">Top 5 by time</h2>
           <BarList
