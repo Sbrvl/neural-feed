@@ -257,10 +257,9 @@ describe('behaviour reminders', () => {
   it('snoozes a card answered by message, even after the worker restarted', async () => {
     activeUrl = 'https://www.reddit.com/';
     await opening('reddit.com');
-    start().attended([span(0, 1, 'scroll', 'reddit.com')]);
-    await vi.waitFor(() => {
-      expect(executeScript).toHaveBeenCalled();
-    });
+    const first = start();
+    first.attended([span(0, 1, 'scroll', 'reddit.com')]);
+    await first.settled();
     const call = executeScript.mock.calls[0] as unknown as [{ args: string[] }];
     const nonce = call[0].args[3];
     // A new worker: only the top-level listener and storage remain.
@@ -280,7 +279,7 @@ describe('behaviour reminders', () => {
     await hooks.settled();
     expect(await snoozeAlarms()).toEqual([]);
     await answer({ neuralfeedNudgeCard: nonce, answer: 'snooze' }, sender);
-    await hooks.settled();
+    await Promise.all([first.settled(), hooks.settled()]);
     expect(await snoozeAlarms()).toHaveLength(1);
   });
 
@@ -492,6 +491,42 @@ describe('notification actions', () => {
     await alarm(`nudges:snooze:${nudge.id}`);
     await hooks.settled();
     expect(shown.map((n) => n.body)).toEqual([nudge.body, nudge.body]);
+  });
+
+  it('rebuilds lost snooze alarms, and shows a past-due snooze at once', async () => {
+    const { hooks, nudge } = await notified();
+    await fakeBrowser.notifications.onButtonClicked.trigger(nudge.id, 1);
+    await hooks.settled();
+    const name = `nudges:snooze:${nudge.id}`;
+    await fakeBrowser.alarms.clearAll();
+    await fakeBrowser.runtime.onStartup.trigger();
+    await hooks.settled();
+    expect((await fakeBrowser.alarms.get(name))?.scheduledTime).toBe(clock + SNOOZE_MS);
+    expect(shown).toHaveLength(1);
+
+    await fakeBrowser.alarms.clearAll();
+    clock += SNOOZE_MS + MIN;
+    await fakeBrowser.runtime.onInstalled.trigger({
+      reason: 'update',
+    } as Browser.runtime.InstalledDetails);
+    await hooks.settled();
+    expect(shown.map((n) => n.body)).toEqual([nudge.body, nudge.body]);
+    expect(await fakeBrowser.alarms.get(name)).toBeUndefined();
+  });
+
+  it('keeps a past-due snooze silent in quiet hours', async () => {
+    const { hooks, nudge } = await notified();
+    await fakeBrowser.notifications.onButtonClicked.trigger(nudge.id, 1);
+    await hooks.settled();
+    await setQuietHours({ start: '10:31', end: '12:00' });
+    await fakeBrowser.alarms.clearAll();
+    clock += SNOOZE_MS + 5 * MIN;
+    // A new worker start rebuilds what it can.
+    const restarted = start();
+    await hooks.settled();
+    await restarted.settled();
+    expect(await fakeBrowser.alarms.get(`nudges:snooze:${nudge.id}`)).toBeUndefined();
+    expect(shown).toHaveLength(1);
   });
 
   it('Done closes it; a click opens the dashboard', async () => {
