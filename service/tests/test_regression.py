@@ -69,11 +69,11 @@ def run_case(name: str, atlas: Atlas) -> dict[str, Any]:
     return dataclasses.asdict(score(preds, atlas, modality=modality, step_s=step_s))
 
 
-def _assert_close(actual: Any, expected: Any, path: str) -> None:
+def assert_close(actual: Any, expected: Any, path: str) -> None:
     if isinstance(expected, dict):
         assert actual.keys() == expected.keys(), path
         for key in expected:
-            _assert_close(actual[key], expected[key], f"{path}.{key}")
+            assert_close(actual[key], expected[key], f"{path}.{key}")
     elif isinstance(expected, list):
         assert len(actual) == len(expected), path
         np.testing.assert_allclose(actual, expected, atol=TOLERANCE, rtol=0, err_msg=path)
@@ -96,7 +96,7 @@ def test_regression(name: str, atlas: Atlas, regenerate: bool) -> None:
         "run `uv run pytest --regenerate` after reviewing the change"
     )
     try:
-        _assert_close(output, stored["output"], name)
+        assert_close(output, stored["output"], name)
     except AssertionError as error:
         raise AssertionError(
             f"scoring output changed without a SCORING_VERSION bump ({SCORING_VERSION})"
