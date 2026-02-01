@@ -1831,6 +1831,33 @@
   color: var(--text-on-ink);
 }
 
+.companion-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: var(--type-small-size);
+}
+
+.companion-id-label {
+  color: var(--text-2);
+}
+
+.companion-id-value {
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.companion-id-error {
+  flex-basis: 100%;
+  color: var(--danger);
+}
+
 .reminders {
   display: grid;
   border: 1px solid var(--border);
