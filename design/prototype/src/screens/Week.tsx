@@ -433,13 +433,14 @@ function TopicsDrill() {
 /* ---------- This week, so far ---------- */
 
 /** The default: Week 51 from Monday to now, against the same days last week. The full readout waits for Sunday. */
-function WeekSoFar() {
+function WeekSoFar({ asOf, notice }: { asOf?: string; notice?: ReactNode } = {}) {
   const { thisWeek: w, dayweek } = useScopeData();
   const days = [...w.days, ...Array.from({ length: 7 - w.days.length }, () => [])];
   const vs = 'vs Mon to Sat last week';
   return (
     <div className="page">
-      <PageHeader eyebrow={`This week · Week ${w.number} · Monday to today`} title={w.label} actions={<WeekActions prev="/week/50" />} />
+      {notice}
+      <PageHeader eyebrow={`This week · Week ${w.number} · Monday to today`} title={w.label} badge={asOf} actions={<WeekActions prev="/week/50" />} />
       <section className="hero" aria-labelledby="sofar-sentence">
         <div className="hero-figure">
           <p className="metric-label">
@@ -641,9 +642,9 @@ function LoadingWeek() {
 
 /** The last week that could be read stays on screen, dimmed, under the banner. */
 function ErrorWeek() {
-  // One page, one column: the banner sits above the cached readout at the normal width.
+  // One page, one column: the banner sits above this week's cached copy, the week it names, at the normal width.
   return (
-    <Readout
+    <WeekSoFar
       asOf="As of 08:12"
       notice={
         <Notice
@@ -655,7 +656,7 @@ function ErrorWeek() {
             </Button>
           }
         >
-          The browser’s local database didn’t answer. Nothing was lost, and recording continues. Below is the copy from 08:12 this morning.
+          The browser’s local database didn’t answer. Nothing was lost, and recording continues. Below is this week as it stood at 08:12 this morning.
         </Notice>
       }
     />
