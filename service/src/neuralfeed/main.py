@@ -10,14 +10,13 @@ from neuralfeed.logs import configure_logging
 from neuralfeed.settings import Settings
 
 
-class ConfigurationError(RuntimeError):
-    """The settings ask for something this build cannot provide."""
-
-
 def build_backend(settings: Settings) -> InferenceBackend:
-    if settings.backend == "mock":
-        return MockBackend()
-    raise ConfigurationError(f"BACKEND={settings.backend} is not available in this build")
+    if settings.backend == "tribe":
+        # Imported here so the mock backend runs without the tribe extra installed.
+        from neuralfeed.tribe import TribeBackend  # noqa: PLC0415
+
+        return TribeBackend(settings.tribe_cache_dir, transcribe=settings.tribe_transcribe)
+    return MockBackend()
 
 
 def build_app() -> FastAPI:

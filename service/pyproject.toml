@@ -16,12 +16,21 @@ dependencies = [
     "uvicorn[standard]>=0.34",
 ]
 
+[project.optional-dependencies]
+# The real model. Pinned to one upstream commit; torch range follows tribev2.
+tribe = [
+    "tribev2 @ git+https://github.com/facebookresearch/tribev2@af58661791a351a448a489042a28f6c37e1c14b7",
+    "torch>=2.5.1,<2.7",
+]
+
 [dependency-groups]
 # Only needed to rebuild the packaged atlas file from the CBIG annotations.
 atlas = ["nibabel>=5.3"]
 dev = [
     "httpx>=0.28",
     "mypy>=1.15",
+    # tribe_compat builds DataFrames; the tribe extra brings pandas through tribev2.
+    "pandas>=2.2",
     "pytest>=8.3",
     "ruff>=0.11",
 ]
@@ -50,7 +59,7 @@ plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["nibabel.*"]
+module = ["nibabel.*", "pandas.*", "tribev2.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 
