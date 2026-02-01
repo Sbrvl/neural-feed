@@ -1093,6 +1093,15 @@
   font-size: 11px;
   font-weight: var(--weight-medium);
 }
+.hours-grid line {
+  stroke: var(--border-subtle);
+  stroke-dasharray: 2 3;
+}
+.hours-grid text {
+  fill: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
 .hours-peak {
   fill: var(--text);
   font-variant-numeric: tabular-nums;
