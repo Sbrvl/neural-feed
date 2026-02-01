@@ -5,7 +5,7 @@ import {
   SESSION_GAP_MS,
   type Mode,
   type Scope,
-} from '../domain';
+} from '../constants';
 
 /**
  * A stretch of attended time on one site or desktop app category, in one (dominant) mode. The
