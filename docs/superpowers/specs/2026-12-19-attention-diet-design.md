@@ -268,3 +268,27 @@ NeuralFeed becomes a Mac app first. The Chrome extension stays, as the app's sen
 - **Data.** The extension stores raw browser events (IndexedDB, 30 days) and sends closed-day and current-day rollups to the app through native messaging. The app stores desktop events and all rollups in SQLite. It merges the scopes with the core rules, so browser time is never counted twice. Rules and settings edited in the app go back to the extension the same way.
 - **One UI package.** `ui/` (React and the design tokens) is shared by the app window and the extension dashboard, so the design ships once. The TypeScript scoring core (`extension/src/core`) moves to `packages/core`, and both use it; the app runs it in its webview.
 - **Distribution:** a signed and notarised DMG from GitHub Releases. Signing needs the owner's Apple Developer account and is listed in manual testing; unsigned builds work through right-click, Open.
+
+
+## 18. Amendment 2026-12-19: performance budgets
+
+NeuralFeed runs all day on someone's computer, so it must be fast and cost almost nothing. Each budget below is enforced by a test or a CI check. A change that breaks a budget fails CI.
+
+| Area | Budget | How it is checked |
+|---|---|---|
+| Content script, injected on every page | at most 60 kB gzipped; no long task (≥50 ms) from NeuralFeed during scrolling; at most 2 ms per scroll or mutation burst | bundle-size check; Playwright trace on fixture feeds and a 10k-node long page |
+| Readability measurement | only when idle, never on feeds, skipped above 15,000 elements | unit tests (exist) |
+| Service worker ingest | at most 20 ms per 50-event batch (p95, no model load); rollup rebuild at most 150 ms for a heavy day (20k impressions) | vitest bench with fake-indexeddb, compared against a stored baseline with a 20% tolerance |
+| Classifier | model loaded once per worker life, off the ingest path; at most 1 ms per text | bench |
+| Dashboard (extension page and Mac window) | first paint with today's numbers at most 300 ms from IndexedDB or SQLite on a mid laptop; route JS at most 150 kB gzipped per route, charts lazy-loaded; interactions within 100 ms; 60 fps strip scrub | Playwright performance marks; bundle-size check |
+| Popup | open to numbers at most 150 ms; at most 80 kB gzipped | Playwright; bundle-size check |
+| Extension package | at most 9 MB zipped, about 6 MB of it the model | CI size check |
+| Mac app | idle CPU at most 0.3% averaged over 1 min; resident memory at most 80 MB with the window closed; sampler wake-ups at 1 Hz with timer tolerance set; no polling where macOS sends a notification | XCTest-free Rust bench of the sampler loop; manual Activity Monitor check in manual-testing.md |
+| Native messaging | rollup sync for one day at most 50 ms; messages under 1 MB | Rust and vitest tests |
+
+**Rules.**
+- Measure before optimising, and record every measurement in `docs/performance.md`.
+- No dependency that adds more than 20 kB gzipped to a route without a line in that file.
+- Prefer CSS and the platform over JavaScript.
+- Use virtual lists above 200 rows.
+- Only charts animate, and only with transform or opacity.
