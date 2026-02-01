@@ -48,6 +48,8 @@ export interface BridgeDeps {
   extensionVersion: string;
   now(): number;
   timeZone(): Promise<string>;
+  /** Deletes everything stored here, as Settings' delete everything does, except the app's copy. */
+  forgetLocal(): Promise<void>;
 }
 
 export interface DesktopBridge {
@@ -170,6 +172,12 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
         `the app speaks protocol ${hello.minVersion} to ${hello.maxVersion} and this extension ${PROTOCOL_VERSION}; update the older one`,
       );
       return;
+    }
+    // The user deleted everything in the app: this browser's copy goes too, then the wipe tells
+    // the app it went. A failure leaves the request standing for the next session.
+    if (hello.wipeRequested === true) {
+      await deps.forgetLocal();
+      await sendWipe(connection);
     }
     // The next session; a failure from here on replaces it with a retry.
     await Promise.all([

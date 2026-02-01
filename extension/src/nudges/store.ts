@@ -76,6 +76,9 @@ async function updateSettings(change: Partial<NudgeSettings>): Promise<void> {
 export const setWrapUpTime = async (time: string | null) =>
   updateSettings({ wrapUpAt: time === null ? null : LocalTimeSchema.parse(time) });
 export const setWeeklyReadout = (on: boolean) => updateSettings({ weeklyReadout: on });
+/** Both reports at once, as the Mac app's config sets them. */
+export const setReports = (reports: Pick<NudgeSettings, 'weeklyReadout' | 'wrapUpAt'>) =>
+  updateSettings(reports);
 export const setGoalNudges = (on: boolean) => updateSettings({ goalNudges: on });
 /** "Notification privacy" in Settings: `details` (the default) or `generic`. */
 export const setNotificationPrivacy = (privacy: NotificationPrivacy) =>
