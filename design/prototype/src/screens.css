@@ -3534,3 +3534,14 @@ fieldset.field {
   color: var(--text-2);
   font-size: var(--type-small-size);
 }
+
+/* Onboarding step 2: Continue waits for a scope, and says so beside it. */
+.onboarding-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.onboarding-wait-hint {
+  color: var(--text-3);
+  font-size: var(--type-small-size);
+}

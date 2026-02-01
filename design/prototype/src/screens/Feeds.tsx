@@ -132,11 +132,11 @@ function InsightCard({ p }: { p: Platform }) {
   );
 }
 
-/** Feed switches. `fresh` is a new install: nothing has been granted yet, so nothing refers to history. */
+/** Feed switches. `fresh` is a new install: every feed starts off, nothing has been granted, and nothing refers to history. */
 export function PlatformToggles({ compact = false, fresh = false }: { compact?: boolean; fresh?: boolean }) {
   const toast = useToast();
   const [state, setState] = useState<Record<PlatformId, PermissionState | 'requesting'>>(
-    () => Object.fromEntries(PLATFORMS.map((p) => [p.id, fresh ? (p.id === 'reddit' ? 'off' : 'on') : p.permission])) as Record<PlatformId, PermissionState>,
+    () => Object.fromEntries(PLATFORMS.map((p) => [p.id, fresh ? 'off' : p.permission])) as Record<PlatformId, PermissionState>,
   );
   const turnOn = (id: PlatformId, name: string) => {
     setState((s) => ({ ...s, [id]: 'requesting' }));
