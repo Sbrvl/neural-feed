@@ -54,7 +54,7 @@ export function SitesView() {
             />
           </div>
           <table className="sites">
-            <caption className="visually-hidden">Top sites this week</caption>
+            <caption className="visually-hidden">Top sites that week</caption>
             <thead>
               <tr>
                 <th scope="col">Site</th>
@@ -167,7 +167,7 @@ export function SitesView() {
         open={confirm !== null}
         onClose={() => setConfirm(null)}
         title={`Stop tracking ${confirm ?? ''}?`}
-        description="Nothing on this site will be recorded from now on. Time already recorded there is deleted too, and this week’s numbers are worked out again."
+        description="Nothing on this site will be recorded from now on. Time already recorded there is deleted too, and the numbers are worked out again."
         actions={
           <>
             <Button variant="quiet" onClick={() => setConfirm(null)}>

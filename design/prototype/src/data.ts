@@ -353,7 +353,7 @@ export const WEEK = {
   lastWeekAfterBedtime: 61,
   bedtime: '23:00',
   /** The feeds hero: the change in time, and where it came from. */
-  sentence: `${minutes(Math.abs(feedChange))} ${feedChange < 0 ? 'less' : 'more'} in feeds than last week. ${biggestRise.name} was the one that grew, by ${minutes(biggestRise.minutes - biggestRise.lastWeekMinutes)}.`,
+  sentence: `${minutes(Math.abs(feedChange))} ${feedChange < 0 ? 'less' : 'more'} in feeds than the week before. ${biggestRise.name} was the one that grew, by ${minutes(biggestRise.minutes - biggestRise.lastWeekMinutes)}.`,
   posts: sum(PLATFORMS.map((p) => p.posts)),
   sessions: ALL_FEEDS.length,
   unknownSourceShare: 0.06,
@@ -761,7 +761,7 @@ export const SUGGESTED_GOAL = (() => {
     perDay,
     cap,
     title: `Keep ${p.name} under ${cap} min a day`,
-    why: `It averaged ${perDay} min a day last week. The longest visit was ${minutes(len(top.s))}, ${WEEKDAYS_LONG[top.day]} from ${clockOf(top.s.start)}.`,
+    why: `It averaged ${perDay} min a day that week. The longest visit was ${minutes(len(top.s))}, ${WEEKDAYS_LONG[top.day]} from ${clockOf(top.s.start)}.`,
   };
 })();
 
