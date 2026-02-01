@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   DAYWEEK, WEEK, WEEK_DAYS, MODES, LAST_WEEK_MODES, SUGGESTED_GOAL, FIRST_WEEK, SITES, TOPICS, LAST_WEEK_TOPICS,
   UNCLASSIFIED_SHARE, OTHER_TOPICS, DAYS, modeColor, summarise, FOCUS_EFFECTS, FOCUS_WEEK, DAILY, TREND_LABELS, EFFECT_NOTE,
@@ -37,7 +37,7 @@ export function WeekView({ drill, state, past = false }: { drill: WeekDrill | nu
   return <Readout monthMark={state === 'four-weeks'} />;
 }
 
-function Readout({ monthMark = false, asOf }: { monthMark?: boolean; asOf?: string }) {
+function Readout({ monthMark = false, asOf, notice }: { monthMark?: boolean; asOf?: string; notice?: ReactNode }) {
   const toast = useToast();
   const [goal, setGoal] = useState<'open' | 'set' | 'dismissed'>('open');
   const { weekDays, dayweek } = useScopeData();
@@ -46,6 +46,7 @@ function Readout({ monthMark = false, asOf }: { monthMark?: boolean; asOf?: stri
   const effect = FOCUS_EFFECTS[0]!;
   return (
     <div className="page">
+      {notice}
       <PageHeader eyebrow={`Last week · Week ${WEEK.number} · compared with ${WEEK.previousLabel}`} title={WEEK.label} badge={asOf} actions={<WeekActions next="/week" />} />
 
       {monthMark && <ThenVsNow dayweek={dayweek} />}
@@ -633,21 +634,23 @@ function LoadingWeek() {
 
 /** The last week that could be read stays on screen, dimmed, under the banner. */
 function ErrorWeek() {
+  // One page, one column: the banner sits above the cached readout at the normal width.
   return (
-    <div className="page">
-      <Notice
-        tone="attention"
-        title="This week couldn’t be read"
-        action={
-          <Button icon="refresh" onClick={() => navigate('/week')}>
-            Try again
-          </Button>
-        }
-      >
-        The browser’s local database didn’t answer. Nothing was lost, and recording continues. Below is the copy from 08:12 this morning.
-      </Notice>
-      {/* Cached figures stay at full contrast; the time of the copy is said once, beside the title. */}
-      <Readout asOf="As of 08:12" />
-    </div>
+    <Readout
+      asOf="As of 08:12"
+      notice={
+        <Notice
+          tone="attention"
+          title="This week couldn’t be read"
+          action={
+            <Button icon="refresh" onClick={() => navigate('/week')}>
+              Try again
+            </Button>
+          }
+        >
+          The browser’s local database didn’t answer. Nothing was lost, and recording continues. Below is the copy from 08:12 this morning.
+        </Notice>
+      }
+    />
   );
 }
