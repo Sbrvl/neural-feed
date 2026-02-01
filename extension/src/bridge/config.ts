@@ -179,17 +179,20 @@ export function createConfigSync(now: () => number) {
     /** A config or unchanged message from the app, answer or push. */
     received(message: ConfigMessage, connection: Connection): Promise<void> {
       return serial(async () => {
-        appRevision = message.revision;
+        // Nothing goes out until this config is in place: a half-applied one is no local edit.
+        appRevision = null;
         const state = await configSyncItem.getValue();
         if (message.type === 'config' && message.revision >= state.revision) {
           const local = await readLocalConfig();
           const remote = fromWire(message, local);
           const text = canonical(remote);
-          await configSyncItem.setValue({ revision: message.revision, synced: text });
           const ours = sent?.revision === message.revision && sent.config === text;
           // Our own edit coming back is already here, and a later one may be too.
           if (!ours && text !== canonical(local)) await applyConfig(remote, now());
+          // Recorded only once applied, so a worker stopped halfway applies it again next time.
+          await configSyncItem.setValue({ revision: message.revision, synced: text });
         }
+        appRevision = message.revision;
         await pushIfChanged(connection);
       });
     },
