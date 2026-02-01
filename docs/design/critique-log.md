@@ -121,3 +121,38 @@ Per-screen items:
 - First-week Today: a mode with no time no longer leaves a sliver or a "0%" legend entry.
 
 **Kept as is:** the trend caption reads "Oct 19 – Dec 13", not "Oct 26 – Dec 13", because eight weeks ending Dec 13 start on Oct 19.
+
+## Round 10 (third independent critique: about 17 of 35 screens passed)
+
+Screens: `design/prototype/screenshots/round-10` (local, 162 shots). The committed set is 38 lossless WebP files in `design/prototype/screenshots/key` (4.4 MB). Every item, in the critique's order:
+
+1. **One record, checked.** Every figure on every screen comes from one event log in `data.ts`: the week's and today's spans, with posts and how each was chosen. Platform totals, creators, formats, hours, sessions, goals, sites, effects and notifications are all derived from it. `scripts/check-data.ts` runs in `npm run build` and fails on any contradiction. It caught the Reddit sessions recorded after the feed was paused on 11 Dec, and a block on a site the person also visited. As a mutation test, adding Reels time, a post-pause Reddit visit and a block on a visited site each fails the check.
+2. **Scope labels.** Active share carries "in Chrome" or "whole Mac" on Today, Week, the popup, the menu-bar panel, notifications and the share card. With the Mac app connected (`?mac-connected`), the extension shows the Mac's numbers under the Mac label. The panel splits them in one line: "Chrome 7 h 51 (feeds 1 h 57) · Apps 2 h 44".
+3. **No causal claims.** Effects say "36% lower in the 2 weeks after … than in the 2 weeks before", with the date it changed and "Before and after, not proof."
+4. **Respectful defaults.** Onboarding preselects no scope. The Mac's first run is three steps, and every switch in it starts off except the Sunday readout; the evening line is shown as a preview only. Chrome is one optional row, and Continue is never blocked.
+5. **Focus becomes Limits** everywhere: tab, Mac sidebar, toolbar and Settings links.
+6. **Mac native.**
+   - SF Pro and SF Mono.
+   - Settings in the system accent, with its zoom button disabled.
+   - A sidebar that is translucent over the desktop.
+   - One day-first date format ("Sat 19 Dec") on both platforms.
+   - Limits copy that leads with apps.
+   - Glyph tiles for sites without a brand mark.
+   - Palette arcs in the icon, and a ring-and-dot mark at 16 and 32 px.
+7. **390 px.**
+   - The heatmap's quiet hours start at a visible tint, and empty hours are an outline with "None" in the key.
+   - The bedtime label stacks when its band is narrow.
+   - The error state says "As of 08:12" once, beside the title.
+   - The empty state has no ghost chart.
+   - The on-screen line and Today's intentions wrap rather than cut off.
+8. **First week.** Chosen for you is locked until day 5 on Today and Week, and the first-week hero says something the other tiles don't.
+9. **Copy.**
+   - The popup timer ends at 18:58.
+   - Reminders offer one pair of actions, "Done" and "Snooze 30 min".
+   - The share card explains switches as "Changes of activity an hour".
+   - Deltas read "1 pt".
+   - Topics are sorted with Other last.
+   - The Creators figure is a full-width hero.
+   - The Settings index stays sticky at 390.
+   - The nudge sample is a TikTok feed.
+10. **Repo weight.** The design branch was rebuilt without generated screenshots and pushed as `design/v3-clean`; the old head is tagged `backup/design-v3-before-rebuild`. Only `screenshots/key` is tracked.
