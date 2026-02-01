@@ -130,12 +130,16 @@ Build it first: `cd desktop/app && pnpm install && pnpm tauri build`, then move
    **End session**: it stays where it is. The first time, macOS asks to allow notifications;
    allow them, start a 1-minute session (temporarily) or wait, and check "Focus session done".
 8. **Excluded apps.** In Settings, exclude your editor; its time stops growing.
-9. **Connect to Chrome.** Copy the extension id from `chrome://extensions` (Developer mode),
-   paste it in Settings, **Connect**. Check that
+9. **Connect to Chrome.** In the extension's Settings, **Connect the Mac app**, click **Copy**
+   next to the Extension ID. In the app's Settings, **Chrome**, type `abc` in **Extension ID**
+   and **Connect**: it says an id is 32 letters from a to p and writes nothing. Paste the copied
+   id, **Connect**. Check that
    `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`
    exists with the app's path and `chrome-extension://<id>/`, and that Settings says
-   "Connected to Chrome" plus any of Chrome Beta, Canary, Chromium, Brave or Edge you have, each
-   with the same file in its own `NativeMessagingHosts` folder. Then go through **Connect the
+   "Connected in Chrome" plus any of Chrome Beta, Canary, Chromium, Brave or Edge you have, each
+   with the same file in its own `NativeMessagingHosts` folder. Connect a second id (an unpacked
+   copy of the extension): the file lists both origins. Reload the extension: Settings, Chrome says
+   "Chrome connected" with the last sync. Then go through **Connect the
    extension** below.
 10. **Move to Applications.** Open the app straight from the mounted disk image: the panel shows
     "Move NeuralFeed to Applications", and Connect and Start at login refuse. Quit, drag it to
