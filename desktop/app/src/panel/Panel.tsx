@@ -17,6 +17,7 @@ import {
 import { DayStrip, feedDay, ModeRing } from '@neuralfeed/ui/charts';
 import { CoverageTag } from '@neuralfeed/ui/dashboard';
 import { api, errorMessage, type Status } from '../api';
+import { ChromeStatus } from '../ChromeStatus';
 
 /** Focus timer lengths, as on the extension's Limits page. */
 const FOCUS_MINUTES = ['25', '50', '90'] as const;
@@ -261,6 +262,7 @@ export function Panel() {
         <span aria-hidden="true">·</span>
         <span>Apps {short(sumMs(live.rollups, (r) => r.scope === 'desktop'))}</span>
       </p>
+      <ChromeStatus seenAt={status.extensionSeenAt} now={live.now} />
       <FocusRow status={status} hidden={distractionApps} />
       <ul className="menupanel-menu" role="menu" aria-label="NeuralFeed">
         {items.map((item) => (

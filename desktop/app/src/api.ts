@@ -1,9 +1,26 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { DailyRollup, DesktopAppEvent, Mode } from '@neuralfeed/core/domain';
+import type { Category, DailyRollup, DesktopAppEvent, Mode } from '@neuralfeed/core/domain';
 import type { DayKey } from '@neuralfeed/core/time';
+import type { FeedSession } from '@neuralfeed/ui';
 
-/** A recorded app span; one not acknowledged is in none of the extension's rollups yet. */
-export type RecordedSpan = DesktopAppEvent & { acked: boolean };
+/** The app in front during a span. */
+export interface FrontApp {
+  bundleId: string;
+  name: string;
+}
+
+/**
+ * A recorded app span; one not acknowledged is in none of the extension's rollups yet. Spans
+ * recorded before the app was kept have none.
+ */
+export type RecordedSpan = DesktopAppEvent & { acked: boolean; app: FrontApp | null };
+
+/** One day's browser time per registrable domain and its feed sessions, as Chrome sent them. */
+export interface DayActivity {
+  day: DayKey;
+  sites: { domain: string; category: Category; msByMode: Partial<Record<Mode, number>> }[];
+  sessions: Omit<FeedSession, 'day'>[];
+}
 
 /** One day's rollup for one scope, as the extension sent it. */
 export interface StoredRollup {
@@ -18,7 +35,8 @@ export interface History {
   rollups: StoredRollup[];
   spans: RecordedSpan[];
   /** The span still open, up to the last sample. */
-  open: DesktopAppEvent | null;
+  open: RecordedSpan | null;
+  activity: DayActivity[];
   now: number;
 }
 
@@ -31,6 +49,8 @@ export interface Status {
   notices: string[];
   /** Running from the disk image or a translocated copy. */
   misplaced: boolean;
+  /** When the Chrome extension last synced, since the last delete. */
+  extensionSeenAt: number | null;
 }
 
 export interface SettingsView {
@@ -128,7 +148,8 @@ export const api = {
   exportData: () => invoke<string>('export_data'),
   deleteEverything: () => invoke<null>('delete_everything'),
   openWindow: (route: string) => invoke<null>('open_window', { route }),
-  openSettings: () => invoke<null>('open_settings'),
+  /** Opens Settings, on a pane when given (`chrome`). */
+  openSettings: (pane?: string) => invoke<null>('open_settings', { pane: pane ?? null }),
   quit: () => invoke<null>('quit'),
 };
 

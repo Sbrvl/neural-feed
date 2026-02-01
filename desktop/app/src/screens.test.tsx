@@ -49,6 +49,7 @@ const status: Status = {
   recording: true,
   notices: [],
   misplaced: false,
+  extensionSeenAt: NOW - MIN,
 };
 const config = (over: Partial<BrowserConfig> = {}) => ({
   revision: 2,
@@ -79,9 +80,11 @@ const history: History = {
       startedAt: NOW - 50 * MIN,
       endedAt: NOW - 10 * MIN,
       acked: false,
+      app: null,
     },
   ],
   open: null,
+  activity: [],
   now: NOW,
 };
 
@@ -113,8 +116,11 @@ describe('menu bar panel', () => {
         <Panel />
       </DataSourceProvider>,
     );
-    const split = await screen.findByText(/^Chrome/);
+    const split = await screen.findByText(/^Chrome \d/);
     expect(split.textContent).toBe('Chrome 2 h (feeds 30 min)');
+    expect(screen.getByText(/^Chrome connected/).textContent).toBe(
+      'Chrome connected · synced 1 min ago',
+    );
     expect(screen.getByText(/^Apps/).textContent).toBe('Apps 40 min');
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
       'Pause for 1 hour',
@@ -125,7 +131,7 @@ describe('menu bar panel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start timer' }));
     expect(invoke).toHaveBeenCalledWith('start_focus', { minutes: 50 });
     await userEvent.keyboard('{Meta>},{/Meta}');
-    expect(invoke).toHaveBeenCalledWith('open_settings');
+    expect(invoke).toHaveBeenCalledWith('open_settings', { pane: null });
     await expectAccessible(container);
   });
 });
@@ -233,7 +239,51 @@ describe('app window', () => {
     ]);
     expect(nav.getByRole('link', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
     await screen.findByText('Recording');
+    expect((await screen.findByText(/^Chrome connected/)).textContent).toBe(
+      'Chrome connected · synced 1 min ago',
+    );
     await screen.findByRole('heading', { level: 1 }, { timeout: 3000 });
     await expectAccessible(container);
+  });
+
+  it('says when Chrome is not connected, and opens Settings on Chrome to fix it', async () => {
+    responses.status = { ...status, extensionSeenAt: NOW - 3 * 60 * MIN };
+    window.location.hash = '#/today';
+    render(<MacWindow source={tauriSource()} />);
+    await screen.findByText(/^Chrome not connected/);
+    expect(screen.getByText('Last synced 3 h ago. Open Chrome to sync.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Fix' }));
+    expect(invoke).toHaveBeenCalledWith('open_settings', { pane: 'chrome' });
+  });
+
+  it('lists apps in Sites and apps with their own icons', async () => {
+    responses.history = {
+      ...history,
+      spans: [
+        {
+          ...history.spans[0],
+          app: { bundleId: 'com.microsoft.VSCode', name: 'Visual Studio Code' },
+        },
+      ],
+      activity: [
+        {
+          day: DAY,
+          sites: [{ domain: 'news.example', category: 'news', msByMode: { deep_read: 90 * MIN } }],
+          sessions: [],
+        },
+      ],
+    };
+    responses.app_icon = 'data:image/png;base64,iVBORw0KGgo=';
+    window.location.hash = '#/sites';
+    const { container } = render(<MacWindow source={tauriSource()} />);
+    const table = await screen.findByRole('table', {}, { timeout: 3000 });
+    const names = within(table)
+      .getAllByRole('rowheader')
+      .map((r) => r.textContent);
+    expect(names).toEqual(['news.example', 'Visual Studio Code']);
+    await waitFor(() => {
+      expect(container.querySelector('img.appicon')).toBeTruthy();
+    });
+    expect(invoke).toHaveBeenCalledWith('app_icon', { bundleId: 'com.microsoft.VSCode' });
   });
 });
