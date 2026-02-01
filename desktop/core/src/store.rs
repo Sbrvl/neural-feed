@@ -62,6 +62,13 @@ impl Store {
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS notifications (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                route TEXT NOT NULL,
+                queued_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS browser_config (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 revision INTEGER NOT NULL,
@@ -265,6 +272,48 @@ impl Store {
         self.rollups_between(day, day)
     }
 
+    /// Queues a notification from the extension for the app to post. The same id again changes
+    /// nothing, so a retried request never shows twice.
+    pub fn queue_notification(&self, notification: &Notification, now: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO notifications (id, title, body, route, queued_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                notification.id,
+                notification.title,
+                notification.body,
+                notification.route,
+                now
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Removes the queued notifications and returns those queued at or after `since`, oldest
+    /// first; older ones are dropped.
+    pub fn take_notifications(&mut self, since: i64) -> Result<Vec<Notification>> {
+        let tx = self.conn.transaction()?;
+        let taken = {
+            let mut statement = tx.prepare_cached(
+                "SELECT id, title, body, route FROM notifications WHERE queued_at >= ?1
+                 ORDER BY queued_at, id",
+            )?;
+            statement
+                .query_map([since], |row| {
+                    Ok(Notification {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        body: row.get(2)?,
+                        route: row.get(3)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        tx.execute("DELETE FROM notifications", [])?;
+        tx.commit()?;
+        Ok(taken)
+    }
+
     /// Every stored rollup from `from` to `to` (day keys, both included), for the window to merge
     /// with the core: the extension's scopes already trim desktop time the browser covered.
     pub fn rollups_between(&self, from: &str, to: &str) -> Result<Vec<Rollup>> {
@@ -358,6 +407,16 @@ impl Store {
         row.map(|(revision, config)| Ok((revision, serde_json::from_str(&config)?)))
             .transpose()
     }
+}
+
+/// A reminder the extension asks the app to show as a native notification.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notification {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    /// The dashboard view a click opens: `today` or `week`.
+    pub route: String,
 }
 
 /// 128 random bits as hex, from the standard library's randomly keyed hasher.
@@ -544,6 +603,22 @@ mod tests {
             ));
         }
         assert!(q.rollups("2026-12-18").unwrap().is_empty());
+    }
+
+    #[test]
+    fn notifications_queue_once_and_drop_when_stale() {
+        let mut store = Store::open_in_memory().unwrap();
+        let nudge = |id: &str| Notification {
+            id: id.into(),
+            title: "Bedtime".into(),
+            body: "Feeds after 23:00".into(),
+            route: "today".into(),
+        };
+        store.queue_notification(&nudge("old"), 10).unwrap();
+        store.queue_notification(&nudge("a"), 100).unwrap();
+        store.queue_notification(&nudge("a"), 200).unwrap();
+        assert_eq!(store.take_notifications(50).unwrap(), vec![nudge("a")]);
+        assert_eq!(store.take_notifications(0).unwrap(), vec![]);
     }
 
     #[test]
