@@ -52,6 +52,9 @@ pub fn run() -> AppResult<()> {
             commands::start_focus,
             commands::stop_focus,
             commands::set_distraction_apps,
+            commands::rollups,
+            commands::browser_config,
+            commands::set_browser_config,
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
