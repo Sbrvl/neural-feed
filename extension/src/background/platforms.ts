@@ -1,5 +1,6 @@
 import { PLATFORMS, type BatchScope, type Platform } from '../core/domain';
 import { PLATFORM_ORIGINS, platformForHost } from '../core/hosts';
+import { sendMessage } from '../protocol';
 import { loadTrackingSettings, trackingSettings, type TrackingSettings } from './scopes';
 
 /** The optional host permission behind the Whole browser scope (D35); tracking covers https pages only. */
@@ -104,6 +105,24 @@ async function syncOnce(): Promise<void> {
     });
 }
 
+/**
+ * Tells open tabs that host access was removed, so trackers already running there stop:
+ * unregistering only affects pages loaded later. A new grant applies from the next page load.
+ */
+export async function stopRevokedTrackers(origins: string[]): Promise<void> {
+  const tabs = await browser.tabs.query({});
+  await Promise.all(
+    tabs.map(async ({ id }) => {
+      if (id === undefined) return;
+      try {
+        await sendMessage('trackingRevoked', { origins }, id);
+      } catch {
+        // Most tabs run no tracker, so nothing receives the message there.
+      }
+    }),
+  );
+}
+
 /** Re-syncs on startup, on permission grants and removals, and when the settings change. */
 export function watchPlatforms(): void {
   const sync = () => {
@@ -112,7 +131,10 @@ export function watchPlatforms(): void {
     });
   };
   browser.permissions.onAdded.addListener(sync);
-  browser.permissions.onRemoved.addListener(sync);
+  browser.permissions.onRemoved.addListener(({ origins }) => {
+    sync();
+    if (origins !== undefined && origins.length > 0) void stopRevokedTrackers(origins);
+  });
   browser.runtime.onStartup.addListener(sync);
   trackingSettings.watch(sync);
   sync();
