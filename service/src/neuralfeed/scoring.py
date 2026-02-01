@@ -9,6 +9,7 @@ change to the numbers this module produces requires a SCORING_VERSION bump.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final, Literal
@@ -50,7 +51,8 @@ FloatArray = NDArray[np.float64]
 
 # Below this a magnitude counts as zero; far under any real signal, far above underflow.
 TINY: Final = 1e-12
-FLAT_STD: Final = 1e-8
+# A signal is flat when its variation is this small relative to its own peak (round-off).
+FLAT_RTOL: Final = 1e-9
 Z_LIMIT: Final = 10.0
 # The leading composite must exceed the runner-up by this factor to name a profile.
 PROFILE_LEAD: Final = 1.15
@@ -170,9 +172,18 @@ def rms(ts: FloatArray) -> float:
     return float(np.sqrt(np.mean(np.square(ts))))
 
 
+def is_flat(ts: FloatArray) -> bool:
+    """True when the signal's variation is round-off relative to its own peak.
+
+    Relative to the signal itself, so a large constant in another network cannot
+    make a varying signal count as flat.
+    """
+    return float(np.std(ts)) <= FLAT_RTOL * float(np.max(np.abs(ts)))
+
+
 def safe_corr(a: FloatArray, b: FloatArray) -> float:
     """Pearson correlation, 0.0 when either signal is too short or flat."""
-    if a.size < 2 or float(np.std(a)) < FLAT_STD or float(np.std(b)) < FLAT_STD:
+    if a.size < 2 or is_flat(a) or is_flat(b):
         return 0.0
     return float(np.clip(np.corrcoef(a, b)[0, 1], -1.0, 1.0))
 
@@ -190,10 +201,9 @@ def bounded_share(primary: float, comparison: float) -> float:
 
 def zscore(ts: FloatArray) -> FloatArray:
     """Z-score a 1-D signal; a flat signal becomes zeros."""
-    std = float(np.std(ts))
-    if std < FLAT_STD:
+    if is_flat(ts):
         return np.zeros_like(ts)
-    return (ts - np.mean(ts)) / std
+    return (ts - np.mean(ts)) / float(np.std(ts))
 
 
 def _clipped_zscore(ts: FloatArray) -> list[float]:
@@ -219,5 +229,5 @@ def _validate(preds: NDArray[np.floating], atlas: Atlas, modality: Modality, ste
         raise ValueError("preds contain NaN or infinite values")
     if modality not in SENSORY_WEIGHTS:
         raise ValueError(f"unsupported modality: {modality!r}")
-    if not step_s > 0:
-        raise ValueError(f"step_s must be positive, got {step_s}")
+    if not (math.isfinite(step_s) and step_s > 0):
+        raise ValueError(f"step_s must be finite and positive, got {step_s}")
