@@ -238,6 +238,8 @@ export function createConfigSync(now: () => number) {
   /** Bumped by a wipe; answers to config requests from before it are stale and dropped. */
   let epoch = 0;
   let askedIn = -1;
+  /** The app takes the report settings (its hello lists `reports`); an older one refuses them. */
+  let reports = false;
 
   const serial = (run: () => Promise<void>): Promise<void> => {
     const next = queue.then(run);
@@ -255,13 +257,19 @@ export function createConfigSync(now: () => number) {
     if (text === state.synced && appRevision >= state.revision) return;
     const revision = Math.max(state.revision, appRevision) + 1;
     sent = { revision, config: text };
+    const { weeklyReadout, wrapUpAt, ...older } = local.settings;
+    const settings = reports ? { ...older, weeklyReadout, wrapUpAt } : older;
     // The answer comes back through received(), like a push.
-    await connection.request({ type: 'putConfig', revision, ...local });
+    await connection.request({ type: 'putConfig', revision, ...local, settings });
   }
 
   return {
-    /** A new connection: the app's revision is unknown until it answers `config`. */
-    connected(): void {
+    /**
+     * A new connection, with the features its hello listed: the app's revision is unknown until
+     * it answers `config`.
+     */
+    connected(features: readonly string[]): void {
+      reports = features.includes('reports');
       appRevision = null;
       sent = null;
       askedIn = -1;
