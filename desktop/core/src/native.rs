@@ -7,9 +7,10 @@
 //! Extension to app (each gets exactly one response, in order):
 //! - `hello {v, extensionVersion?}` -> `hello {appVersion, minVersion, maxVersion,
 //!   wipeRequested, features}`. `wipeRequested` is true after the user deleted everything in the
-//!   app: the extension deletes its own data, then sends `wipe`, which clears it. `features` names
-//!   the optional requests this app takes (`activity`); an older app leaves it out, and the
-//!   extension then never sends them.
+//!   app: the extension deletes its own records, then sends `wipe`, which clears it. `features`
+//!   names the optional parts this app takes: `activity` requests, and `reports` (the config's
+//!   `weeklyReadout` and `wrapUpAt` settings). An older app leaves it out, and the extension then
+//!   never sends them.
 //! - `pull {max?}` -> `events {events}`: the oldest unacknowledged DesktopAppEvents, at most
 //!   MAX_PULL. They come again until acknowledged, so ingest must be idempotent by id.
 //! - `ack {ids}` -> `acked {count}`.
@@ -59,7 +60,7 @@ pub const MAX_PULL: usize = 500;
 /// Ids per ack.
 pub const MAX_ACK: usize = 1_000;
 /// The optional requests this app takes, announced in `hello`.
-pub const FEATURES: &[&str] = &["activity"];
+pub const FEATURES: &[&str] = &["activity", "reports"];
 
 #[derive(Debug, Deserialize)]
 struct Envelope {
@@ -720,7 +721,7 @@ mod tests {
         assert_eq!(out[0]["minVersion"], 1);
         assert_eq!(out[0]["maxVersion"], 1);
         assert_eq!(out[0]["appVersion"], env!("CARGO_PKG_VERSION"));
-        assert_eq!(out[0]["features"], json!(["activity"]));
+        assert_eq!(out[0]["features"], json!(["activity", "reports"]));
     }
 
     #[test]

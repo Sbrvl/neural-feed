@@ -26,7 +26,7 @@ export class FakeHost implements NativePort {
   /** Each day's sites and sessions, replaced whole. */
   readonly activity = new Map<string, WireActivity>();
   /** The optional requests this app takes; an older app lists none. */
-  features: string[] = ['activity'];
+  features: string[] = ['activity', 'reports'];
   config: { revision: number; config: WireConfig } | null = null;
   versions = { min: PROTOCOL_VERSION, max: PROTOCOL_VERSION };
   /** Whether the app's window is running, so a notification is shown now. */

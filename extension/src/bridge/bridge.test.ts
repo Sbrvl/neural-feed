@@ -626,6 +626,18 @@ describe('config', () => {
     expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
   });
 
+  it('sends the report settings only to an app that takes them', async () => {
+    const older = new FakeHost();
+    older.features = ['activity'];
+    await setup({ hosts: [older] }).bridge.start();
+    expect(older.config?.config.settings).not.toHaveProperty('weeklyReadout');
+    expect(older.config?.config.settings).not.toHaveProperty('wrapUpAt');
+
+    const current = new FakeHost();
+    await setup({ hosts: [current] }).bridge.start();
+    expect(current.config?.config.settings).toMatchObject({ weeklyReadout: true });
+  });
+
   it('keeps local settings the app sent invalid, and ignores invalid rules', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const host = new FakeHost();
