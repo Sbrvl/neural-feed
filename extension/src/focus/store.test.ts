@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { openDatabase } from '../storage/db';
-import { BLOCK_PAGE, blockPagePath, parseBlockPage } from './block-page';
+import { BLOCK_PAGE, blockPagePath, pageNonce, parseBlockPage } from './block-page';
 import { desiredRules } from './dnr';
 import { findFeature } from './hide';
 import type { SiteRule } from './rules';
@@ -116,6 +116,21 @@ describe('loadFocusState', () => {
 });
 
 describe('block page query', () => {
+  it('carries the redirect nonce beside the target', () => {
+    const path = blockPagePath(
+      { type: 'site', domain: 'reddit.com', reason: { kind: 'block' } },
+      'abc',
+    );
+    const search = path.slice(BLOCK_PAGE.length);
+    expect(pageNonce(search)).toBe('abc');
+    expect(parseBlockPage(search)).toEqual({
+      type: 'site',
+      domain: 'reddit.com',
+      reason: { kind: 'block' },
+    });
+    expect(pageNonce('?d=reddit.com&r=block')).toBeNull();
+  });
+
   it.each([
     { type: 'site', domain: 'reddit.com', reason: { kind: 'block' } },
     { type: 'site', domain: 'reddit.com', reason: { kind: 'schedule', until: '12:00' } },
