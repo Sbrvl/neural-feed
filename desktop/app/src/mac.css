@@ -396,6 +396,11 @@ body {
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+.connect-chrome-current {
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .connect-chrome-done {
   color: var(--text-2);
   font-size: 12px;
