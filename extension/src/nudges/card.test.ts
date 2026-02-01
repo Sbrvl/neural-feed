@@ -104,6 +104,42 @@ describe('showNudgeCard', () => {
     expect(document.getElementById('neuralfeed-nudge-card')).toBeNull();
   });
 
+  it('is dismissed with Escape while focus stays where the user put it', () => {
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    showNudgeCard('h', 't', '', 'n', HERE);
+    expect(document.activeElement).toBe(field);
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(sendMessage).toHaveBeenCalledWith({ neuralfeedNudgeCard: 'n', answer: 'dismiss' });
+    expect(document.getElementById('neuralfeed-nudge-card')).toBeNull();
+    expect(document.activeElement).toBe(field);
+    // Once answered, Escape is the page's again.
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    field.remove();
+  });
+
+  it('answers Escape for the newest card only', () => {
+    showNudgeCard('h', 't', '', 'old', HERE);
+    showNudgeCard('h', 't', '', 'new', HERE);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(sendMessage.mock.calls).toEqual([[{ neuralfeedNudgeCard: 'new', answer: 'dismiss' }]]);
+  });
+
+  it("can't be hidden or moved by the page's CSS", () => {
+    const pageStyle = document.createElement('style');
+    pageStyle.textContent = 'div, aside { display: none !important; } * { position: static; }';
+    document.head.append(pageStyle);
+    showNudgeCard('h', 't', '', 'n', HERE);
+    const host = document.getElementById('neuralfeed-nudge-card');
+    expect(host?.tagName).toBe('NEURALFEED-NUDGE');
+    expect(host?.style.getPropertyPriority('display')).toBe('important');
+    expect(host?.style.getPropertyValue('position')).toBe('fixed');
+    expect(host?.style.getPropertyPriority('position')).toBe('important');
+    pageStyle.remove();
+  });
+
   it('animates only when the user allows motion', () => {
     const root = captureRoot();
     showNudgeCard('h', 't', '', 'n', HERE);
