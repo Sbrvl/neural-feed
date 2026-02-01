@@ -287,14 +287,47 @@ describe('buildDailyRollups', () => {
     expect(DailyRollupSchema.safeParse(tiktok).success).toBe(true);
   });
 
-  it('keeps every invariant for random days of visits', async () => {
+  it('counts two tabs reporting the same time once', () => {
+    const rollups = buildDailyRollups(
+      DAY,
+      {
+        ...none,
+        visits: [
+          visit(at('10:00'), 30, 'learn'),
+          visit(at('10:15'), 30, 'deep_read', { domain: 'b.example' }),
+        ],
+      },
+      UTC,
+    );
+    expect(rollups[0]?.attendedMs).toBe(45 * MINUTE);
+    expect(rollups[0]?.msByMode).toMatchObject({ learn: 30 * MINUTE, deep_read: 15 * MINUTE });
+  });
+
+  it('keeps desktop time in a browser idle gap but does not count it as switches', () => {
+    const browser = visit(at('14:00'), 60, 'create', { domain: 'docs.google.com' });
+    browser.segments = [
+      { mode: 'create', startedAt: at('14:00'), endedAt: at('14:20') },
+      { mode: 'create', startedAt: at('14:40'), endedAt: at('15:00') },
+    ];
+    const rollups = buildDailyRollups(
+      DAY,
+      { ...none, visits: [browser, desktop(at('14:20'), 20, 'communicate')] },
+      UTC,
+    );
+    const byScope = Object.fromEntries(rollups.map((rollup) => [rollup.scope, rollup]));
+    expect(byScope.desktop?.attendedMs).toBe(20 * MINUTE);
+    expect(byScope.desktop?.switches).toBe(0);
+    expect(byScope.web?.switches).toBe(0);
+  });
+
+  it('keeps every invariant for random days of overlapping visits', async () => {
     const segmentArb = fc.record({
       gapSeconds: fc.integer({ min: 0, max: 300 }),
       seconds: fc.integer({ min: 1, max: 40 * 60 }),
       mode: fc.constantFrom(...MODES),
     });
     const visitArb = fc.record({
-      gapSeconds: fc.integer({ min: 0, max: 600 }),
+      offsetMinutes: fc.integer({ min: 0, max: 600 }),
       segments: fc.array(segmentArb, { minLength: 1, maxLength: 6 }),
       domain: fc.constantFrom('example.com', 'docs.google.com', 'tiktok.com', 'youtube.com', null),
     });
@@ -304,24 +337,20 @@ describe('buildDailyRollups', () => {
         fc.constantFrom('UTC', 'Europe/Paris', 'America/New_York', 'Asia/Kathmandu'),
         fc.integer({ min: 0, max: 1_439 }),
         (steps, timeZone, bedtimeMinute) => {
-          let cursor = Date.parse('2026-12-01T10:00:00Z');
-          let desktopCursor = cursor - 20 * MINUTE;
-          const day = dayKey(cursor, timeZone);
+          const origin = Date.parse('2026-12-01T10:00:00Z');
+          const day = dayKey(origin, timeZone);
+          // Visits start anywhere in a 10-hour window, so browser and desktop visits overlap freely.
           const visits: Visit[] = steps.map((step, index) => {
-            const isDesktop = step.domain === null;
-            // Desktop visits start earlier and overlap the browser; browser visits never overlap.
-            const startedAt =
-              Math.max(cursor - 20 * MINUTE, isDesktop ? desktopCursor : cursor) +
-              step.gapSeconds * 1_000;
-            let at = startedAt;
+            const startedAt = origin + step.offsetMinutes * MINUTE;
+            let cursor = startedAt;
             const segments: ModeSegment[] = step.segments.map((segment) => {
-              at += segment.gapSeconds * 1_000;
+              cursor += segment.gapSeconds * 1_000;
               const made = {
                 mode: segment.mode,
-                startedAt: at,
-                endedAt: at + segment.seconds * 1_000,
+                startedAt: cursor,
+                endedAt: cursor + segment.seconds * 1_000,
               };
-              at = made.endedAt;
+              cursor = made.endedAt;
               return made;
             });
             const base = {
@@ -329,11 +358,9 @@ describe('buildDailyRollups', () => {
               category: 'other' as const,
               day,
               startedAt,
-              endedAt: at,
+              endedAt: cursor,
               segments,
             };
-            if (isDesktop) desktopCursor = at;
-            else cursor = at;
             return step.domain === null
               ? { ...base, source: 'desktop' as const }
               : { ...base, domain: step.domain, source: 'browser' as const };
@@ -354,12 +381,21 @@ describe('buildDailyRollups', () => {
               expect(block).toBeGreaterThanOrEqual(FOCUS_BLOCK_MS);
             attendedTotal += rollup.attendedMs;
           }
-          const first = Math.min(...visits.map((v) => v.startedAt));
-          const last = Math.max(...visits.map((v) => v.endedAt));
-          expect(attendedTotal).toBeLessThanOrEqual(visits.length === 0 ? 0 : last - first);
+          expect(attendedTotal).toBe(unionLength(visits.flatMap((v) => v.segments)));
         },
       ),
       { numRuns: 80 },
     );
   });
 });
+
+/** Total length covered by a set of intervals, counting overlaps once. */
+function unionLength(intervals: readonly ModeSegment[]): number {
+  let total = 0;
+  let end = -Infinity;
+  for (const { startedAt, endedAt } of [...intervals].sort((a, b) => a.startedAt - b.startedAt)) {
+    total += Math.max(0, endedAt - Math.max(startedAt, end));
+    end = Math.max(end, endedAt);
+  }
+  return total;
+}
