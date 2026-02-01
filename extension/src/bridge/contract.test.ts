@@ -144,6 +144,14 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
       expect(await rulesItem.getValue()).toEqual([RULE]);
     });
 
+    // Delete everything: what this browser sent and the shared config go; the app's events stay.
+    expect(await bridge.wipe()).toBe('wiped');
+    expect(sql('SELECT (SELECT COUNT(*) FROM rollups) + (SELECT COUNT(*) FROM summaries)')).toBe(
+      '0',
+    );
+    expect(sql('SELECT COUNT(*) FROM browser_config')).toBe('0');
+    expect(sql('SELECT COUNT(*) FROM events')).toBe(String(FIXTURE.length));
+
     await bridge.stop();
     (await db).close();
   });

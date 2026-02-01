@@ -132,6 +132,7 @@ Version 1, documented in full in `desktop/core/src/native.rs`:
 | `summary {day, data}` | `stored` |
 | `config {sinceRevision?}` | `config {revision, settings, siteRules, featureBlocks}` or `unchanged {revision}` |
 | `putConfig {revision, settings, siteRules, featureBlocks}` | `config {...}`: the config that won |
+| `wipe` | `wiped`: the rollups, summaries and browser config are deleted, so revisions restart at 0; the app's own events stay. Sent when the user deletes everything, or on the next connection if the app was away |
 
 Every response carries `"v": 1`, and `hello` is answered whatever version it carries. A
 response over 1 MB (a large config) arrives as `chunk {index, count, data}` messages; join

@@ -6,7 +6,7 @@ import type { Database } from '../storage/db';
 import { CONFIG_ITEMS, createConfigSync } from './config';
 import { Connection, Disconnected, HostError, type NativePort } from './connection';
 import { ingestAppEvents } from './ingest';
-import { desktopConnected, desktopLastSyncAt } from './status';
+import { desktopConnected, desktopLastSyncAt, desktopWipePending } from './status';
 import { CLOSE_GRACE_MS, MAX_PULL, PROTOCOL_VERSION, rollupMessages } from './messages';
 
 export { desktopConnected, desktopLastSyncAt };
@@ -54,6 +54,11 @@ export interface DesktopBridge {
   sync(): Promise<void>;
   /** Closes the connection and stops retrying, as when the permission is revoked. */
   stop(): Promise<void>;
+  /**
+   * Deletes in the app what this browser sent and the shared config: at once when connected,
+   * else queued for the next connection. 'none' when the app never had anything from here.
+   */
+  wipe(): Promise<'wiped' | 'queued' | 'none'>;
 }
 
 /** Logs a connection problem once, not on every retry: the same message stays quiet. */
@@ -219,11 +224,19 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
     });
   }
 
+  /** Sends the wipe, then starts the shared state again from nothing on both sides. */
+  async function sendWipe(connection: Connection): Promise<void> {
+    await configSync.wipe(connection);
+    await Promise.all([unsentDays.setValue({}), desktopWipePending.setValue(false)]);
+  }
+
   function sync(): Promise<void> {
     const connection = link;
     if (connection === null) return Promise.resolve();
     syncing ??= (async () => {
       try {
+        // A queued wipe goes before anything else, so no old config or rollup crosses either way.
+        if (await desktopWipePending.getValue()) await sendWipe(connection);
         await pullEvents(connection);
         await configSync.check(connection);
         await pushRollups(connection);
@@ -257,6 +270,20 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
       return opening;
     },
     sync,
+    async wipe() {
+      if (link === null && (await desktopLastSyncAt.getValue()) === null) return 'none';
+      await desktopWipePending.setValue(true);
+      if (syncing) await syncing;
+      const connection = link;
+      if (connection === null) return 'queued';
+      try {
+        await sendWipe(connection);
+        return 'wiped';
+      } catch (error) {
+        report(error);
+        return 'queued';
+      }
+    },
     async stop() {
       stopped = true;
       link?.disconnect();

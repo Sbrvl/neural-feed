@@ -17,6 +17,7 @@ import {
   type DesktopBridge,
 } from './bridge';
 import { configSyncItem } from './config';
+import { desktopWipePending } from './status';
 import { FakeHost } from './fake-host';
 import { MAX_PULL } from './messages';
 
@@ -533,5 +534,51 @@ describe('config', () => {
       expect(host.config).toEqual({ revision: 2, config: wire([OTHER]) });
       expect(await configSyncItem.getValue()).toMatchObject({ revision: 2 });
     });
+  });
+});
+
+describe('wipe', () => {
+  it('deletes in the app what this browser sent and the shared config, and starts revisions again', async () => {
+    await rulesItem.setValue([RULE]);
+    const { bridge, opened } = setup();
+    await bridge.start();
+    const host = opened[0];
+    await vi.waitFor(() => {
+      expect(host?.config?.revision).toBe(1);
+    });
+    host?.rollups.set('2026-12-19/browser', {} as never);
+    host?.summaries.set('2026-12-19', {});
+
+    expect(await bridge.wipe()).toBe('wiped');
+    expect(host?.requests.at(-1)).toEqual({ v: 1, type: 'wipe' });
+    expect(host?.rollups.size).toBe(0);
+    expect(host?.summaries.size).toBe(0);
+    expect(host?.config).toBeNull();
+    expect(await configSyncItem.getValue()).toEqual({ revision: 0, synced: '' });
+    expect(await desktopWipePending.getValue()).toBe(false);
+  });
+
+  it('queues the wipe while the app is away and sends it first on the next connection', async () => {
+    const away = missingHost();
+    const { bridge, opened } = setup({ hosts: [away], lastError: NOT_FOUND });
+    await desktopLastSyncAt.setValue(NOW - 60_000);
+    await bridge.start();
+    expect(await bridge.wipe()).toBe('queued');
+    expect(await desktopWipePending.getValue()).toBe(true);
+
+    await bridge.start();
+    const host = opened[1];
+    await vi.waitFor(() => {
+      expect(host?.requests.map((request) => request.type)).toContain('pull');
+    });
+    expect(host?.requests.slice(0, 2).map((request) => request.type)).toEqual(['hello', 'wipe']);
+    expect(await desktopWipePending.getValue()).toBe(false);
+  });
+
+  it('has nothing to do when this browser never synced with an app', async () => {
+    const { bridge } = setup({ permission: false });
+    await bridge.start();
+    expect(await bridge.wipe()).toBe('none');
+    expect(await desktopWipePending.getValue()).toBe(false);
   });
 });
