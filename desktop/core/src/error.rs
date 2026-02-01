@@ -14,6 +14,11 @@ pub enum Error {
         path: PathBuf,
         source: std::io::Error,
     },
+    #[error("{path} is not valid JSON ({source}); delete it and connect again")]
+    Manifest {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
     #[error("invalid app list {path}: {source}")]
     Catalogue {
         path: PathBuf,
