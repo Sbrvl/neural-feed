@@ -5,7 +5,9 @@
 //! JSON. Every message may carry `"v"`; every response carries `"v": PROTOCOL_VERSION`.
 //!
 //! Extension to app (each gets exactly one response, in order):
-//! - `hello {v, extensionVersion?}` -> `hello {appVersion, minVersion, maxVersion}`.
+//! - `hello {v, extensionVersion?}` -> `hello {appVersion, minVersion, maxVersion,
+//!   wipeRequested}`. `wipeRequested` is true after the user deleted everything in the app: the
+//!   extension deletes its own data, then sends `wipe`, which clears it.
 //! - `pull {max?}` -> `events {events}`: the oldest unacknowledged DesktopAppEvents, at most
 //!   MAX_PULL. They come again until acknowledged, so ingest must be idempotent by id.
 //! - `ack {ids}` -> `acked {count}`.
@@ -111,6 +113,9 @@ pub enum Response {
         app_version: &'static str,
         min_version: u32,
         max_version: u32,
+        /// The user deleted everything in the app: the extension deletes its copy, then sends
+        /// `wipe`.
+        wipe_requested: bool,
     },
     Events {
         events: Vec<DesktopAppEvent>,
@@ -305,10 +310,12 @@ impl Session {
         Ok(match request {
             Request::Hello { extension_version } => {
                 tracing::info!(?extension_version, "extension connected");
+                store.extension_seen(now)?;
                 Response::Hello {
                     app_version: env!("CARGO_PKG_VERSION"),
                     min_version: PROTOCOL_VERSION,
                     max_version: PROTOCOL_VERSION,
+                    wipe_requested: store.wipe_requested()?,
                 }
             }
             Request::Pull { max } => Response::Events {
@@ -530,6 +537,24 @@ mod tests {
         )
         .unwrap();
         responses(output)
+    }
+
+    #[test]
+    fn hello_asks_for_a_wipe_the_app_requested_until_the_extension_wipes() {
+        let mut store = Store::open_in_memory().unwrap();
+        let hello = json!({"v": 1, "type": "hello", "extensionVersion": "3.0.0"});
+        let out = run(&mut store, std::slice::from_ref(&hello));
+        assert_eq!(out[0]["wipeRequested"], false);
+        assert_eq!(store.extension_seen_at().unwrap(), Some(5_000));
+
+        store.wipe_all().unwrap();
+        let out = run(
+            &mut store,
+            &[hello.clone(), json!({"v": 1, "type": "wipe"})],
+        );
+        assert_eq!(out[0]["wipeRequested"], true);
+        assert_eq!(out[1]["type"], "wiped");
+        assert_eq!(run(&mut store, &[hello])[0]["wipeRequested"], false);
     }
 
     #[test]
