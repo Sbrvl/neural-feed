@@ -1,6 +1,6 @@
 import { CALIBRATION_CLIPS, median } from '../../baseline';
 import type { Relative } from '../../baseline';
-import type { StoredClip } from '../../db';
+import type { StoredClip } from '../../storage/db';
 import { groupSessions, sessionRelative, usualWindow } from '../../sessions';
 import type { SessionRecord } from '../../sessions';
 import { PLATFORM_LABEL, PROFILE_LABEL, formatWhen } from '../../ui/format';

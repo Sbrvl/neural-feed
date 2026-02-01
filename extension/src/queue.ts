@@ -1,7 +1,7 @@
 import { ApiError } from './api/client';
 import type { ApiErrorKind } from './api/client';
 import type { AnalysisResult } from './api/schema';
-import type { Database, PendingUpload } from './db';
+import type { Database, PendingUpload } from './storage/db';
 
 export interface UploadStore {
   all(): Promise<PendingUpload[]>;
