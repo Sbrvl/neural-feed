@@ -68,7 +68,8 @@ function Today({ data }: { data: TodayData }) {
   const { live, settings, day, ghost } = data;
   const tz = settings.timeZone;
   const [range, setRange] = useState<Range | null>(null);
-  const spans = live.spans;
+  // Nothing after now: a skewed clock must not draw the future.
+  const spans = clipSpans(live.spans, day.start, live.now);
   const whole = summarise(spans);
   const s = range ? summarise(clipSpans(spans, range.from, range.to)) : whole;
   const shown = useTween(Math.round(s.activeShare * 100));
