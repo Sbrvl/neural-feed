@@ -26,6 +26,8 @@ export class FakeHost implements NativePort {
   versions = { min: PROTOCOL_VERSION, max: PROTOCOL_VERSION };
   /** Whether the app's window is running, so a notification is shown now. */
   appRunning = true;
+  /** The user deleted everything in the app; cleared by the extension's `wipe`. */
+  wipeRequested = false;
   readonly notifications: Message[] = [];
   /** Random per store, like the app's; a new FakeHost is a reset app. */
   storeId = crypto.randomUUID();
@@ -125,6 +127,7 @@ export class FakeHost implements NativePort {
           appVersion: '0.0.0-test',
           minVersion: this.versions.min,
           maxVersion: this.versions.max,
+          wipeRequested: this.wipeRequested,
         };
       case 'pull':
         return {
@@ -194,6 +197,7 @@ export class FakeHost implements NativePort {
         this.config = null;
         this.sentRevision = null;
         this.storeId = crypto.randomUUID();
+        this.wipeRequested = false;
         return { type: 'wiped' };
       default:
         return { type: 'error', code: 'malformed', message: 'unknown request' };

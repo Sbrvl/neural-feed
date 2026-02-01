@@ -45,6 +45,8 @@ export const HostMessageSchema = z.discriminatedUnion('type', [
     appVersion: z.string(),
     minVersion: Count,
     maxVersion: Count,
+    // The user deleted everything in the app; older apps leave it out.
+    wipeRequested: z.boolean().optional(),
   }),
   // Each event is checked on its own (DesktopAppEventSchema), so one bad event drops alone.
   z.object({ type: z.literal('events'), events: z.array(z.unknown()).max(MAX_PULL) }),

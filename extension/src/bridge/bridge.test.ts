@@ -6,6 +6,7 @@ import { dayKey } from '@neuralfeed/core/time';
 import { createRollupScheduler, type RollupScheduler } from '../background/rollups';
 import { trackingSettings } from '../background/scopes';
 import { rulesItem, switchesItem } from '../focus/store';
+import { loadNudgeSettings } from '../nudges/store';
 import { openDatabase, type Database } from '../storage/db';
 import {
   attemptsItem,
@@ -62,10 +63,17 @@ interface Setup {
   /** Per connection, the lastError Chrome reports when its port closes. */
   lastError?: string;
   now?: () => number;
+  forgetLocal?: () => Promise<void>;
 }
 
 /** A bridge whose connections go to fresh fake hosts, or the given ones in turn. */
-function setup({ hosts = [], permission = true, lastError, now = () => NOW }: Setup = {}) {
+function setup({
+  hosts = [],
+  permission = true,
+  lastError,
+  now = () => NOW,
+  forgetLocal = () => Promise.resolve(),
+}: Setup = {}) {
   const opened: FakeHost[] = [];
   const bridge = createDesktopBridge({
     db: Promise.resolve(db),
@@ -82,6 +90,7 @@ function setup({ hosts = [], permission = true, lastError, now = () => NOW }: Se
     extensionVersion: '3.0.0',
     now,
     timeZone: () => Promise.resolve(TZ),
+    forgetLocal,
   });
   bridges.push(bridge);
   return { bridge, opened };
@@ -533,6 +542,22 @@ describe('config', () => {
     expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
   });
 
+  it('takes the Sunday readout and the evening wrap-up from the app', async () => {
+    const host = new FakeHost();
+    host.setConfig({
+      settings: { weeklyReadout: false, wrapUpAt: '21:30' },
+      siteRules: [],
+      featureBlocks: {},
+    });
+    const { bridge } = setup({ hosts: [host] });
+    await bridge.start();
+    await vi.waitFor(async () => {
+      expect(await loadNudgeSettings()).toMatchObject({ weeklyReadout: false, wrapUpAt: '21:30' });
+    });
+    await bridge.start();
+    expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
+  });
+
   it('keeps local settings the app sent invalid, and ignores invalid rules', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const host = new FakeHost();
@@ -744,6 +769,35 @@ describe('wipe', () => {
       'pull',
     ]);
     expect(await desktopWipePending.getValue()).toBe(false);
+  });
+
+  it("deletes this browser's copy when the user deleted everything in the app", async () => {
+    const host = new FakeHost();
+    host.wipeRequested = true;
+    const forgetLocal = vi.fn(() => Promise.resolve());
+    const { bridge } = setup({ hosts: [host], forgetLocal });
+    await bridge.start();
+    expect(forgetLocal).toHaveBeenCalledOnce();
+    expect(host.requests.slice(0, 3).map((request) => request.type)).toEqual([
+      'hello',
+      'wipe',
+      'pull',
+    ]);
+    expect(host.wipeRequested).toBe(false);
+
+    await bridge.start();
+    expect(forgetLocal).toHaveBeenCalledOnce();
+  });
+
+  it('asks again next session when deleting here failed', async () => {
+    const host = new FakeHost();
+    host.wipeRequested = true;
+    const forgetLocal = vi.fn(() => Promise.reject(new Error('quota')));
+    const { bridge } = setup({ hosts: [host], forgetLocal });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await bridge.start();
+    expect(host.requests.map((request) => request.type)).not.toContain('wipe');
+    expect(host.wipeRequested).toBe(true);
   });
 
   it('has nothing to do when this browser never synced with an app', async () => {
