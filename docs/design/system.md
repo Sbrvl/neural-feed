@@ -170,14 +170,15 @@ The script self-tests its CIEDE2000 against Sharma's reference pairs and exits 1
 Charts are hand-built SVG on `d3-scale` and `d3-shape` (D37), measured with `ResizeObserver`. Chart containers use `contain: inline-size` so a measured width can't feed back into its parent.
 
 - **Part of a whole is a single stacked bar,** never a pie or donut. Segments are separated by 2px gaps and labelled directly, by legend or inline.
-- **The day is a timeline.** One strip runs 08:00 to 04:00, with time away as the track. Days roll over at 04:00, so a 01:00 session belongs to the evening that started it. Bedtime is a dotted line. Today shows "now" as a labelled solid line.
-- **One series is ink.** Feed time, quick skips and the week trend are `--data-ink` on `--data-track`. A single highlighted day (the longest session) is ink; the others are paper.
+- **The day is a timeline.** A finished day runs 08:00 to 04:00, with time away as the track. Days roll over at 04:00, so a 01:00 session belongs to the evening that started it. Bedtime is a dotted line. **A day in progress uses one scale on every screen** (Today, the popup, the Mac panel, onboarding): it ends an hour past now or half an hour past bedtime, whichever is later, so the 23:00 line is always on it; the rest of the day to 04:00 is a stub. Today shows "now" as a labelled solid line.
+- **One series is ink.** Feed time, quick skips and the week trend are `--data-ink` on `--data-track`. **No exaggerated baselines:** a bar or area starts at zero; the week trend's scale is fitted to its values, so it is a line with no fill and both ends labelled with their figures. A single highlighted day (the longest session) is ink; the others are paper.
 - **Comparisons are ticks, not second bars.** Last week is a thin `--text-3` tick on each bar.
 - **Chosen for you** uses ink for suggested, a 45-degree hatch for sponsored and paper for followed or searched. It reads in greyscale.
 - **Axes are mono 11/12px in `--text-3`.** There are no gridlines and no y-axis on small multiples. Tick spacing adapts to width; labels that collide are dropped, never overlapped.
-- **One fill rule.** Categorical colour only where the category is the point (modes, topics, platforms). A single series, a ranking or a bar list is ink on track. Topics and Modes bar lists are ink with a swatch beside the label and a delta column.
+- **One fill rule.** Categorical colour only where the category is the point (modes, topics, platforms). A single series, a ranking or a bar list is ink on track. Topics and Modes bar lists are ink with a swatch beside the label and a delta column drawn like every other delta: a triangle and the amount.
 - **The typical day.** Behind Today's strip sits a 25% ghost of the typical day for this weekday, so "earlier than usual" reads without a second chart.
 - **Keyboard on strips.** Strips are a roving-tabindex list: arrows move span to span, Home and End jump, Up and Down change day on the week strips, Shift and the arrows select a stretch, Escape clears. Each span shows a tooltip such as "Create · github.com · 10:05–11:48 · 1 h 43 min".
+- **Day by hour.** After bedtime, an empty hour is a filled cell in the band tint of the hours chart above it, never an underline.
 - **Goal meter.** A 4px ink fill on a track, a 2×12 goal tick in `--text-3` that turns ink when met, and a label "47% · goal 40%".
 - **Axes always show 08:00** as the first tick, and the end of the window.
 - **Every chart has a text equivalent:** an `aria-label` sentence on the chart (`role="img"`) that names each value.
@@ -191,6 +192,7 @@ Charts are hand-built SVG on `d3-scale` and `d3-shape` (D37), measured with `Res
 ## 10a. Logos
 
 - **Platforms** use their real marks from Simple Icons (CC0, version 16.41.0), bundled as SVG paths in `brand-paths.ts`; nothing is fetched. Marks are monochrome by default and take the brand colour only where the platform is being identified: platform rows, feed insight cards and onboarding toggles. Charts never use brand colour.
+- **LinkedIn is the documented exception among the 6 platforms.** Simple Icons carries no official LinkedIn mark, and we don't draw one, so LinkedIn uses the neutral tile with the Social glyph (a speech bubble) on every screen: feeds, toggles, Limits, Today's list, the popup and the Mac app. The same glyph, always; never a letter "in".
 - **LinkedIn, Amazon, Slack and OpenAI** are not in Simple Icons (their owners asked for removal), so they get a neutral tile with their category's line glyph (a speech bubble for social, a bag for shopping, an envelope for communication, a sparkle for AI assistants). Never a letter: a letter reads as a broken image. Do not hand-draw their marks.
 - **Other sites** use Chrome's favicon cache: `chrome-extension://<id>/_favicon/?pageUrl=https://<domain>&size=32` with the `favicon` permission. It reads the local cache and makes no network request. A missing favicon falls back to the same neutral category-glyph tile.
 - **Tile sizes:** 20, 24 and 32px tiles with 12, 14 and 20px glyphs and 5, 6 and 8px radii. Light: sunken fill. Dark: raised fill with a 1px inset border, and near-black marks (X, TikTok, GitHub) switch to `--text` so they stay visible.
@@ -204,6 +206,8 @@ Charts are hand-built SVG on `d3-scale` and `d3-shape` (D37), measured with `Res
 - **Questions for nudges.** "20 minutes so far. Keep going?" offers two equal buttons, "I'm done" and "Keep going", plus "Don't ask again today".
 - **Privacy in one sentence, stating what is not kept.** "Only the domain is kept: never addresses, page titles or text."
 - Sentence case everywhere; no exclamation marks; numbers as digits; 24-hour times; "min" and "h"; en dash in ranges.
+- **Non-breaking spaces** join every number to its unit ("6 h 2 min", "30 s", "6 blocks", "3 pts"), so a figure never wraps; `minutes()` does it, and `check:data` fails on a plain space before a unit in the source.
+- **Period words.** The week in progress is "this week". A past week's pages (Week 50's readout, Feeds, Sites) call it "that week" and its comparison "the week before"; they never say "this week". First-week comparisons say "Comparisons start Monday".
 - **Errors say what happened, what wasn't lost and what to do.** "The browser's local database didn't answer. Nothing was lost, and tracking continues."
 
 ## 12. Definitions used on screen
@@ -213,14 +217,14 @@ Charts are hand-built SVG on `d3-scale` and `d3-shape` (D37), measured with `Res
 - **Focus timer.** A session you start (25, 50 or 90 min) that applies your site and app rules. It is never called a focus block.
 - **Switches per hour.** Changes between modes that last at least 30 seconds, per hour on screen. A typical day runs 6 to 12.
 - **Chosen for you.** The share of feed posts on screen that a platform suggested or promoted, rather than ones you followed or searched for. Feeds only.
-- **After bedtime.** Attended minutes after the bedtime set in Settings and before 04:00.
+- **After bedtime.** Feed time after the bedtime set in Settings (23:00) and before 04:00, as in the spec. The tile, the goal, its nudge, the suggestion and Settings all use these words; time in other sites after bedtime does not count.
 
 ## 12a. Focus tools (spec §15–16, D40–D43)
 
 - **Always on (D43).** Recording starts when the extension is on and runs whenever Chrome is open. There is no start button anywhere. The popup shows "Recording · on this device" with Pause; onboarding step 3 says so and offers the Mac companion for time outside Chrome (none, downloading, waiting, connected).
 - **Site rules.** Block, Limit (daily minutes) or Schedule (days and hours). Added from a dialog with domain autocomplete from your own sites, ranked by this week's time. Each rule can also apply while the focus timer runs; when all of them do, the section says so once instead of tagging every row. Feature switches name what they hide ("Hide Shorts"), so on always means hidden. At 390 a row's Edit and Remove sit behind a 44px More menu.
 - **Focus sessions** are a blocking control, not a recording control: 25, 50 or 90 minutes from the popup or the Focus timer panel at the top of Limits, both summarising what it blocks from one source (`TIMER_SCOPE`: "Blocks 4 sites, Reels, Shorts and X For you"), applying every rule marked for sessions, with a running state ("18 min left") and End now.
-- **Feature blocks (D41).** Per platform, with its mark: Instagram Reels and Explore; YouTube Shorts, Home feed and Comments; TikTok For You; X For you and Explore; Reddit Popular and All; LinkedIn Feed at URL level only, with a note that NeuralFeed never changes how LinkedIn looks. "Hide suggestions" switches sit under each platform.
+- **Feature blocks (D41).** Per platform, with its mark: Instagram Reels and Explore; YouTube Shorts, Home feed and Comments; TikTok For You; X For you and Explore; Reddit Popular and All; LinkedIn Feed at URL level only, with a note that NeuralFeed never changes how LinkedIn looks. "Hide suggestions" switches sit under each platform. While a feed has no Chrome access (Reddit since 11 Dec), its switches are disabled and shown off, with a "Needs access" badge linking to the feed.
 - **Block page.** Calm, names the rule ("x.com is paused until 12:00. Your weekday morning schedule, set on 30 Nov."), a 5-second breathing pause, then two equal buttons: Close tab and Open for 5 minutes. It shows how often you opened it this week and links to the rule. A feature block says what still works: "Reels are off. Your messages and posts still work."
 - **Limits, not Focus.** The tab that holds rules, feature switches and the timer is called Limits, so "focus" means only the automatic focus blocks and the timer you start.
 - **Effects are before and after, never cause.** "YouTube time was 36% lower in the 2 weeks after you hid Shorts than in the 2 weeks before", with the change date and "Before and after, not proof." Never "since", "fell because" or "thanks to".
@@ -236,6 +240,7 @@ Charts are hand-built SVG on `d3-scale` and `d3-shape` (D37), measured with `Res
 - **Copy rules.** Say what happened in minutes, modes and sites. No exclamation marks, emoji, streaks or badges. Nothing is sent for a missed day or a missed goal. Each notification can be turned off from itself.
 - **The week in progress is the default Week.** Week opens on 14 – 20 Dec "so far", compared with Monday to Saturday last week; the full readout of Week 50 is one link away and labelled "Last week" wherever its figures appear (Sites, Feeds, Limits).
 - **The first week starts on install.** Figures say "since Thursday"; the days before install are hatched and labelled "Not installed yet", never drawn as empty days. Pending comparisons read "Compared from Monday".
+- **Never suggest a goal you already have.** The suggestion is the feed with the most time that no goal or limit covers, capped 10 minutes a day under its average (Week 50: "Keep YouTube under 40 min a day").
 - **One suggested goal a week**, from the week's biggest change, which you can set or dismiss.
 - **Then and now** appears after four weeks: the first week against the last, side by side.
 - **Celebrate quietly.** A met goal turns its tick ink and pulses once.
@@ -253,20 +258,26 @@ The same tokens and components render in three places: the Mac app window, the e
 - **Settings.** Its own window, opened with ⌘,, in the system accent (blue by default) rather than the app's, with the zoom button disabled: a toolbar of five panes (General, Tracking, Feeds, Notifications, Privacy) and grouped forms with the label left and the control right, as in System Settings.
 - **Menu bar.** An 18pt template glyph (8 segments round a centre dot, filled clockwise from 12 for today's active share and outlined for the rest, one colour that macOS tints; solid segments and the dot keep it from reading as a spinner) is the only status item. Its panel is an NSPopover-style surface (system material, 10px radius), 360px wide: Active today with the ring, the day strip, Chrome / Apps / Feeds minutes, the focus timer (25, 50, 90 min, Start timer), and a native-style menu (Pause for 1 hour, Open NeuralFeed ⌘O, Settings… ⌘,, Quit ⌘Q).
 - **Notifications** come from NeuralFeed under its own icon and arrive with Chrome closed. The board shows only times before now, newest first; a future one (the 21:00 wrap-up) appears only as a labelled preview. Actions are at most two short words ("Open Today", "Done", "Snooze").
-- **App icon.** A paper squircle (superellipse, n = 5) with an 824px body in a 1024 canvas, today's ring at keylines 196 and 296, the feed mark in the centre, and the grid's built-in shadow (12px down, 14px blur, 28%). A dark variant swaps the paper for graphite and the arcs for their dark-band colours. Arcs use the palette's mode colours. At 16 and 32px it is a thicker ring (active share in Create, the rest as track) around one Learn-coloured dot, because the bars read as a menu icon at that size.
+- **App icon.** A paper squircle (superellipse, n = 5) with an 824px body in a 1024 canvas, today's ring at keylines 196 and 296, the feed mark in the centre, and the grid's built-in shadow (12px down, 14px blur, 28%). A dark variant swaps the paper for graphite and the arcs for their dark-band colours. Arcs use the palette's mode colours. At 16 and 32px it is a simplified drawing: no shadow, a body that fills more of the canvas with a one-pixel hairline edge, and a heavier ring (active share in Create, the rest as track) around one Learn-coloured dot, because the bars read as a menu icon at that size.
 - **First run** is three steps in a 640 x 680 window, the step dots centred above the buttons: (1) welcome, with Chrome as one optional row (add, waiting, connected); (2) what to record: the front app, open at login and the six feeds, every switch off; (3) what to be told: the Sunday readout on, the evening line off with its preview shown. Continue is never blocked. It ends on Open Today.
-- **Switches use the system accent** (blue by default) everywhere on the Mac, in the first run as in Settings; the app accent stays on buttons.
+- **One accent app-wide.** The Mac app's AccentColor follows the system accent (blue by default) on every control: buttons, switches, links, selection and focus rings, in the window, the first run and Settings. Indigo appears only where it is data.
+- **App rules are switches.** Each app during the focus timer is a switch named "Hide <app> during focus": on means hidden.
+- **First run step 2 waits for something to record:** Continue stays disabled, with "Turn on one thing to record" beside it, until the front-app switch or a feed is on.
 - **Respectful defaults.** Nothing is on that the person did not turn on, except the Sunday readout. Onboarding in Chrome preselects no scope; Continue waits, and says so, until one is chosen.
 - **Limits on the Mac** lead with apps: hidden apps come back when the timer ends.
 - **Apps during the focus timer.** Each desktop app is Hide or Allow while the timer runs. Hidden apps are hidden and their notifications wait, then come back when it ends. App icons are simulated in the prototype from Simple Icons marks on brand-coloured squircles (a neutral glyph tile when absent, such as Slack); the app shows the real icon from the system.
 
 ## 12d. One record behind every screen
 
+**Every week has its own log.** Week 50 is authored; this week's Monday to Friday are generated with a fixed seed in the habits of last week's days, under the rules that held; the first week is this week's Thursday, Friday and today. `check:data` fails when a day's row appears on two dates or two weeks quote the same most-focus day. **The focus total is the blocks' length,** never active time: short active stretches stay out (the Mac's 4-minute Notion stretch). When every active stretch is a block, Today's tile names the longest instead.
+
 Spans are merged into **stretches** before anything is counted: neighbouring spans in one mode, with under a minute between them, are one stretch, and a focus block is a stretch of 25 minutes or more, even across sites ("in Xcode and on figma.com"). Today, Week, notifications and nudges all count from the merged timeline.
 
 Every demo figure is derived from one event log in `data.ts` (the week's and today's spans, with posts and how they were chosen). `npm run check:data` (`scripts/check-data.ts`, also part of `npm run build`) fails the build when screens could disagree: focus time over site time, feed totals that differ between views, time recorded on a hidden feature, an always-blocked site or a paused feed, a schedule or limit broken after it was set, first-week figures that don't add up, a trend or notification that quotes another number, causal wording, or a claim about more weeks than were recorded. It also recomputes focus blocks independently per day, checks the focus-timer notification against the log minute by minute, rejects a goal on a site that has a limit, and requires every nudge sample to be backed by the log.
 
 ## 13. Components and states
+
+The error state keeps the page's normal column: the banner sits at the top of the same page as the cached readout, never wrapping a second page.
 
 Each lives on `#/system` in the prototype, in both themes.
 
