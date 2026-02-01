@@ -352,6 +352,54 @@ body {
   color: var(--danger);
   font-size: 12px;
 }
+/* Settings, Chrome and first run: paste an extension id, Connect. */
+.connect-chrome {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  text-align: start;
+}
+.welcome-chrome .connect-chrome {
+  grid-column: 1 / -1;
+}
+.connect-chrome-label {
+  font-size: 13px;
+}
+.connect-chrome-field {
+  display: flex;
+  gap: var(--space-2);
+}
+.connect-chrome-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: light-dark(#fff, rgb(255 255 255 / 0.08));
+  box-shadow: 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.25), rgb(255 255 255 / 0.18));
+  color: var(--text);
+  font:
+    12px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+.connect-chrome-input:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.connect-chrome-input[aria-invalid='true'] {
+  box-shadow: 0 0 0 1px var(--danger);
+}
+.connect-chrome-help {
+  color: var(--text-3);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.connect-chrome-done {
+  color: var(--text-2);
+  font-size: 12px;
+}
 
 /* ---------- Menu bar panel ---------- */
 /* 16 px inside on both sides in every state: no row, divider or shortcut reaches the edge. The

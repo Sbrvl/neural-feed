@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Dialog, Icon, Switch, type IconName } from '@neuralfeed/ui';
 import { api, configOf, errorMessage, type BrowserConfig, type SharedSettings } from '../api';
 import { chromeLink } from '../ChromeStatus';
+import { ConnectChrome } from '../ConnectChrome';
 import { useLive } from '../useLive';
 
 /**
@@ -244,27 +245,37 @@ function Chrome({ run }: { run: ReturnType<typeof useRun>['run'] }) {
   const seen = settings.extensionSeenAt;
   const link = chromeLink(seen, now);
   return (
-    <Group
-      title="Chrome"
-      foot="The extension hands this app minutes per site and mode, and your feed sessions. Chrome time is never counted twice."
-    >
-      <Row label="Chrome extension" note={`${link.text}. ${link.detail}`}>
-        {seen === null ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            icon="external"
-            onClick={() => {
-              run(api.openExtensionHelp);
-            }}
-          >
-            Get the extension
-          </Button>
-        ) : (
-          <Icon name="check" />
-        )}
-      </Row>
-    </Group>
+    <>
+      <Group
+        title="Chrome"
+        foot="The extension hands this app minutes per site and mode, and your feed sessions. Chrome time is never counted twice."
+      >
+        <Row label="Chrome extension" note={`${link.text}. ${link.detail}`}>
+          {seen === null ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="external"
+              onClick={() => {
+                run(api.openExtensionHelp);
+              }}
+            >
+              Get the extension
+            </Button>
+          ) : (
+            <Icon name="check" />
+          )}
+        </Row>
+      </Group>
+      <Group
+        title="Connect an extension"
+        foot="Chrome, Chrome Beta, Chrome Canary, Chromium, Brave and Edge each get the link when installed. Every ID you connect stays allowed."
+      >
+        <div className="mform-row">
+          <ConnectChrome savedId={settings.extensionId} />
+        </div>
+      </Group>
+    </>
   );
 }
 

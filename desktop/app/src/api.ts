@@ -141,6 +141,8 @@ export const api = {
   listApps: () => invoke<AppInfo[]>('list_apps'),
   appIcon: (bundleId: string) => invoke<string | null>('app_icon', { bundleId }),
   openExtensionHelp: () => invoke<null>('open_extension_help'),
+  /** Writes the browser link for this extension id; returns the browsers it went into. */
+  connectChrome: (extensionId: string) => invoke<string[]>('connect_chrome', { extensionId }),
   startFocus: (minutes: number) => invoke<number>('start_focus', { minutes }),
   stopFocus: () => invoke<null>('stop_focus'),
   browserConfig: () => invoke<(BrowserConfig & { revision: number }) | null>('browser_config'),
