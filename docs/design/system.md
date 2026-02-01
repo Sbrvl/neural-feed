@@ -191,8 +191,8 @@ Charts are hand-built SVG on `d3-scale` and `d3-shape` (D37), measured with `Res
 ## 10a. Logos
 
 - **Platforms** use their real marks from Simple Icons (CC0, version 16.41.0), bundled as SVG paths in `brand-paths.ts`; nothing is fetched. Marks are monochrome by default and take the brand colour only where the platform is being identified: platform rows, feed insight cards and onboarding toggles. Charts never use brand colour.
-- **LinkedIn, Amazon, Slack and OpenAI** are not in Simple Icons (their owners asked for removal), so they get the letter tile. Do not hand-draw them.
-- **Other sites** use Chrome's favicon cache: `chrome-extension://<id>/_favicon/?pageUrl=https://<domain>&size=32` with the `favicon` permission. It reads the local cache and makes no network request. A missing favicon falls back to a letter tile (the domain's first letter after www, app, mail, docs and similar prefixes).
+- **LinkedIn, Amazon, Slack and OpenAI** are not in Simple Icons (their owners asked for removal), so they get a neutral tile with their category's line glyph (a speech bubble for social, a bag for shopping, an envelope for communication, a sparkle for AI assistants). Never a letter: a letter reads as a broken image. Do not hand-draw their marks.
+- **Other sites** use Chrome's favicon cache: `chrome-extension://<id>/_favicon/?pageUrl=https://<domain>&size=32` with the `favicon` permission. It reads the local cache and makes no network request. A missing favicon falls back to the same neutral category-glyph tile.
 - **Tile sizes:** 20, 24 and 32px tiles with 12, 14 and 20px glyphs and 5, 6 and 8px radii. Light: sunken fill. Dark: raised fill with a 1px inset border, and near-black marks (X, TikTok, GitHub) switch to `--text` so they stay visible.
 - **Trademarks.** The marks belong to their owners and are used only to name the service the data comes from, never to suggest endorsement.
 
@@ -248,7 +248,7 @@ The same tokens and components render in three places: the Mac app window, the e
 - **Notifications** come from NeuralFeed under its own icon and arrive with Chrome closed. The board shows only times before now, newest first; a future one (the 21:00 wrap-up) appears only as a labelled preview. Actions are at most two short words ("Open Today", "Done", "Snooze").
 - **App icon.** A paper squircle (superellipse, n = 5) with an 824px body in a 1024 canvas, today's ring at keylines 196 and 296, the feed mark in the centre, and the grid's built-in shadow (12px down, 14px blur, 28%). A dark variant swaps the paper for graphite and the arcs for their dark-band colours. At 16 and 32px it is the ring alone, two thicker arcs and no bars, because the bars read as a menu icon at that size.
 - **First run** is six steps in a 640 x 600 window, the step dots centred above the buttons: welcome, add the Chrome extension (Continue stays disabled until Chrome connects; "Apps only for now" skips), connected, feeds, desktop tracking (front app and minutes only, open at login, no Accessibility or Screen Recording permission), and notifications with a preview. It ends on Open Today.
-- **Apps during the focus timer.** Each desktop app is Hide or Allow while the timer runs. Hidden apps are hidden and their notifications wait, then come back when it ends. App icons are simulated in the prototype from Simple Icons marks on brand-coloured squircles (letter tile when absent, such as Slack); the app shows the real icon from the system.
+- **Apps during the focus timer.** Each desktop app is Hide or Allow while the timer runs. Hidden apps are hidden and their notifications wait, then come back when it ends. App icons are simulated in the prototype from Simple Icons marks on brand-coloured squircles (a neutral glyph tile when absent, such as Slack); the app shows the real icon from the system.
 
 ## 13. Components and states
 
