@@ -11,7 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::recorder::Recorder;
 
 #[derive(Serialize)]
@@ -25,6 +25,8 @@ pub struct Today {
     focus_until: Option<i64>,
     /// Problems to show, such as a settings file that could not be used.
     notices: Vec<String>,
+    /// Running from the disk image or a translocated copy.
+    misplaced: bool,
 }
 
 #[tauri::command]
@@ -46,6 +48,7 @@ pub fn today(recorder: State<'_, Arc<Recorder>>, since: i64) -> AppResult<Today>
         paused_until,
         focus_until,
         notices: recorder.notices.clone(),
+        misplaced: recorder.misplaced,
     })
 }
 
@@ -86,7 +89,14 @@ pub fn get_settings(app: AppHandle, recorder: State<'_, Arc<Recorder>>) -> AppRe
 }
 
 #[tauri::command]
-pub fn set_launch_at_login(app: AppHandle, enabled: bool) -> AppResult<()> {
+pub fn set_launch_at_login(
+    app: AppHandle,
+    recorder: State<'_, Arc<Recorder>>,
+    enabled: bool,
+) -> AppResult<()> {
+    if enabled && recorder.misplaced {
+        return Err(AppError::Misplaced);
+    }
     let launcher = app.autolaunch();
     if enabled {
         launcher.enable()?
@@ -154,10 +164,16 @@ pub fn connect_chrome(
     recorder: State<'_, Arc<Recorder>>,
     extension_id: String,
 ) -> AppResult<Vec<&'static str>> {
+    if recorder.misplaced {
+        return Err(AppError::Misplaced);
+    }
     let extension_id = extension_id.trim().to_owned();
     let host = std::env::current_exe().map_err(neuralfeed_desktop_core::Error::from)?;
     let installed = manifest::install(&host, &extension_id)?;
-    recorder.update_settings(|s| s.extension_id = Some(extension_id))?;
+    recorder.update_settings(|s| {
+        s.extension_id = Some(extension_id);
+        s.registered_exe = Some(host);
+    })?;
     Ok(installed.into_iter().map(|item| item.browser).collect())
 }
 

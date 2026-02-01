@@ -1,7 +1,7 @@
 //! The companion's settings, a small JSON file in the data directory.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +22,8 @@ pub struct Settings {
     pub focus_until: Option<i64>,
     /// Launch at login was switched on at first run (D43). Kept so a later "off" is respected.
     pub launch_at_login_initialised: bool,
+    /// The executable path the login item and browser links were last registered with.
+    pub registered_exe: Option<PathBuf>,
 }
 
 impl Settings {
@@ -103,6 +105,9 @@ mod tests {
             distraction_apps: vec!["com.hnc.Discord".into()],
             focus_until: Some(20),
             launch_at_login_initialised: true,
+            registered_exe: Some(PathBuf::from(
+                "/Applications/NeuralFeed.app/Contents/MacOS/x",
+            )),
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path).unwrap(), settings);
