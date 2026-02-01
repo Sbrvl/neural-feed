@@ -225,6 +225,32 @@ async def test_rate_limit_answers_429_with_retry_after() -> None:
     assert 1 <= int(response.headers["Retry-After"]) <= 60
 
 
+async def test_decoding_is_admitted_only_up_to_the_queue_budget(
+    clips: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    release = asyncio.Event()
+
+    async def slow_prepare(*_: Any) -> Any:
+        await release.wait()
+        raise AssertionError("released")
+
+    monkeypatch.setattr("neuralfeed.api._prepare", slow_prepare)
+    clip = clips["av"].read_bytes()
+    async with serve_app(queue_size=1) as (client, app):
+        runtime = get_runtime_of(app)
+        held = [
+            asyncio.create_task(client.post("/v1/analyze", headers=AUTH, **upload(clip, name)))
+            for name in ("a", "b")
+        ]
+        await wait_until(lambda: runtime.admitted == 2)
+        rejected = await client.post("/v1/analyze", headers=AUTH, **upload(clip, "c"))
+        release.set()
+        await asyncio.gather(*held)
+    assert_error(rejected, 503, "queue_full")
+    assert rejected.headers["Retry-After"] == "30"
+    assert runtime.admitted == 0
+
+
 async def test_full_queue_answers_503_with_retry_after(clips: dict[str, Path]) -> None:
     backend = BlockingBackend(make_synthetic_atlas())
     clip = clips["av"].read_bytes()

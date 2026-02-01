@@ -24,8 +24,13 @@ WEBM_MAGIC: Final = b"\x1a\x45\xdf\xa3"
 TRANSCODE_TIMEOUT_S: Final = 120.0
 PROBE_TIMEOUT_S: Final = 15.0
 SAFE_INPUT: Final = ("-nostdin", "-protocol_whitelist", "file")
-# Only the codecs browsers record into WebM reach ffmpeg's decoders.
-WEBM_INPUT: Final = ("-f", "matroska", "-codec_whitelist", "vp8,vp9,av1,h264,opus,vorbis")
+# Only the codecs browsers record into WebM reach a decoder. The whitelist matches
+# decoder names, so it lists the native and library decoders ffmpeg may pick for each.
+WEBM_DECODERS: Final = (
+    "vp8", "libvpx", "vp9", "libvpx-vp9", "av1", "libdav1d", "libaom-av1",
+    "h264", "opus", "libopus", "vorbis", "libvorbis",
+)  # fmt: skip
+WEBM_INPUT: Final = ("-f", "matroska", "-codec_whitelist", ",".join(WEBM_DECODERS))
 
 
 class MediaError(Exception):
