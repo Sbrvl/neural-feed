@@ -1,72 +1,74 @@
 import { useState } from 'react';
+import { BASELINE_WINDOW } from '../../baseline';
 import { sendMessage } from '../../protocol';
-import type { SessionError, SessionState } from '../../session';
-import { PROFILE_LABEL, formatElapsed, formatPercent, formatRelative } from '../../ui/format';
-import { useNow, useSessionState, useSessionSummary } from '../../ui/hooks';
+import { readSession } from '../../sessions';
+import type { ErrorFix, SessionState } from '../../session';
+import { modeSetting } from '../../settings';
+import { useNow, useResults, useSessionState, useStored } from '../../ui/hooks';
+import { describeSession } from '../../ui/sentence';
+import { PopupView } from './PopupView';
 import './popup.css';
 
 function sessionIdOf(state: SessionState): string | null {
   return state.status === 'recording' ? state.sessionId : state.lastSessionId;
 }
 
-function FixAction({ error }: { error: SessionError }) {
-  if (error.fix === 'openOptions') {
-    return <button onClick={() => void browser.runtime.openOptionsPage()}>Open options</button>;
-  }
-  if (error.fix === 'reloadTab') {
-    return <button onClick={() => void browser.tabs.reload()}>Reload tab</button>;
-  }
-  return null;
+function fix(action: ErrorFix): void {
+  if (action === 'openOptions') void browser.runtime.openOptionsPage();
+  if (action === 'reloadTab') void browser.tabs.reload();
 }
 
 export function Popup() {
   const state = useSessionState();
-  const summary = useSessionSummary(state ? sessionIdOf(state) : null);
+  const mode = useStored(modeSetting);
+  const sessionId = state ? sessionIdOf(state) : null;
+  const [loaded] = useResults(
+    async (repo) => {
+      // After a browser restart the last session is no longer in session storage: use the newest.
+      const shown =
+        sessionId ?? (await repo.listRecent(1, await modeSetting.getValue()))[0]?.sessionId;
+      const clips = shown === undefined ? [] : await repo.listBySession(shown);
+      // "Your usual" comes from results of the same source as the session shown.
+      const source = clips[0]?.source ?? (await modeSetting.getValue());
+      return [clips, await repo.listRecent(BASELINE_WINDOW, source)] as const;
+    },
+    `${sessionId ?? ''}:${mode ?? ''}`,
+  );
   const now = useNow(state?.status === 'recording');
   const [busy, setBusy] = useState(false);
-  if (!state) return <main className="popup" aria-busy="true" />;
+  if (!state || !mode) return <main className="popup" aria-busy="true" />;
 
-  const recording = state.status === 'recording';
-  const last = summary?.clips.at(-1);
-  // Disabled until the background answers, so a double click cannot send a second start.
-  const toggle = () => {
-    setBusy(true);
-    const sent = recording
-      ? sendMessage('stopSession', { reason: 'user' })
-      : sendMessage('startSession');
-    void sent.finally(() => {
-      setBusy(false);
-    });
-  };
+  const reading =
+    loaded.status === 'ready'
+      ? (() => {
+          const { relative, deltas } = readSession(...loaded.value);
+          return { relative, sentence: describeSession(relative, deltas) };
+        })()
+      : null;
 
   return (
-    <main className="popup">
-      <h1>NeuralFeed</h1>
-      <p className="headline">{summary ? formatRelative(summary.relative) : '…'}</p>
-      {last && (
-        <p>
-          Last clip: {formatPercent(last.result.sensory_share)} predicted sensory share,{' '}
-          {PROFILE_LABEL[last.result.profile]}.
-        </p>
-      )}
-      <p className="note">Model estimate, not a measurement.</p>
-      {recording && (
-        <p className="recording" role="status">
-          Recording · {formatElapsed(now - state.startedAt)} · {state.clipCount} clips
-        </p>
-      )}
-      {state.error && (
-        <div className="error" role="alert">
-          <p>{state.error.message}</p>
-          <FixAction error={state.error} />
-        </div>
-      )}
-      <button className="primary" onClick={toggle} disabled={busy}>
-        {recording ? 'Stop session' : 'Start session'}
-      </button>
-      <button className="link" onClick={() => void browser.runtime.openOptionsPage()}>
-        Options
-      </button>
-    </main>
+    <PopupView
+      state={state}
+      mode={mode}
+      reading={reading}
+      now={now}
+      busy={busy}
+      onToggle={() => {
+        // Disabled until the background answers, so a double click cannot send a second start.
+        setBusy(true);
+        const sent =
+          state.status === 'recording'
+            ? sendMessage('stopSession', { reason: 'user' })
+            : sendMessage('startSession');
+        void sent.finally(() => {
+          setBusy(false);
+        });
+      }}
+      onFix={fix}
+      onOpenDashboard={() =>
+        void browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html') })
+      }
+      onOpenOptions={() => void browser.runtime.openOptionsPage()}
+    />
   );
 }
