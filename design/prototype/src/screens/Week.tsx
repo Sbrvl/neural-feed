@@ -460,10 +460,11 @@ function WeekSoFar() {
         <ModeBar minutesByMode={w.modes} />
       </section>
       <section className="tiles tiles-4" aria-label="More numbers so far">
-        <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(w.focusBlocks)} note={`${w.lastFocusBlocks} on Mon to Sat last week`} />
-        <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(w.switchesPerHour)} note={`${w.lastSwitchesPerHour} on Mon to Sat last week`} />
-        <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(w.chosen)} note={`${percent(w.lastChosen)} on Mon to Sat last week`} />
-        <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(w.afterBedtime)} note={`${minutes(w.lastAfterBedtime)} on Mon to Sat last week`} />
+        {/* The same footer as every comparing tile: a delta under the figure, here against the same days last week. */}
+        <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(w.focusBlocks)} delta={countDelta(w.focusBlocks, w.lastFocusBlocks, 'block', 'blocks')} context={vs} />
+        <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(w.switchesPerHour)} delta={countDelta(w.switchesPerHour, w.lastSwitchesPerHour, 'switch', 'switches')} context={vs} />
+        <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(w.chosen)} delta={shareDelta(w.chosen, w.lastChosen)} context={vs} />
+        <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(w.afterBedtime)} valueLabel={minutesSpoken(w.afterBedtime)} delta={minutesDelta(w.afterBedtime, w.lastAfterBedtime)} context={vs} />
       </section>
       <section className="section" aria-labelledby="days-sofar">
         <SectionHead id="days-sofar" title="Day by day" sub="08:00 to 04:00. Sunday is still to come." />
