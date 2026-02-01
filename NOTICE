@@ -1,0 +1,27 @@
+NeuralFeed
+Copyright (c) 2026 NeuralFeed contributors. Licensed under the MIT License (see LICENSE).
+
+This repository does not include or redistribute any model weights. The inference
+service downloads them at runtime from their official sources, under their own licenses:
+
+TRIBE v2 (Meta Platforms, Inc.)
+  Code: https://github.com/facebookresearch/tribev2
+  Weights: https://huggingface.co/facebook/tribev2
+  License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+  https://creativecommons.org/licenses/by-nc/4.0/
+  Any deployment that runs TRIBE v2 must therefore be non-commercial.
+
+  d'Ascoli, S., Rapin, J., Benchetrit, Y., Brooks, T., Begany, K., Raugel, J.,
+  Banville, H., King, J.-R. (2026). A foundation model of vision, audition, and
+  language for in-silico neuroscience. arXiv:2605.04326.
+
+Llama 3.2 (used by TRIBE v2 for text features)
+  Built with Llama. Llama 3.2 is licensed under the Llama 3.2 Community License,
+  Copyright (c) Meta Platforms, Inc. All Rights Reserved.
+  https://github.com/meta-llama/llama-models/blob/main/models/llama3_2/LICENSE
+  Access is gated: each operator needs their own approved Hugging Face token.
+
+V-JEPA 2 (Apache-2.0), DINOv2 (Apache-2.0) and w2v-BERT 2.0 (MIT) are loaded by TRIBE v2 under their own licenses.
+
+Brain atlases are fetched at runtime by nilearn from their original publishers
+(Schaefer et al. 2018; fsaverage, FreeSurfer). See docs/methodology.md for citations.

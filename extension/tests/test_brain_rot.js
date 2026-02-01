@@ -1,5 +1,5 @@
 // tests/test_brain_rot.js — Vitest unit tests for brain rot score logic
-// Run: cd tests && npm test
+// Run: cd extension/tests && npm test
 
 import { describe, it, expect } from 'vitest';
 
