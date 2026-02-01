@@ -392,9 +392,12 @@
   padding: var(--space-10);
   background: var(--bg);
 }
+/* 16 px inside on both sides in every state: no row, divider or shortcut reaches the edge. */
 .menupanel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
+  box-sizing: border-box;
   width: 360px;
   padding: var(--space-4);
   border-radius: 10px; /* NSPopover-style menu bar extra */
@@ -444,6 +447,7 @@
 }
 .menupanel-menu {
   display: grid;
+  /* Rows highlight 8 px from the panel edge; their text lines up with everything else at 16 px. */
   margin: 0 calc(-1 * var(--space-2));
   padding-top: var(--space-2);
   border-top: 0.5px solid var(--mac-hairline);
