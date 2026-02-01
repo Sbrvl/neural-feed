@@ -1,30 +1,45 @@
-body {
-  margin: 0;
-  font:
-    14px/1.5 system-ui,
-    sans-serif;
-}
-
 .options {
+  display: grid;
+  gap: var(--space-6);
   max-width: 560px;
-  margin: 32px auto;
-  padding: 0 16px;
+  margin: var(--space-12) auto;
+  padding: 0 var(--space-6);
 }
 
-fieldset {
+.options h1 {
+  font-size: var(--text-24);
+  font-weight: var(--weight-semibold);
+}
+
+.options form {
   display: grid;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: var(--space-6);
 }
 
-label {
+.options-group {
   display: grid;
-  gap: 4px;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: none;
 }
 
-label:has(input[type='radio']),
-label:has(input[type='checkbox']) {
+.options-group legend {
+  margin-bottom: var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-13);
+  font-weight: var(--weight-medium);
+}
+
+.consent {
   display: flex;
-  gap: 8px;
-  align-items: baseline;
+  gap: var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-13);
+}
+
+.options-save {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
 }
