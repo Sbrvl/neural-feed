@@ -164,30 +164,11 @@ If linking fails with `unknown architecture` in a `.tbd` file, your Command Line
 
 ### 4. Connect the two
 
-Chrome starts the Mac app as a native messaging host only if a manifest names the app and allows your extension's id. An unpacked extension's id depends on the folder it was loaded from, so do this once per install:
+Chrome starts the Mac app as a native messaging host only if a manifest names the app and allows your extension's id. The app writes it for you. An unpacked extension's id depends on the folder it was loaded from, so do this once per install:
 
-1. In `chrome://extensions`, with **Developer mode** on, copy the extension's id (32 letters).
-2. Write the manifest, with your id and the path of the app you built:
-
-   ```sh
-   EXT_ID=abcdefghijklmnopabcdefghijklmnop   # your extension's id
-   APP_BIN=/Applications/NeuralFeed.app/Contents/MacOS/neuralfeed-desktop
-   DIR="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-   mkdir -p "$DIR"
-   cat > "$DIR/com.neuralfeed.desktop.json" <<EOF
-   {
-     "name": "com.neuralfeed.desktop",
-     "description": "NeuralFeed desktop companion",
-     "path": "$APP_BIN",
-     "type": "stdio",
-     "allowed_origins": ["chrome-extension://$EXT_ID/"]
-   }
-   EOF
-   ```
-
-   The app's Settings has no field for the id yet, so this file is written by hand. Only the extension named in `allowed_origins` may start the host.
-
-3. In the extension's dashboard, open **Settings** and click **Connect the Mac app**, then allow the permission Chrome asks for.
+1. In the extension's dashboard, open **Settings**, click **Connect the Mac app** and allow the permission Chrome asks for. Click **Copy** next to the **Extension ID** it shows.
+2. In the Mac app, open **Settings** (Cmd+,), **Chrome**, paste the id in **Extension ID** and click **Connect**. (First run's Chrome step has the same field.) The app writes `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`, and the same file for Chrome Beta, Canary, Chromium, Brave and Edge when they are installed, and lists the browsers it went into. Each id you connect stays allowed, so a store build and an unpacked build can both connect.
+3. Reload the extension on `chrome://extensions`.
 
 Within 2 minutes the app's sidebar shows **Chrome connected**, and its window adds Chrome's sites and feed sessions next to your apps. The protocol and uninstall steps are in [docs/desktop.md](docs/desktop.md).
 
@@ -247,7 +228,6 @@ The spec sets budgets for every part (section 18 of the [spec](docs/superpowers/
 - No toolbar popup or onboarding in the extension: the icon opens the dashboard, and sites are granted from it.
 - The rollup rebuild budget (150 ms for a heavy day) is checked only in a Node benchmark so far; it isn't measured in Chrome yet.
 - The Mac app is unsigned and not notarised, so macOS warns on first open; there is no download, only a build from source.
-- Connecting the Mac app to Chrome needs the native messaging manifest written by hand (step 4 of the quickstart): the app's Settings has no field for the extension id.
 - No Chrome Web Store listing.
 - Topics are English only, and feed detection breaks when a platform changes its page; each platform's adapter is one folder with fixture tests.
 - Windows and Linux builds of the app compile but record nothing.
