@@ -78,8 +78,11 @@ impl Recorder {
         Ok(settings.clone())
     }
 
-    /// Samples forever on the calling thread.
+    /// Samples forever on the calling thread, at a QoS that lets macOS coalesce its wake-ups.
     pub fn run(&self, app: &AppHandle) {
+        if !platform::tolerate_timer_slack() {
+            tracing::warn!("could not lower the sampler's QoS; its wake-ups won't be coalesced");
+        }
         let mut ticks = 0u32;
         let mut focusing = false;
         loop {

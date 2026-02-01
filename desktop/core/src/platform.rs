@@ -168,6 +168,21 @@ mod imp {
         })
     }
 
+    unsafe extern "C" {
+        fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
+    }
+
+    /// QOS_CLASS_UTILITY from <sys/qos.h>.
+    pub const QOS_CLASS_UTILITY: u32 = 0x11;
+
+    /// Runs the calling thread at utility QoS. macOS then gives its timers a tolerance and
+    /// coalesces their wake-ups with other work, so a once-a-second sampler costs less energy
+    /// (spec section 18). Returns false when the system refused.
+    pub fn tolerate_timer_slack() -> bool {
+        // SAFETY: changes only the calling thread's QoS; the arguments are valid constants.
+        unsafe { pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0) == 0 }
+    }
+
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
         fn CGEventSourceSecondsSinceLastEventType(state_id: i32, event_type: u32) -> f64;
@@ -206,6 +221,10 @@ mod imp {
 
     pub fn prevent_app_nap() {}
 
+    pub fn tolerate_timer_slack() -> bool {
+        true
+    }
+
     pub fn watch_system(_on_event: impl Fn(crate::system::SystemEvent) + Send + Sync + 'static) {}
 
     pub fn running_apps() -> Vec<RunningApp> {
@@ -223,7 +242,7 @@ mod imp {
 
 pub use imp::{
     display_sleep_prevented, frontmost_bundle_id, frontmost_is_this_app, hide_apps, idle_seconds,
-    prevent_app_nap, running_apps, watch_system,
+    prevent_app_nap, running_apps, tolerate_timer_slack, watch_system,
 };
 
 #[cfg(test)]
@@ -237,5 +256,28 @@ mod tests {
         assert!(idle_seconds() >= 0.0);
         let _ = display_sleep_prevented();
         let _ = running_apps();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn timer_slack_puts_the_thread_at_utility_qos() {
+        unsafe extern "C" {
+            fn pthread_self() -> *mut std::ffi::c_void;
+            fn pthread_get_qos_class_np(
+                thread: *mut std::ffi::c_void,
+                qos_class: *mut u32,
+                relative_priority: *mut i32,
+            ) -> i32;
+        }
+        let qos = std::thread::spawn(|| {
+            assert!(tolerate_timer_slack());
+            let (mut class, mut relative) = (0u32, 0i32);
+            // SAFETY: queries the current thread with valid out pointers.
+            let code =
+                unsafe { pthread_get_qos_class_np(pthread_self(), &mut class, &mut relative) };
+            (code, class)
+        })
+        .join();
+        assert!(matches!(qos, Ok((0, imp::QOS_CLASS_UTILITY))));
     }
 }
