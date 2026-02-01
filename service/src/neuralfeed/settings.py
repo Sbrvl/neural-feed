@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Annotated, Literal
 
 from limits import parse
@@ -24,7 +23,6 @@ class Settings(BaseSettings):
     queue_size: Annotated[int, Field(gt=0)] = 4
     cache_ttl_s: Annotated[int, Field(ge=0)] = 3600
     cache_max_entries: Annotated[int, Field(ge=0)] = 256
-    atlas_dir: Path = Path("/tmp/neuralfeed-atlas")  # noqa: S108 - cache of public atlas files
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     debug: bool = False
 
