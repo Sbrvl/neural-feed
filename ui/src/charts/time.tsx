@@ -4,9 +4,9 @@ import { arc, area, curveLinear, line } from 'd3-shape';
 import { DAY_ROLLOVER_HOUR } from '@neuralfeed/core/time';
 import { hourLabel, share } from '../format';
 import { modeColor, type DaySpan } from '../modes';
+import type { FeedDay } from './daytime';
 import { grow, useWidth, WEEKDAYS } from './useWidth';
 
-const DAY_MINUTES = 1440;
 const toMinutes = (ms: number) => Math.round(ms / 60_000);
 
 /** A rollup's msByHour (local hours 0 to 23) reordered to start at the 04:00 rollover. */
@@ -222,11 +222,13 @@ export function Sparkline({
 
 /** Today's modes as a ring, clockwise from 04:00; "now" is a dot where the day has reached. */
 export function ModeRing({
+  day,
   spans,
   size = 32,
   stroke = 4,
   now,
 }: {
+  day: FeedDay;
   spans: readonly DaySpan[];
   size?: number;
   stroke?: number;
@@ -234,12 +236,13 @@ export function ModeRing({
 }) {
   const r = (size - stroke) / 2;
   const c = size / 2;
-  const turn = (minute: number) => (minute / DAY_MINUTES) * Math.PI * 2;
+  const turn = (t: number) => ((t - day.start) / (day.end - day.start)) * Math.PI * 2;
   const arcFor = arc<DaySpan>()
     .innerRadius(r - stroke / 2)
     .outerRadius(r + stroke / 2)
     .startAngle((s) => turn(s.start))
-    .endAngle((s) => turn(Math.max(s.start + 4, s.end)))
+    // At least 4 minutes of arc, so a short stretch still shows.
+    .endAngle((s) => turn(Math.max(s.start + 240_000, s.end)))
     .padAngle(0.012);
   return (
     <svg
