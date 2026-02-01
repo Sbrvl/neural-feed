@@ -51,3 +51,14 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
 export function formatWhen(timestamp: number): string {
   return dateTime.format(timestamp);
 }
+
+const day = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
+
+/** "Fri 18 Dec", without the commas some locales add. */
+export function formatDay(timestamp: number): string {
+  return day.format(timestamp).replaceAll(',', '');
+}
