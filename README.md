@@ -5,6 +5,10 @@
 <p align="center"><b>See where your attention goes on your computer, and take it back. Recorded on your device, never sent anywhere.</b></p>
 
 <p align="center">
+  <a href="https://github.com/Sbrvl/neural-feed/actions/workflows/extension.yml"><img alt="extension CI" src="https://github.com/Sbrvl/neural-feed/actions/workflows/extension.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Sbrvl/neural-feed/actions/workflows/ui.yml"><img alt="ui CI" src="https://github.com/Sbrvl/neural-feed/actions/workflows/ui.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Sbrvl/neural-feed/actions/workflows/desktop.yml"><img alt="desktop CI" src="https://github.com/Sbrvl/neural-feed/actions/workflows/desktop.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Sbrvl/neural-feed/actions/workflows/gitleaks.yml"><img alt="gitleaks CI" src="https://github.com/Sbrvl/neural-feed/actions/workflows/gitleaks.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="Platforms: macOS and Chrome MV3" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Chrome%20MV3-lightgrey">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6">
