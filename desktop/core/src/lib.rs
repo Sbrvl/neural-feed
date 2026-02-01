@@ -11,9 +11,9 @@ pub mod model;
 pub mod native;
 pub mod paths;
 pub mod platform;
-pub mod queue;
 pub mod session;
 pub mod settings;
+pub mod store;
 
 pub use error::{Error, Result};
 

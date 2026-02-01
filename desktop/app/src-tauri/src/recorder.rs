@@ -1,4 +1,4 @@
-//! The recording loop: one sample a second, closed spans into the queue. It runs whether or not
+//! The recording loop: one sample a second, closed spans into the store. It runs whether or not
 //! Chrome is open (D43); the queue holds events until the extension acknowledges them.
 
 use std::collections::HashSet;
@@ -7,9 +7,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use neuralfeed_desktop_core::catalogue::Catalogue;
-use neuralfeed_desktop_core::queue::Queue;
 use neuralfeed_desktop_core::session::{self, Sample, Sessionizer};
 use neuralfeed_desktop_core::settings::Settings;
+use neuralfeed_desktop_core::store::Store;
 use neuralfeed_desktop_core::{now_ms, paths, platform};
 
 use crate::error::AppResult;
@@ -19,7 +19,7 @@ const PRUNE_EVERY_TICKS: u32 = 3_600;
 
 /// Everything the recorder and the commands share.
 pub struct Recorder {
-    pub queue: Mutex<Queue>,
+    pub store: Mutex<Store>,
     pub settings: Mutex<Settings>,
     pub settings_path: PathBuf,
     pub catalogue: Catalogue,
@@ -30,7 +30,7 @@ impl Recorder {
     pub fn open() -> AppResult<Self> {
         let settings_path = paths::settings_path()?;
         Ok(Self {
-            queue: Mutex::new(Queue::open(&paths::queue_path()?)?),
+            store: Mutex::new(Store::open(&paths::db_path()?)?),
             settings: Mutex::new(Settings::load(&settings_path)?),
             settings_path,
             catalogue: Catalogue::load(&paths::overrides_path()?)?,
@@ -65,7 +65,7 @@ impl Recorder {
     }
 
     fn prune(&self) -> AppResult<usize> {
-        Ok(self.queue.lock()?.prune(now_ms())?)
+        Ok(self.store.lock()?.prune(now_ms())?)
     }
 
     fn tick(&self) -> AppResult<()> {
@@ -103,7 +103,7 @@ impl Recorder {
         closed: Option<neuralfeed_desktop_core::model::DesktopAppEvent>,
     ) -> AppResult<()> {
         if let Some(event) = closed {
-            self.queue.lock()?.push(&event)?;
+            self.store.lock()?.push(&event)?;
             tracing::debug!(mode = ?event.mode, ms = event.ended_at - event.started_at, "queued a span");
         }
         Ok(())
