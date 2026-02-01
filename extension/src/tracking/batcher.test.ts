@@ -93,14 +93,6 @@ describe('batcher', () => {
     expect(sent[2]?.final).toBeUndefined();
   });
 
-  it('drops malformed events instead of poisoning the batch', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    batcher.push({ type: 'page', id: '', state: 'feed', surfaceSource: 'suggested', at: 1 });
-    batcher.flush();
-    expect(sent).toEqual([]);
-    expect(warn).toHaveBeenCalledOnce();
-  });
-
   it('resends a failed batch with the same id, then gives up and logs it', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const attempts: Batch[] = [];

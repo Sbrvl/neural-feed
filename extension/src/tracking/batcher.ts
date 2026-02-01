@@ -1,11 +1,5 @@
-import {
-  BATCH_FLUSH_MS,
-  BATCH_MAX_EVENTS,
-  ContentEventSchema,
-  type Batch,
-  type BatchScope,
-  type ContentEvent,
-} from '@neuralfeed/core/domain';
+import type { Batch, BatchScope, ContentEvent } from '@neuralfeed/core/domain';
+import { BATCH_FLUSH_MS, BATCH_MAX_EVENTS } from '@neuralfeed/core/constants';
 
 /** A batch the background didn't take is sent again with the next flushes, this many times in all. */
 export const MAX_SEND_ATTEMPTS = 3;
@@ -78,13 +72,8 @@ export function createBatcher(deps: BatcherDeps): Batcher {
 
   return {
     push(event) {
-      // One malformed event would make the background reject the whole batch.
-      const parsed = ContentEventSchema.safeParse(event);
-      if (!parsed.success) {
-        console.warn(`NeuralFeed dropped a malformed ${event.type} event`, parsed.error.issues);
-        return;
-      }
-      waiting.push(parsed.data);
+      // Validated by ingest, which drops malformed events one by one: zod stays out of the page.
+      waiting.push(event);
       if (waiting.length >= BATCH_MAX_EVENTS) flush();
     },
     flush,

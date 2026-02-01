@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 import { MAX_CLOCK_SKEW_MS, RAW_RETENTION_MS } from '@neuralfeed/core/domain';
 import { IngestRejected, validateBatch } from './ingest';
@@ -51,17 +51,29 @@ describe('validateBatch', () => {
     expect(() => ingest(forged, 'https://youtube.com.evil.example/', NOW)).toThrow(IngestRejected);
   });
 
-  it('rejects web activity naming another domain or a subdomain', () => {
+  it('rejects web activity naming another domain', () => {
     expect(() =>
       ingest(batch('web', [activity('chase.com')]), 'https://example.com/', NOW),
     ).toThrow(IngestRejected);
     expect(() =>
-      ingest(
-        batch('web', [activity('acme-secret-project.slack.com')]),
-        'https://acme-secret-project.slack.com/',
-        NOW,
-      ),
+      ingest(batch('web', [activity('evil.example')]), 'https://example.com/', NOW),
     ).toThrow(IngestRejected);
+  });
+
+  it('reduces the page host the content script sends to its registrable domain', () => {
+    const parsed = validateBatch(
+      batch('web', [activity('acme-secret-project.slack.com')]),
+      'https://acme-secret-project.slack.com/',
+      NOW,
+    );
+    expect(parsed.events[0]).toMatchObject({ type: 'activity', domain: 'slack.com' });
+  });
+
+  it('drops malformed events but keeps the rest of the batch', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const mixed = batch('youtube', [page(), { ...page(NOW - 2_000), id: '' }]);
+    expect(ingest(mixed, 'https://www.youtube.com/', NOW)).toEqual({ accepted: 1 });
+    expect(warn).toHaveBeenCalledOnce();
   });
 
   it('rejects batches without a sending page or from an IP', () => {

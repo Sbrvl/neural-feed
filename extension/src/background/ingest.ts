@@ -1,6 +1,7 @@
 import { storage } from '@wxt-dev/storage';
 import {
   BatchSchema,
+  ContentEventSchema,
   eventSpan,
   MAX_CLOCK_SKEW_MS,
   RAW_RETENTION_MS,
@@ -11,7 +12,7 @@ import {
   type ImpressionEvent,
   type TopicId,
 } from '@neuralfeed/core/domain';
-import { isRegistrableDomain, platformForHost, registrableDomain } from '@neuralfeed/core/hosts';
+import { platformForHost, registrableDomain } from '@neuralfeed/core/hosts';
 import { UNCLASSIFIED } from '@neuralfeed/core/taxonomy';
 import type { Database } from '../storage/db';
 import type { AttendedTimeSink } from '../focus/usage';
@@ -29,13 +30,28 @@ export class IngestRejected extends Error {
 }
 
 /**
+ * Drops events that fail ContentEventSchema, with a warning, so one malformed event can't make
+ * the whole batch fail. The content script doesn't validate: zod would blow its size budget.
+ */
+function wellFormedEvents(data: unknown): unknown {
+  if (typeof data !== 'object' || data === null || !('events' in data)) return data;
+  const { events } = data;
+  if (!Array.isArray(events)) return data;
+  const kept = events.filter((event: unknown) => ContentEventSchema.safeParse(event).success);
+  if (kept.length < events.length)
+    console.warn(`NeuralFeed dropped ${events.length - kept.length} malformed events`);
+  return { ...data, events: kept };
+}
+
+/**
  * Validates a batch from a content script, which is untrusted input: its shape (BatchSchema),
- * that its scope and every activity domain match the registrable domain of the sending page, and
- * that its times are neither in the future nor older than raw-event retention. Returns the parsed
- * batch; callers store only this parsed output, never `data` itself, so unknown fields are dropped.
+ * that its scope matches the sending page and every activity host is within the page's
+ * registrable domain, and that its times are neither in the future nor older than raw-event
+ * retention. Returns the parsed batch with each activity host reduced to that registrable domain
+ * (D34); callers store only this parsed output, never `data` itself, so unknown fields are dropped.
  */
 export function validateBatch(data: unknown, senderUrl: string | undefined, now: number): Batch {
-  const batch = BatchSchema.parse(data);
+  const batch = BatchSchema.parse(wellFormedEvents(data));
   const host = senderUrl === undefined ? undefined : URL.parse(senderUrl)?.hostname;
   if (host === undefined) throw new IngestRejected('The batch came from no page.');
   const pageDomain = registrableDomain(host);
@@ -51,13 +67,15 @@ export function validateBatch(data: unknown, senderUrl: string | undefined, now:
     if (to > now + MAX_CLOCK_SKEW_MS) throw new IngestRejected('An event is in the future.');
     if (from < now - RAW_RETENTION_MS)
       throw new IngestRejected('An event is older than retention.');
-    if (
-      event.type === 'activity' &&
-      (event.domain !== pageDomain || !isRegistrableDomain(event.domain))
-    )
+    if (event.type === 'activity' && registrableDomain(event.domain) !== pageDomain)
       throw new IngestRejected(`Activity for ${event.domain} came from ${host}.`);
   }
-  return batch;
+  return {
+    ...batch,
+    events: batch.events.map((event) =>
+      event.type === 'activity' ? { ...event, domain: pageDomain } : event,
+    ),
+  };
 }
 
 /** A serialised batch longer than this is refused before parsing: 50 events with 500-char texts fit well within it. */

@@ -1,13 +1,11 @@
 import type { PlatformAdapter } from '../adapters/types';
+import type { ItemKey, PageEvent, Source } from '@neuralfeed/core/domain';
 import {
+  isDomainName,
   LONGFORM_MIN_WORDS,
   MAX_EVENT_SEGMENTS,
   MAX_TEXT_CHARS,
-  type ItemKey,
-  type PageEvent,
-  type Source,
-} from '@neuralfeed/core/domain';
-import { registrableDomain } from '@neuralfeed/core/hosts';
+} from '@neuralfeed/core/constants';
 import { createActivityMonitor, watchedVideoInView, type ActivityMonitor } from './activity';
 import { createItemIndex, pickFocal, type ItemIndex } from './focal';
 import { createModeLedger, decideMode } from './modes';
@@ -97,7 +95,10 @@ class Tracker implements AttentionTracker {
     if (view === null) throw new Error('The attention tracker needs a document with a window.');
     this.view = view;
     this.adapter = deps.adapter;
-    this.domain = registrableDomain(view.location.hostname);
+    // The host, not its registrable domain: the Public Suffix List stays out of the page and
+    // ingest reduces the host to it (spec section 18).
+    const host = view.location.hostname.replace(/\.$/, '');
+    this.domain = isDomainName(host) ? host : null;
     this.page = newPage(view.location.href, this.doc.documentElement.scrollHeight);
   }
 

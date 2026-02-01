@@ -286,7 +286,8 @@ describe('attention tracker modes', () => {
     const activity = ofType(p.events, 'activity');
     expect(p.modeTotals().create).toBe(2_000);
     expect(activity.reduce((sum, e) => sum + e.keystrokeCount, 0)).toBe(TYPING_MIN_KEYSTROKES);
-    expect(activity[0]?.domain).toBe('example.com');
+    // The page host; ingest reduces it to the registrable domain.
+    expect(activity[0]?.domain).toBe('docs.example.com');
     expect(ofType(p.events, 'page')).toEqual([]);
   });
 

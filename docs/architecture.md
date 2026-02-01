@@ -15,7 +15,7 @@ NeuralFeed 3 (see `docs/superpowers/specs/2026-12-19-attention-diet-design.md`, 
 
 | Module | Owns | May import |
 |---|---|---|
-| `packages/core/` (`@neuralfeed/core`) | `domain.ts` (zod schemas and types for items, impressions, sessions, visits, daily rollups, content events and desktop app events), `hosts.ts` (platform origins, registrable domains), `time.ts` (day keys and `dayStart` with the 04:00 rollover), `taxonomy.ts` (24 topics), `metrics/types.ts` (the five headline numbers and the Feeds drill-down) | `zod` and itself |
+| `packages/core/` (`@neuralfeed/core`) | `domain.ts` (zod schemas and types for items, impressions, sessions, visits, daily rollups, content events and desktop app events), `constants.ts` (the limits, platform list, domain pattern and handle hash the content script needs, with no zod), `hosts.ts` (platform origins, registrable domains), `time.ts` (day keys and `dayStart` with the 04:00 rollover), `taxonomy.ts` (24 topics), `metrics/types.ts` (the five headline numbers and the Feeds drill-down) | `zod` and itself |
 | `src/adapters/` | `PlatformAdapter`: reads one feed platform's DOM. No timers, observers or page changes. | `core` |
 | `src/tracking/` | `AttentionTracker`: the content-side timers and observers that drive an adapter (none on other sites) and emit `ContentEvent`s | `core`, `adapters` |
 | `src/storage/` | `db.ts`: IndexedDB version 4 (`items`, `impressions`, `sessions`, `visits`, `batches`, `daily`); version 4 deleted the v2 lens stores `clips` and `uploads` with their data | `core` |
@@ -27,7 +27,8 @@ NeuralFeed 3 (see `docs/superpowers/specs/2026-12-19-attention-diet-design.md`, 
 
 **Ingest.** `validateBatch` parses the batch with `BatchSchema`, then checks it against the sending page and the background clock:
 - a platform batch must come from one of that platform's hosts;
-- every activity domain must equal the page's registrable domain;
+- every activity host (the content script sends the page host, keeping the Public Suffix List out of the page) must reduce to the page's registrable domain, which is what gets stored;
+- a malformed event is dropped on its own, so it can't sink the rest of its batch;
 - no event may be ahead of the clock (more than 5 minutes) or older than the 30-day retention.
 
 Ingest stores only the parsed output, never the raw message. Sensitive categories (banking, health, adult) are dropped before storage unless the user opts in. Item and long-form text is classified in memory and dropped.
