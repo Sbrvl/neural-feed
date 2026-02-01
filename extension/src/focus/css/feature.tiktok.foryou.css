@@ -1,0 +1,4 @@
+[data-e2e='nav-foryou'],
+a[href='/foryou'] {
+  display: none !important;
+}
