@@ -87,6 +87,11 @@ export function openPage(options: PageOptions): Page {
   const layout = new WeakMap<Element, { top: number; height: number; width: number }>();
   setProperty(window, 'innerHeight', () => options.viewportHeight ?? 1_000);
   setProperty(window, 'innerWidth', () => VIEWPORT_WIDTH);
+  // happy-dom's own idle callback runs on real timers.
+  Object.defineProperty(window, 'requestIdleCallback', {
+    configurable: true,
+    value: (callback: () => void) => setTimeout(callback, 0),
+  });
   setProperty(window, 'scrollY', () => scrollY);
   setProperty(document, 'visibilityState', () => (visible ? 'visible' : 'hidden'));
   setProperty(document.documentElement, 'scrollHeight', () => pageHeight);

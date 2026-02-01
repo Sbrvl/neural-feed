@@ -1,5 +1,7 @@
 import { isProbablyReaderable, Readability } from '@mozilla/readability';
 import { LONGFORM_MIN_WORDS, MAX_TEXT_CHARS, type Category } from '../core/domain';
+/** Pages with more elements than this are not measured: cloning them would stall the page. */
+export const MAX_MEASURED_ELEMENTS = 15_000;
 /** Scrolling slower than this, averaged over READING_WINDOW_MS, is consistent with reading. */
 export const READING_MAX_PX_PER_S = 120;
 export const READING_WINDOW_MS = 30_000;
@@ -16,9 +18,10 @@ const countWords = (text: string) => text.match(/\S+/g)?.length ?? 0;
 
 /**
  * Measures the page's main content with Readability, on a copy so the page is never changed.
- * Pages Readability judges unreadable (apps, feeds) have no main content.
+ * Pages Readability judges unreadable (apps, feeds), and very large pages, have no main content.
  */
 export function measureReading(doc: Document): ReadingMeasure {
+  if (doc.getElementsByTagName('*').length > MAX_MEASURED_ELEMENTS) return { words: 0 };
   const ogType = doc.querySelector('meta[property="og:type"]')?.getAttribute('content') ?? '';
   const text = isProbablyReaderable(doc)
     ? (new Readability(doc.cloneNode(true) as Document).parse()?.textContent ?? '')
