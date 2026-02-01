@@ -1,0 +1,7 @@
+/* Hide recommendations on Instagram: Reels and Explore links, suggested accounts and posts. */
+a[href='/reels/'],
+a[href='/explore/'],
+div:has(> a[href='/explore/people/']),
+article:has(a[href^='/explore/people/']) {
+  display: none !important;
+}
