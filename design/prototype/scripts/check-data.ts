@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as d from '../src/data.ts';
+import { minutes } from '../src/format.ts';
 
 const failures: string[] = [];
 const check = (ok: boolean, what: string) => {
@@ -103,6 +104,42 @@ for (const [scope, w] of [['browser', d.DAYWEEK], ['mac', d.MAC_DAYWEEK]] as con
 check(d.MAC_DAYWEEK.switchesByDay.join() !== d.DAYWEEK.switchesByDay.join(), 'Mac: the switches sparkline is the browser one');
 check(sum(d.DESKTOP_APPS.map((a) => a.minutes)) === d.MAC_DAYWEEK.attended - d.DAYWEEK.attended, 'Mac: app minutes do not add up to the Mac week less Chrome');
 check(d.MAC_TODAY.browser + d.MAC_TODAY.apps === d.MAC_TODAY.total, 'Mac: Chrome plus apps is not the day');
+
+// Focus blocks and stretches, recomputed here from the merged timeline the core builds: neighbouring
+// spans in the same mode join, across sites and apps, when under 60 s apart (a gap of 0 in whole minutes).
+const ACTIVE = new Set(d.MODES.filter((m) => m.active).map((m) => m.id));
+const merge = (spans: d.Span[]) => {
+  const out: { start: number; end: number; mode: d.Mode; sites: string[] }[] = [];
+  for (const s of [...spans].sort((a, b) => a.start - b.start)) {
+    const last = out.at(-1);
+    if (last && last.mode === s.mode && s.start === last.end) { last.end = s.end; if (!last.sites.includes(s.site)) last.sites.push(s.site); }
+    else out.push({ start: s.start, end: s.end, mode: s.mode, sites: [s.site] });
+  }
+  return out;
+};
+const blocksOf = (spans: d.Span[]) => merge(spans).filter((s) => ACTIVE.has(s.mode) && s.end - s.start >= 25);
+const place = (sites: string[]) => sites.map((s) => (s.includes('.') ? 'on ' : 'in ') + s).join(' and ');
+for (const [scope, days, w, today] of [['browser', d.WEEK_DAYS, d.DAYWEEK, d.TODAY_SPANS], ['mac', d.MAC_WEEK_DAYS, d.MAC_DAYWEEK, d.MAC_TODAY_SPANS]] as const) {
+  days.forEach((day, i) => check(d.summarise(day).focusBlocks === blocksOf(day).length, `${scope}: ${d.DAYS[i]} shows ${d.summarise(day).focusBlocks} focus blocks, the merged timeline has ${blocksOf(day).length}`));
+  check(w.focusBlocks === sum(days.map((x) => blocksOf(x).length)), `${scope}: Week shows ${w.focusBlocks} focus blocks, the merged timeline has ${sum(days.map((x) => blocksOf(x).length))}`);
+  check(w.longestFocus === Math.max(...days.flatMap((x) => blocksOf(x).map(len))), `${scope}: the week's longest focus block differs from the merged timeline`);
+  const blocks = blocksOf(today);
+  const longest = merge(today).sort((a, b) => len(b) - len(a))[0]!;
+  const s = d.summarise(today);
+  check(s.focusBlocks === blocks.length, `${scope}: Today shows ${s.focusBlocks} focus blocks, the merged timeline has ${blocks.length}`);
+  check(len(s.longest!) === len(longest) && d.placeOf(s.longest!) === place(longest.sites), `${scope}: Today's longest stretch differs from the merged timeline (${len(longest)} min ${place(longest.sites)})`);
+  const n = d.notificationsFor(scope);
+  const top = blocks.sort((a, b) => len(b) - len(a))[0]!;
+  check(n.evening.body.includes(`longest ${minutes(len(top))} ${place(top.sites)}`), `${scope}: the evening notification's longest block is not ${len(top)} min ${place(top.sites)}`);
+  // "Focus timer ended": the time is the end of the run, and every "N on site" is that site's minutes in the run.
+  const run = d.TIMER_RUN[scope];
+  check(n.focusEnd.time === d.clockOf(run.start + run.length), `${scope}: the timer notification's time is not the end of the run`);
+  const inRun = (site: string) => sum(today.filter((x) => x.site === site).map((x) => Math.max(0, Math.min(x.end, run.start + run.length) - Math.max(x.start, run.start))));
+  const quoted = [...n.focusEnd.body.matchAll(/(\d+) (?:min [a-z ]+ )?(?:in|on) ([\w.]+?)(?=[,.]\s|\.$|,|$)/g)].map((m) => [Number(m[1]), m[2]!] as const);
+  check(quoted.length > 0, `${scope}: the timer notification names no site`);
+  for (const [m, site] of quoted) check(inRun(site) === m, `${scope}: the timer notification says ${m} min on ${site}, the log has ${inRun(site)}`);
+  check(sum(quoted.map(([m]) => m)) === run.length || quoted.length === 1, `${scope}: the timer notification's minutes do not add up to the run`);
+}
 
 // Before-and-after figures are never said as a cause.
 for (const e of d.FOCUS_EFFECTS) check(!/\b(since|because|thanks to|led to|caused)\b/i.test(e.sentence), `Effect says a cause: "${e.sentence}"`);
