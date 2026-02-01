@@ -151,8 +151,10 @@ export interface GoalSuggestion {
 /** A suggestion needs at least this many days of data in the week. */
 export const MIN_SUGGESTION_DAYS = 3;
 const MINUTE = 60_000;
-const floorTo = (value: number, step: number) => Math.floor(value / step) * step;
-const ceilTo = (value: number, step: number) => Math.ceil(value / step) * step;
+/** value / step, with float noise removed so 0.6 - 0.05 counts as 11 steps of 0.05, not 10.99. */
+const steps = (value: number, step: number) => Math.round((value / step) * 1e9) / 1e9;
+const floorTo = (value: number, step: number) => Math.floor(steps(value, step)) * step;
+const ceilTo = (value: number, step: number) => Math.ceil(steps(value, step)) * step;
 const round2 = (share: number) => Math.round(share * 100) / 100;
 
 /**
