@@ -93,7 +93,7 @@ export function Today({ today, connected, onPause, onResume, onOpenDashboard }: 
           {today.current === null ? (
             <>
               <span className="now-dot now-dot-idle" aria-hidden="true" />
-              Not counting: away, in a browser or an excluded app
+              Not counting right now
             </>
           ) : (
             <>
@@ -152,7 +152,8 @@ export function Today({ today, connected, onPause, onResume, onOpenDashboard }: 
 
         <p className="fine">
           <Icon name="lock" size={12} />
-          Only the kind of app and the minutes. Never window titles or what is on screen.
+          Browsers and idle time are left out. Only the kind of app and the minutes. Never window
+          titles or what is on screen.
         </p>
       </section>
       {footer}
