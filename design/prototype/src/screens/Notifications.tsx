@@ -76,14 +76,14 @@ export function ReminderCard({ text, when }: { text: string; when: string }) {
 }
 
 /** The one action pair every reminder carries, in the browser and on the Mac. */
-export const REMINDER_ACTIONS = ['Done', 'Snooze 30 min'];
+export const REMINDER_ACTIONS = ['Done', 'Snooze 30 min'];
 
 const RULES = [
   'One line about what happened. No exclamation marks, no emoji.',
   'Behaviour only: minutes, modes, sites. Never a judgement of the person.',
   'Nothing for a missed day or a missed goal. No streaks.',
   'Every notification is opt-in except the Sunday readout, and each can be turned off from the notification.',
-  'At most one reminder every 10 minutes; nudges at most one every 15.',
+  'At most one reminder every 10 minutes; nudges at most one every 15.',
 ];
 
 export function NotificationsBoard() {

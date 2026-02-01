@@ -27,8 +27,8 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
         title="Limits"
         sub={
           apps
-            ? 'Limits you set on apps, sites and features, and the focus timer. Hidden apps come back when the timer ends; a blocked page always lets you in for 5 minutes.'
-            : 'Limits you set on sites and features, and the focus timer. A blocked page asks for a short pause and always lets you in for 5 minutes.'
+            ? 'Limits you set on apps, sites and features, and the focus timer. Hidden apps come back when the timer ends; a blocked page always lets you in for 5 minutes.'
+            : 'Limits you set on sites and features, and the focus timer. A blocked page asks for a short pause and always lets you in for 5 minutes.'
         }
       />
 
@@ -52,7 +52,7 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
             <dd className="num">{FOCUS_WEEK.blockedVisits}</dd>
           </div>
           <div>
-            <dt>Opened for 5 minutes</dt>
+            <dt>Opened for 5 minutes</dt>
             <dd className="num">{FOCUS_WEEK.overrides}</dd>
           </div>
           <div>
@@ -271,7 +271,7 @@ function AddRule({ open, onClose, onAdd }: { open: boolean; onClose: () => void;
             <select className="input select" value={mins} onChange={(e) => setMins(e.target.value)}>
               {['10', '15', '20', '30', '45', '60', '90'].map((m) => (
                 <option key={m} value={m}>
-                  {m} min
+                  {m} min
                 </option>
               ))}
             </select>
@@ -298,7 +298,7 @@ function AddRule({ open, onClose, onAdd }: { open: boolean; onClose: () => void;
             </label>
           </div>
         )}
-        {kind === 'block' && <p className="field-hint">Blocked at all times. The block page still lets you in for 5 minutes after a short pause.</p>}
+        {kind === 'block' && <p className="field-hint">Blocked at all times. The block page still lets you in for 5 minutes after a short pause.</p>}
         <Switch label="Also during the focus timer" description="The focus timer in the popup applies every rule with this on." checked={inFocus} onChange={setInFocus} />
         {valid && (
           <p className="rule-preview">
@@ -333,7 +333,7 @@ function FocusTimer({ apps }: { apps: boolean }) {
         {running ? (
           <>
             <p className="timer-running">
-              <strong className="num">{len} min left</strong> <span className="muted">until {clockOf(TODAY_NOW + Number(len))}</span>
+              <strong className="num">{len} min left</strong> <span className="muted">until {clockOf(TODAY_NOW + Number(len))}</span>
             </p>
             <Button variant="secondary" onClick={() => setRunning(false)}>
               End now
@@ -405,7 +405,7 @@ export function BlockPage({ variant }: { variant: 'site' | 'reels' }) {
               {reels ? 'Back to Instagram' : 'Close tab'}
             </Button>
             <Button className="blockpage-btn" disabled={!done} onClick={() => setOpened(true)}>
-              {done ? (reels ? 'Open Reels for 5 minutes' : 'Open for 5 minutes') : `Open for 5 minutes in ${Math.ceil(left / 1000)} s`}
+              {done ? (reels ? 'Open Reels for 5 minutes' : 'Open for 5 minutes') : `Open for 5 minutes in ${Math.ceil(left / 1000)} s`}
             </Button>
           </div>
         )}

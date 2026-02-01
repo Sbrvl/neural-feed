@@ -140,7 +140,7 @@ function StepThree() {
             )}
             <div className="counter-text">
               <p className="counter-title">
-                Your first readout in <span className="num">7 min</span>
+                Your first readout in <span className="num">7 min</span>
               </p>
               <p className="counter-sub">
                 {pinned ? 'The ring in your toolbar fills as you browse, then shows your day.' : 'Pinning the ring to your toolbar.'}
