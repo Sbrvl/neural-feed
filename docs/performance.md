@@ -55,3 +55,15 @@ A route pays only for what it imports.
   `charts.test.tsx`.
 - **Desktop app marks in their own module** (`marks/AppTile.tsx`), so the extension never loads them.
 - **Charts are a separate entry** (`@neuralfeed/ui/charts`), so routes can load them lazily.
+
+## Mac app, window closed (measured 19 Dec 2026)
+
+Release build (`cargo build --release --features tauri/custom-protocol`), MacBook, macOS 26, app onboarded with app recording on, no window open, sampled with `ps` every 5 s for 60 s after a 10 s settle:
+
+| Measure | Budget | Measured |
+| --- | --- | --- |
+| Idle CPU | ≤ 0.3% | 0.05% (0.03 s of CPU in 60 s) |
+| Resident memory | ≤ 80 MB | 74.3 to 77.0 MB |
+| WebKit content processes started | 0 | 0 (every window is destroyed on close) |
+
+Window open to numbers (300 ms budget) is not measured yet: it needs a timing hook in the page or UI automation. Bundle sizes from `vite build`: the panel page loads its own 2 kB chunk plus about 110 kB gzip of shared UI; the rollup builder (48 kB gzip) and schemas (28 kB gzip) load only when a day has app time the extension has not counted.
