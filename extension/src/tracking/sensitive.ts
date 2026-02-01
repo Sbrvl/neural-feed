@@ -1,4 +1,4 @@
-import type { SENSITIVE_CATEGORIES } from '../core/domain';
+import type { SENSITIVE_CATEGORIES } from '@neuralfeed/core/domain';
 
 export type SensitiveCategory = (typeof SENSITIVE_CATEGORIES)[number];
 

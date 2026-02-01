@@ -6,8 +6,8 @@ import {
   type ItemKey,
   type PageEvent,
   type Source,
-} from '../core/domain';
-import { registrableDomain } from '../core/hosts';
+} from '@neuralfeed/core/domain';
+import { registrableDomain } from '@neuralfeed/core/hosts';
 import { createActivityMonitor, watchedVideoInView, type ActivityMonitor } from './activity';
 import { createItemIndex, pickFocal, type ItemIndex } from './focal';
 import { createModeLedger, decideMode } from './modes';

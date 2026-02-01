@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { hashHandle } from '../../core/domain';
+import { hashHandle } from '@neuralfeed/core/domain';
 import { expectStableKeys, pageAt } from '../test-dom';
 import { youtubeAdapter as youtube } from '.';
 import home from './fixtures/home.html?raw';
