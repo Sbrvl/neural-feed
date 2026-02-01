@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { scaleBand, scaleLinear } from 'd3-scale';
-import { arc, area, line, curveLinear } from 'd3-shape';
+import { arc, line, curveLinear } from 'd3-shape';
 import { DAYS, MODES, hourLabel, modeColor, modeLabel, type Mode, type PlatformId, type Span } from './data';
 import { minutes, percent } from './format';
 
@@ -451,25 +451,31 @@ export function ModeBar({ minutesByMode, size = 'lg', legend = true }: { minutes
 export function Trend({ values, labels, format = percent, height = 56 }: { values: number[]; labels: string[]; format?: (v: number) => string; height?: number }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const pad = 4;
+  const top = 16;
   const x = scaleLinear().domain([0, values.length - 1]).range([pad, w - pad]);
   const lo = Math.min(...values);
   const hi = Math.max(...values);
-  const y = scaleLinear().domain([lo - (hi - lo) * 0.25, hi + (hi - lo) * 0.15]).range([height - pad, pad]);
+  // A line, no fill: the scale is fitted to the values, so both ends carry their figure instead of a zero baseline.
+  const y = scaleLinear().domain([lo, hi === lo ? lo + 1 : hi]).range([height - pad, top]);
   const pts = values.map((v, i) => [x(i), y(v)] as [number, number]);
   // Straight segments: eight weekly values, nothing in between to interpolate.
   const d = line().curve(curveLinear)(pts) ?? '';
-  const a = area().curve(curveLinear).y0(height)(pts) ?? '';
   const last = pts[pts.length - 1];
   return (
     <figure className="trend" ref={ref}>
       {w > 0 && last && (
         <svg width={w} height={height} role="img" aria-label={labels.map((l, i) => `${l} ${format(values[i] ?? 0)}`).join(', ')}>
-          <path d={a} className="trend-area" />
           <path d={d} className="trend-line" pathLength={1} />
           {pts.slice(0, -1).map(([px, py], i) => (
             <circle key={i} cx={px} cy={py} r={1.75} className="trend-dot" />
           ))}
           <circle cx={last[0]} cy={last[1]} r={3.5} className="trend-last" />
+          <text x={pts[0]![0]} y={pts[0]![1] - 7} className="trend-end" textAnchor="start">
+            {format(values[0] ?? 0)}
+          </text>
+          <text x={last[0]} y={last[1] - 9} className="trend-end trend-end-last" textAnchor="end">
+            {format(values[values.length - 1] ?? 0)}
+          </text>
         </svg>
       )}
     </figure>
