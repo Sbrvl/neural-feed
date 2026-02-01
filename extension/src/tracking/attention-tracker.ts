@@ -8,7 +8,7 @@ import {
   type Source,
 } from '../core/domain';
 import { registrableDomain } from '../core/hosts';
-import { createActivityMonitor, playingVideoInView, type ActivityMonitor } from './activity';
+import { createActivityMonitor, watchedVideoInView, type ActivityMonitor } from './activity';
 import { createItemIndex, pickFocal, type ItemIndex } from './focal';
 import { createModeLedger, decideMode } from './modes';
 import { createScrollPace, measureReading, type ReadingMeasure } from './reading';
@@ -157,7 +157,7 @@ class Tracker implements AttentionTracker {
     this.pace.sample(elapsed, this.view.scrollY);
     this.trackGrowth(viewportHeight);
 
-    const watching = playingVideoInView(this.doc, viewportHeight);
+    const watching = watchedVideoInView(this.doc, this.view.innerWidth, viewportHeight);
     const attended =
       this.doc.visibilityState === 'visible' &&
       this.doc.hasFocus() &&
