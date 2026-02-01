@@ -1,0 +1,137 @@
+# NeuralFeed for Mac (desktop app)
+
+The Mac app is the home of NeuralFeed (D44). It lives in the menu bar, opens a full window, and
+records which *kind* of app is in front, so time in an editor, a PDF reader or Slack counts
+towards your day next to what the Chrome extension sees in the browser (D36). The code is in
+`desktop/`: a Rust core with no UI (`desktop/core`) and a Tauri 2 app (`desktop/app`).
+
+## What it records
+
+Once a second it asks macOS which app is in front and how long since the last keyboard or mouse
+input. It turns that into spans: a category and a mode (for example `work` / `create`) with a
+start and an end. Only these spans are stored.
+
+| Kept | Never kept |
+|---|---|
+| Category and mode of the app in front, with start and end times | Window titles, document or file names, URLs |
+| Your settings: excluded apps, distraction apps, the extension id | Screen contents, screenshots, keystrokes or what you type |
+| Daily rollups the extension sends (sums and lists, no raw events) | Which app it was: spans carry the category, not the app |
+
+- **Idle time does not count.** After 60 s with no input, nothing is recorded until you touch the
+  keyboard or mouse again.
+- **Browsers are skipped.** Chrome, Safari, Firefox, Arc and other browsers are left to the
+  extension, so browser time is never counted twice.
+- **Excluded apps** (Settings) are never recorded.
+- **Pause for 1 hour** stops recording; nothing is filled in afterwards.
+- Spans are kept 30 days, then deleted, like the extension's raw events.
+
+Everything stays in `~/Library/Application Support/com.neuralfeed.desktop/`
+(`neuralfeed.sqlite3` and `settings.json`). Nothing is sent over the network.
+
+### Which app counts as what
+
+A bundled list maps about 200 apps by bundle id (`desktop/core/src/catalogue.json`): IDEs,
+editors, terminals, office and design tools are Work / Create; Preview, Books, Kindle and PDF
+readers are Long-form / Deep read; Slack, Mail, Messages, Zoom and Teams are Communication /
+Communicate; video players are Video / Watch. Apps not on the list count as Other / Other.
+
+To change or add apps, create `~/Library/Application Support/com.neuralfeed.desktop/apps.json`
+in the same format; its entries win:
+
+```json
+{
+  "groups": [
+    { "class": "track", "category": "learning", "mode": "learn", "apps": { "com.example.Study": "Study" } },
+    { "class": "ignore", "apps": { "com.example.Private": "Private" } }
+  ]
+}
+```
+
+Categories and modes are the extension's (`extension/src/core/domain.ts`); a test fails if they
+drift apart. Restart the app after editing the file.
+
+## Always on (D43)
+
+- The app starts at login by default, the first time a release build runs. You can turn this off
+  in Settings, and it stays off.
+- It records whether or not Chrome is open. Spans wait in the local queue until the extension
+  acknowledges them, so time spent while Chrome was closed arrives when it opens again.
+- Closing the window keeps it running in the menu bar. **Quit NeuralFeed** (Settings, or the menu
+  bar icon's right-click menu) stops recording.
+
+## Focus
+
+A Focus session (Focus page) hides the apps on your distraction list while it runs, as if you
+pressed Cmd-H. Apps are never quit, so no work is lost; clicking one in the Dock brings it back,
+and it is hidden again within a second while the session lasts. Finder, the Dock, the login
+window and NeuralFeed itself are never hidden. A notification says when the session ends.
+
+## macOS permissions
+
+- **Which app is in front:** none. It uses `NSWorkspace.frontmostApplication`, which needs no
+  permission and gives the bundle id only.
+- **Idle time:** none. `CGEventSourceSecondsSinceLastEventType` returns the time since the last
+  input without reading any input, so neither Accessibility nor Input Monitoring is needed.
+- **Hiding apps during Focus:** none (`NSRunningApplication.hide`).
+- **Notifications:** macOS asks the first time the app sends one.
+- **Login item:** macOS shows a "Background item added" notice when launch at login is set.
+
+## Install
+
+There is no signed download yet (signing needs the maintainer's Apple Developer account). Build
+it from source:
+
+```sh
+cd desktop/app
+pnpm install
+pnpm tauri build          # writes NeuralFeed.app and a .dmg under desktop/target/release/bundle/
+```
+
+Move `NeuralFeed.app` to `/Applications`. Because it is unsigned, open it the first time with
+right-click, **Open**. For development, `pnpm tauri dev` runs it with hot reload; development
+builds do not register for launch at login.
+
+## Connect to Chrome
+
+1. Install the NeuralFeed extension and open `chrome://extensions`. Turn on **Developer mode**
+   to see its id (32 letters).
+2. In the app: **Settings**, **Connect to Chrome**, paste the id, **Connect**.
+3. This writes `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`,
+   which tells Chrome where the app is and that only that extension may start it.
+4. Reload the extension. If you move the app later, connect again so the path is current.
+
+### The protocol
+
+The extension calls `chrome.runtime.connectNative('com.neuralfeed.desktop')`. Chrome starts the
+app's binary with the extension's origin as its argument, and the binary answers as the native
+host instead of opening a window. Messages are Chrome's framing (a 32-bit length, then JSON).
+Version 1, documented in full in `desktop/core/src/native.rs`:
+
+| Extension sends | App answers |
+|---|---|
+| `hello {v, extensionVersion}` | `hello {appVersion, minVersion, maxVersion}` |
+| `pull {max?}` | `events {events}`: unacknowledged `DesktopAppEvent`s, oldest first, at most 500 |
+| `ack {ids}` | `acked {count}` |
+| `rollups {rollups: [{day, scope, closed, data}]}` | `stored {stored, frozen}` (the current day is replaced; closed days are frozen) |
+| `summary {day, data}` | `stored` |
+| `config {sinceRevision?}` | `config {revision, settings, siteRules, featureBlocks}` or `unchanged {revision}` |
+
+Every response carries `"v": 1`. After the extension has asked for config once, a newer
+revision is pushed as an extra `config` message. Errors are `error {code, message}` and the
+connection stays open. Events come again until acknowledged, so ingest is idempotent by id. A
+shared example is in `desktop/fixtures/desktop-app-events.json`.
+
+## Uninstall
+
+1. Quit NeuralFeed (menu bar icon, right-click, **Quit NeuralFeed**).
+2. Delete `/Applications/NeuralFeed.app`.
+3. Delete its data: `rm -r ~/Library/Application\ Support/com.neuralfeed.desktop`.
+4. Remove the Chrome link:
+   `rm ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`.
+5. If it still shows in **System Settings, General, Login Items**, remove it there.
+
+## Limits
+
+- macOS only for now. Windows and Linux builds compile but record nothing yet.
+- It knows the kind of app, not what you do in it: an hour in Preview counts as deep reading
+  whether or not you read.
