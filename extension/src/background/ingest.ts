@@ -79,6 +79,7 @@ export interface IngestDeps {
   attended: AttendedTimeSink;
   newId(): string;
   now(): number;
+  /** The system zone, used until the settings record one (see syncTimeZone). */
   timeZone(): string;
 }
 
@@ -145,6 +146,7 @@ async function ingestOne(
 
   const settings = await loadTrackingSettings();
   if (isPaused(settings, now)) return { accepted: 0 };
+  const timeZone = settings.timeZone ?? deps.timeZone();
   // The full host, so the lists' private-suffix entries (`x.blogspot.com`) match.
   const listed = deps.categories.category(host);
   const hints = batch.events.flatMap((event) =>
@@ -208,7 +210,7 @@ async function ingestOne(
     { id: batch.id, scope: batch.scope, items, impressions, activity },
     {
       now,
-      timeZone: deps.timeZone(),
+      timeZone,
       newId: () => deps.newId(),
     },
   );
@@ -221,7 +223,7 @@ async function ingestOne(
   await deps.attended.addAttended(
     batch.id,
     activity.flatMap(({ domain, segments }) =>
-      splitByDay(segments, deps.timeZone()).flatMap((part) =>
+      splitByDay(segments, timeZone).flatMap((part) =>
         part.segments.map(({ startedAt, endedAt }) => ({
           domain,
           day: part.day,
