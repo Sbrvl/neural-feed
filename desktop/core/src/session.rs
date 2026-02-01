@@ -23,24 +23,42 @@ pub struct Sample<'a> {
     pub idle_secs: f64,
 }
 
-/// What an attended sample counts as, or `None` when it counts as nothing: idle, no app, an
-/// ignored app (browsers) or an app the user excluded.
+/// What one sample counts as.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Attention {
+    /// Attended time in this category and mode.
+    On(Category, Mode),
+    /// Nothing counts: no app, an ignored app (browsers), an excluded app, or paused.
+    Off,
+    /// Nobody has touched the keyboard or mouse for this many milliseconds, past the limit.
+    /// Attention ended at the last input, so a span closes there, not now.
+    Idle(i64),
+}
+
+/// What a sample counts as.
 pub fn attended(
     sample: Sample<'_>,
     catalogue: &Catalogue,
     excluded: &HashSet<String>,
-) -> Option<(Category, Mode)> {
+) -> Attention {
     if sample.idle_secs > IDLE_LIMIT_SECS {
-        return None;
+        return Attention::Idle(secs_to_ms(sample.idle_secs));
     }
-    let bundle_id = sample.bundle_id?;
+    let Some(bundle_id) = sample.bundle_id else {
+        return Attention::Off;
+    };
     if excluded.contains(&bundle_id.to_lowercase()) {
-        return None;
+        return Attention::Off;
     }
     match catalogue.classify(bundle_id) {
-        AppClass::Track { category, mode } => Some((category, mode)),
-        AppClass::Ignore => None,
+        AppClass::Track { category, mode } => Attention::On(category, mode),
+        AppClass::Ignore => Attention::Off,
     }
+}
+
+#[allow(clippy::cast_possible_truncation)] // idle seconds are far below i64::MAX ms
+fn secs_to_ms(secs: f64) -> i64 {
+    (secs * 1_000.0).round() as i64
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -60,11 +78,11 @@ pub struct Sessionizer {
 impl Sessionizer {
     /// Feeds what was attended at `at` (ms since the epoch). Returns the span that closed, if
     /// one did. A span runs while the same category and mode stay in front.
-    pub fn observe(
-        &mut self,
-        at: i64,
-        attended: Option<(Category, Mode)>,
-    ) -> Option<DesktopAppEvent> {
+    pub fn observe(&mut self, at: i64, attention: Attention) -> Option<DesktopAppEvent> {
+        let attended = match attention {
+            Attention::On(category, mode) => Some((category, mode)),
+            Attention::Off | Attention::Idle(_) => None,
+        };
         let Some(mut open) = self.open else {
             self.open = attended.map(|key| Self::start(key, at));
             return None;
@@ -81,7 +99,11 @@ impl Sessionizer {
             return None;
         }
         self.open = attended.map(|key| Self::start(key, at));
-        Self::close(open, at)
+        let ended_at = match attention {
+            Attention::Idle(idle_ms) => (at - idle_ms).clamp(open.started_at, at),
+            Attention::On(..) | Attention::Off => at,
+        };
+        Self::close(open, ended_at)
     }
 
     /// Closes the open span at its last sample, as on quit.
@@ -115,10 +137,11 @@ impl Sessionizer {
 mod tests {
     use super::*;
 
-    const WORK: Option<(Category, Mode)> = Some((Category::Work, Mode::Create));
-    const READ: Option<(Category, Mode)> = Some((Category::Longform, Mode::DeepRead));
+    const WORK: Attention = Attention::On(Category::Work, Mode::Create);
+    const READ: Attention = Attention::On(Category::Longform, Mode::DeepRead);
+    const OFF: Attention = Attention::Off;
 
-    fn run(samples: &[(i64, Option<(Category, Mode)>)]) -> Vec<(Mode, i64, i64)> {
+    fn run(samples: &[(i64, Attention)]) -> Vec<(Mode, i64, i64)> {
         let mut s = Sessionizer::default();
         let mut out: Vec<_> = samples
             .iter()
@@ -150,8 +173,8 @@ mod tests {
             run(&[
                 (0, WORK),
                 (1_000, WORK),
-                (2_000, None),
-                (3_000, None),
+                (2_000, OFF),
+                (3_000, OFF),
                 (4_000, WORK),
                 (5_000, WORK)
             ]),
@@ -188,7 +211,7 @@ mod tests {
         s.observe(0, WORK);
         s.observe(1_000, WORK);
         assert_eq!(s.current(), Some((Mode::Create, 0, 1_000)));
-        s.observe(2_000, None);
+        s.observe(2_000, OFF);
         assert_eq!(s.current(), None);
     }
 
@@ -209,8 +232,8 @@ mod tests {
         };
         assert_eq!(at(0.0), WORK);
         assert_eq!(at(60.0), WORK);
-        assert_eq!(at(60.5), None);
-        assert_eq!(at(3_600.0), None);
+        assert_eq!(at(60.5), Attention::Idle(60_500));
+        assert_eq!(at(3_600.0), Attention::Idle(3_600_000));
     }
 
     #[test]
@@ -223,16 +246,36 @@ mod tests {
         };
         assert_eq!(
             attended(sample(Some("com.google.Chrome")), &catalogue, &excluded),
-            None
+            OFF
         );
         assert_eq!(
             attended(sample(Some("com.microsoft.VSCode")), &catalogue, &excluded),
-            None
+            OFF
         );
-        assert_eq!(attended(sample(None), &catalogue, &excluded), None);
+        assert_eq!(attended(sample(None), &catalogue, &excluded), OFF);
         assert_eq!(
             attended(sample(Some("com.apple.Preview")), &catalogue, &excluded),
             READ
+        );
+    }
+
+    #[test]
+    fn idle_spans_end_at_the_last_input() {
+        // Input stopped at 2 s; at 63 s the idle limit is passed with 61 s idle.
+        let mut samples: Vec<_> = (0..=62).map(|i| (1_000 * i, WORK)).collect();
+        samples.push((63_000, Attention::Idle(61_000)));
+        assert_eq!(run(&samples), vec![(Mode::Create, 0, 2_000)]);
+    }
+
+    #[test]
+    fn an_idle_cut_never_goes_before_the_span_start() {
+        assert_eq!(
+            run(&[
+                (10_000, WORK),
+                (11_000, WORK),
+                (12_000, Attention::Idle(90_000))
+            ]),
+            vec![]
         );
     }
 }
