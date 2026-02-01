@@ -16,7 +16,6 @@ import importlib
 from collections.abc import Callable
 from typing import Any
 
-import pandas as pd
 import structlog
 
 log = structlog.get_logger(__name__)
@@ -55,6 +54,8 @@ def skip_transcription() -> None:
     extractor = _attribute("tribev2.eventstransforms", "ExtractWordsFromAudio")
     if not hasattr(extractor, "_get_transcript_from_audio"):
         raise CompatError("ExtractWordsFromAudio._get_transcript_from_audio not found")
+
+    import pandas as pd  # noqa: PLC0415 - comes with the tribe extra only
 
     def empty_transcript(*_: Any) -> pd.DataFrame:
         return pd.DataFrame(columns=TRANSCRIPT_COLUMNS)
