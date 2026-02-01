@@ -17,6 +17,7 @@ pub const RETENTION_MS: i64 = 30 * 86_400_000;
 
 pub struct Store {
     conn: Connection,
+    store_id: String,
 }
 
 impl Store {
@@ -57,13 +58,38 @@ impl Store {
                 data TEXT NOT NULL,
                 received_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS notifications (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                route TEXT NOT NULL,
+                queued_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS browser_config (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 revision INTEGER NOT NULL,
                 config TEXT NOT NULL
             );",
         )?;
-        Ok(Self { conn })
+        conn.execute(
+            "INSERT OR IGNORE INTO meta (key, value) VALUES ('store_id', ?1)",
+            [random_id()],
+        )?;
+        let store_id =
+            conn.query_row("SELECT value FROM meta WHERE key = 'store_id'", [], |row| {
+                row.get(0)
+            })?;
+        Ok(Self { conn, store_id })
+    }
+
+    /// Random per database and kept for its life, so the extension can tell a reset or
+    /// reinstalled app, whose revisions start again, from the one it synced with.
+    pub fn store_id(&self) -> &str {
+        &self.store_id
     }
 
     /// Adds a closed span. Adding the same id again changes nothing.
@@ -246,6 +272,48 @@ impl Store {
         self.rollups_between(day, day)
     }
 
+    /// Queues a notification from the extension for the app to post. The same id again changes
+    /// nothing, so a retried request never shows twice.
+    pub fn queue_notification(&self, notification: &Notification, now: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO notifications (id, title, body, route, queued_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                notification.id,
+                notification.title,
+                notification.body,
+                notification.route,
+                now
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Removes the queued notifications and returns those queued at or after `since`, oldest
+    /// first; older ones are dropped.
+    pub fn take_notifications(&mut self, since: i64) -> Result<Vec<Notification>> {
+        let tx = self.conn.transaction()?;
+        let taken = {
+            let mut statement = tx.prepare_cached(
+                "SELECT id, title, body, route FROM notifications WHERE queued_at >= ?1
+                 ORDER BY queued_at, id",
+            )?;
+            statement
+                .query_map([since], |row| {
+                    Ok(Notification {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        body: row.get(2)?,
+                        route: row.get(3)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        tx.execute("DELETE FROM notifications", [])?;
+        tx.commit()?;
+        Ok(taken)
+    }
+
     /// Every stored rollup from `from` to `to` (day keys, both included), for the window to merge
     /// with the core: the extension's scopes already trim desktop time the browser covered.
     pub fn rollups_between(&self, from: &str, to: &str) -> Result<Vec<Rollup>> {
@@ -327,13 +395,20 @@ impl Store {
     }
 
     /// Forgets everything the browser sent and the shared config, in one transaction, after the
-    /// user deleted everything in the extension. The app's own events are its records and stay.
+    /// user deleted everything in the extension, and takes a new store id so no copy of the old
+    /// config counts again. The app's own events are its records and stay.
     pub fn wipe_browser(&mut self) -> Result<()> {
+        let store_id = random_id();
         let tx = self.conn.transaction()?;
         tx.execute_batch(
             "DELETE FROM rollups; DELETE FROM summaries; DELETE FROM browser_config;",
         )?;
+        tx.execute(
+            "UPDATE meta SET value = ?1 WHERE key = 'store_id'",
+            [&store_id],
+        )?;
         tx.commit()?;
+        self.store_id = store_id;
         Ok(())
     }
 
@@ -350,6 +425,27 @@ impl Store {
         row.map(|(revision, config)| Ok((revision, serde_json::from_str(&config)?)))
             .transpose()
     }
+}
+
+/// A reminder the extension asks the app to show as a native notification.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notification {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    /// The dashboard view a click opens: `today` or `week`.
+    pub route: String,
+}
+
+/// 128 random bits as hex, from the standard library's randomly keyed hasher.
+fn random_id() -> String {
+    use std::hash::{BuildHasher, RandomState};
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    let high = RandomState::new().hash_one(nanos);
+    let low = RandomState::new().hash_one((nanos, std::process::id()));
+    format!("{high:016x}{low:016x}")
 }
 
 fn parse<T: std::str::FromStr>(value: &str, kind: &'static str) -> Result<T> {
@@ -525,6 +621,32 @@ mod tests {
             ));
         }
         assert!(q.rollups("2026-12-18").unwrap().is_empty());
+    }
+
+    #[test]
+    fn notifications_queue_once_and_drop_when_stale() {
+        let mut store = Store::open_in_memory().unwrap();
+        let nudge = |id: &str| Notification {
+            id: id.into(),
+            title: "Bedtime".into(),
+            body: "Feeds after 23:00".into(),
+            route: "today".into(),
+        };
+        store.queue_notification(&nudge("old"), 10).unwrap();
+        store.queue_notification(&nudge("a"), 100).unwrap();
+        store.queue_notification(&nudge("a"), 200).unwrap();
+        assert_eq!(store.take_notifications(50).unwrap(), vec![nudge("a")]);
+        assert_eq!(store.take_notifications(0).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn the_store_id_is_random_and_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("store.sqlite3");
+        let id = Store::open(&path).unwrap().store_id().to_owned();
+        assert_eq!(id.len(), 32);
+        assert_eq!(Store::open(&path).unwrap().store_id(), id);
+        assert_ne!(Store::open_in_memory().unwrap().store_id(), id);
     }
 
     #[test]

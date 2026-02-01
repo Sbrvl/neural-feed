@@ -6,7 +6,7 @@ import { openDatabase } from '../storage/db';
 import { registerFocusTools } from '../focus/background';
 import { largestUsage, liveUsage, visitsUsage } from '../focus/usage';
 import { registerNudges } from '../nudges/background';
-import { chromeNotifier, nativeNotifierStub, routedNotifier } from '../nudges/notifier';
+import { chromeNotifier, routedNotifier } from '../nudges/notifier';
 import { desktopConnectedItem, loadNudgeSettings } from '../nudges/store';
 
 /** Settings of the removed v2 lens, among them a server API key; dropped on update. */
@@ -26,7 +26,8 @@ export default defineBackground(() => {
     db,
     notifier: routedNotifier({
       chrome: chromeNotifier,
-      native: nativeNotifierStub,
+      // Nudges fire on later events, after the bridge below exists.
+      native: { show: (nudge) => desktop.notify(nudge) },
       connected: () => desktopConnectedItem.getValue(),
       privacy: async () => (await loadNudgeSettings()).notificationPrivacy,
     }),
@@ -36,11 +37,11 @@ export default defineBackground(() => {
   });
   const rollups = startTracking(db, nudges);
   registerFocusTools({ usage: largestUsage(liveUsage, visitsUsage(db)) });
-  const bridge = registerDesktopBridge({ db, rollups });
+  const desktop = registerDesktopBridge({ db, rollups });
   onMessage('deleteEverything', ({ sender }) => {
     if (!fromExtensionPage(sender.url))
       throw new Error('deleteEverything is only for extension pages');
-    return deleteEverything({ db, wipeDesktop: () => bridge.wipe() });
+    return deleteEverything({ db, wipeDesktop: () => desktop.wipe() });
   });
 
   browser.runtime.onInstalled.addListener(({ reason }) => {

@@ -33,10 +33,23 @@ export interface BrowserConfig {
   featureBlocks: Record<SwitchId, boolean>;
 }
 
-/** The last revision both sides agreed on, and the config at it (canonical JSON). */
-export const configSyncItem = storage.defineItem<{ revision: number; synced: string }>(
-  'local:desktopConfigSync',
-  { fallback: { revision: 0, synced: '' } },
+/**
+ * The last revision both sides agreed on, the config at it (canonical JSON), and the app store
+ * that revision belongs to.
+ */
+export const configSyncItem = storage.defineItem<{
+  revision: number;
+  synced: string;
+  storeId: string;
+}>('local:desktopConfigSync', { fallback: { revision: 0, synced: '', storeId: '' } });
+
+/**
+ * What a sync could not keep, for a "Changed on your Mac" notice: the rules (by id), switches
+ * and settings edited on both sides, where the app's copy was kept.
+ */
+export const configConflictItem = storage.defineItem<{ at: number; subjects: string[] } | null>(
+  'local:desktopConfigConflict',
+  { fallback: null },
 );
 
 /** The stored items a config is made of; a change to any of them is sent to the app. */
@@ -106,6 +119,75 @@ export function fromWire(wire: WireConfig, local: BrowserConfig): BrowserConfig 
 }
 
 /**
+ * Three-way merge of one part of a config. With `keepLocal`, a key changed only here keeps the
+ * local value; every other key takes the app's. Local edits that lost are listed in `lost`.
+ */
+function mergePart<T>(
+  base: Readonly<Record<string, T>>,
+  local: Readonly<Record<string, T>>,
+  remote: Readonly<Record<string, T>>,
+  keepLocal: boolean,
+  lost: string[],
+): Record<string, T> {
+  const merged: Record<string, T> = {};
+  for (const key of new Set([
+    ...Object.keys(base),
+    ...Object.keys(local),
+    ...Object.keys(remote),
+  ])) {
+    const [b, l, r] = [base[key], local[key], remote[key]].map((value) => canonical(value));
+    const value = keepLocal && l !== b && r === b ? local[key] : remote[key];
+    if (l !== b && canonical(value) !== l) lost.push(key);
+    if (value !== undefined) merged[key] = value;
+  }
+  return merged;
+}
+
+const rulesById = (rules: readonly SiteRule[]) =>
+  Object.fromEntries(rules.map((rule) => [rule.id, rule]));
+
+/**
+ * Merges local edits into the app's config, both made on `base`. With `keepLocal` (a tie), each
+ * rule (by id), switch and setting changed only locally keeps the local value; otherwise the
+ * app's copy wins whole. Local edits that did not survive are listed in `conflicts`.
+ */
+export function mergeConfigs(
+  base: BrowserConfig,
+  local: BrowserConfig,
+  remote: BrowserConfig,
+  keepLocal: boolean,
+): { merged: BrowserConfig; conflicts: string[] } {
+  const conflicts: string[] = [];
+  const merged: BrowserConfig = {
+    // Every setting is in all three, so the merge has them all.
+    settings: mergePart(
+      base.settings,
+      local.settings,
+      remote.settings,
+      keepLocal,
+      conflicts,
+    ) as SharedSettings,
+    siteRules: Object.values(
+      mergePart(
+        rulesById(base.siteRules),
+        rulesById(local.siteRules),
+        rulesById(remote.siteRules),
+        keepLocal,
+        conflicts,
+      ),
+    ).sort(byId),
+    featureBlocks: mergePart(
+      base.featureBlocks,
+      local.featureBlocks,
+      remote.featureBlocks,
+      keepLocal,
+      conflicts,
+    ),
+  };
+  return { merged, conflicts };
+}
+
+/**
  * Writes a config with one write per store, through the focus store so effect reporting records
  * rule and switch changes as if the user made them here.
  */
@@ -125,8 +207,10 @@ export async function applyConfig(target: BrowserConfig, now: number): Promise<v
 /**
  * Keeps the extension's config and the app's in step, last writer wins by revision. The app
  * holds the revision: a local edit goes out as the agreed revision plus one, and the app keeps
- * it only if that is higher than its own, so an app edit made meanwhile wins a tie. Whatever
- * the app answers or pushes with a revision at least the agreed one is applied here.
+ * it only if that is higher than its own. A tie (both sides edited the agreed revision) keeps
+ * both: the app's copy is applied with the local edits that touch other rules, switches and
+ * settings on top, and sent back as the next revision; edits to the same rule take the app's
+ * and are noted in configConflictItem. An app copy two or more revisions ahead wins outright.
  */
 export function createConfigSync(now: () => number) {
   let queue: Promise<unknown> = Promise.resolve();
@@ -169,17 +253,17 @@ export function createConfigSync(now: () => number) {
     /** Asks for the app's config once per connection; after that, sends local edits. */
     async check(connection: Connection): Promise<void> {
       if (appRevision !== null) return serial(() => pushIfChanged(connection));
-      const { revision } = await configSyncItem.getValue();
+      const { revision, storeId } = await configSyncItem.getValue();
       askedIn = epoch;
       await connection.request({
         type: 'config',
-        ...(revision > 0 && { sinceRevision: revision }),
+        ...(revision > 0 && { sinceRevision: revision, storeId }),
       });
     },
 
     /**
      * Asks the app to delete what this browser sent and the shared config, after any sync in
-     * flight. Both sides start again from revision 0; nothing goes out until the next check().
+     * flight. Both sides start again from revision 0, the app in a new store; nothing goes out until the next check().
      */
     wipe(connection: Connection): Promise<void> {
       return serial(async () => {
@@ -187,13 +271,19 @@ export function createConfigSync(now: () => number) {
         epoch++;
         appRevision = null;
         sent = null;
-        await configSyncItem.setValue({ revision: 0, synced: '' });
+        await configSyncItem.setValue({ revision: 0, synced: '', storeId: '' });
       });
     },
 
-    /** Sends local edits, if any; called when a config item changes. */
-    changed(connection: Connection): Promise<void> {
-      return serial(() => pushIfChanged(connection));
+    /** Settles once the configs received so far are applied and answered. */
+    idle(): Promise<void> {
+      return queue.then(() => undefined);
+    },
+
+    /** Whether the local config differs from the one last agreed with the app. */
+    async dirty(): Promise<boolean> {
+      const { synced } = await configSyncItem.getValue();
+      return canonical(await readLocalConfig()) !== synced;
     },
 
     /** A config or unchanged message from the app, answer or push. */
@@ -202,16 +292,37 @@ export function createConfigSync(now: () => number) {
         if (askedIn !== epoch) return;
         // Nothing goes out until this config is in place: a half-applied one is no local edit.
         appRevision = null;
-        const state = await configSyncItem.getValue();
+        let state = await configSyncItem.getValue();
+        if (state.storeId !== message.storeId) {
+          // Another app store (reset or reinstalled): its revisions start again, and the app
+          // wins. Its config is adopted below; an empty one gets this extension's.
+          state = { revision: 0, synced: '', storeId: message.storeId };
+          await configSyncItem.setValue(state);
+        }
         if (message.type === 'config' && message.revision >= state.revision) {
           const local = await readLocalConfig();
           const remote = fromWire(message, local);
           const text = canonical(remote);
           const ours = sent?.revision === message.revision && sent.config === text;
+          const localText = canonical(local);
+          // The agreed config again is no news: local edits on it are still to send.
+          const known = message.revision === state.revision && text === state.synced;
           // Our own edit coming back is already here, and a later one may be too.
-          if (!ours && text !== canonical(local)) await applyConfig(remote, now());
+          if (!ours && !known && text !== localText) {
+            const edited = state.synced !== '' && localText !== state.synced;
+            const base = edited ? (JSON.parse(state.synced) as BrowserConfig) : remote;
+            const tie = message.revision === state.revision + 1;
+            const { merged, conflicts } = mergeConfigs(base, local, remote, edited && tie);
+            await applyConfig(merged, now());
+            if (edited && conflicts.length > 0)
+              await configConflictItem.setValue({ at: now(), subjects: conflicts });
+          }
           // Recorded only once applied, so a worker stopped halfway applies it again next time.
-          await configSyncItem.setValue({ revision: message.revision, synced: text });
+          await configSyncItem.setValue({
+            revision: message.revision,
+            synced: text,
+            storeId: message.storeId,
+          });
         }
         appRevision = message.revision;
         await pushIfChanged(connection);
