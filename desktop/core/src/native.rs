@@ -19,7 +19,8 @@
 //! pushed as an extra `config` message after the next response.
 //!
 //! Errors are `error {code, message}` and the connection stays open; codes are
-//! `malformed`, `unsupported_version`, `invalid` and `internal`.
+//! `malformed`, `unsupported_version`, `invalid`, `too_large` and `internal`. A response over
+//! 1 MB comes as `chunk {index, count, data}` messages to join in order.
 
 use std::io::{ErrorKind, Read, Write};
 
@@ -116,6 +117,7 @@ pub enum ErrorCode {
     Malformed,
     UnsupportedVersion,
     Invalid,
+    TooLarge,
     Internal,
 }
 
@@ -134,8 +136,8 @@ fn error(code: ErrorCode, message: impl Into<String>) -> Response {
 }
 
 /// Reads one framed message. `None` when the stream ends cleanly between messages (Chrome
-/// closed the port). A declared length over MAX_MESSAGE_BYTES is an error: the rest of the stream
-/// can't be trusted.
+/// closed the port). A message over MAX_MESSAGE_BYTES is read and thrown away, so the stream
+/// stays in step, and reported as `MessageTooLarge`.
 pub fn read_message(input: &mut impl Read) -> Result<Option<Vec<u8>>> {
     let mut header = [0u8; 4];
     let mut filled = 0;
@@ -150,6 +152,14 @@ pub fn read_message(input: &mut impl Read) -> Result<Option<Vec<u8>>> {
     }
     let length = usize::try_from(u32::from_ne_bytes(header)).unwrap_or(usize::MAX);
     if length > MAX_MESSAGE_BYTES {
+        let declared = u64::try_from(length).unwrap_or(u64::MAX);
+        let skipped = std::io::copy(
+            &mut Read::by_ref(input).take(declared),
+            &mut std::io::sink(),
+        )?;
+        if skipped < declared {
+            return Err(Error::TruncatedMessage);
+        }
         return Err(Error::MessageTooLarge(length));
     }
     let mut body = vec![0u8; length];
@@ -164,13 +174,16 @@ pub fn read_message(input: &mut impl Read) -> Result<Option<Vec<u8>>> {
 
 /// Writes one framed message.
 pub fn write_message(output: &mut impl Write, message: &impl Serialize) -> Result<()> {
-    let body = serde_json::to_vec(message)?;
+    write_frame(output, &serde_json::to_vec(message)?)
+}
+
+fn write_frame(output: &mut impl Write, body: &[u8]) -> Result<()> {
     if body.len() > MAX_MESSAGE_BYTES {
         return Err(Error::MessageTooLarge(body.len()));
     }
     let length = u32::try_from(body.len()).map_err(|_| Error::MessageTooLarge(body.len()))?;
     output.write_all(&length.to_ne_bytes())?;
-    output.write_all(&body)?;
+    output.write_all(body)?;
     output.flush()?;
     Ok(())
 }
@@ -275,14 +288,45 @@ impl Session {
     }
 }
 
+/// Pieces of a response too large for one message are at most this many bytes of its JSON text,
+/// so even fully escaped they stay well under MAX_MESSAGE_BYTES.
+pub const CHUNK_BYTES: usize = 256 * 1024;
+
+/// Sends a response. One over MAX_MESSAGE_BYTES (a large config) goes out as consecutive
+/// `chunk {index, count, data}` messages; the extension joins `data` in order and parses it.
 fn send(output: &mut impl Write, response: &Response) -> Result<()> {
-    write_message(
-        output,
-        &Outgoing {
-            v: PROTOCOL_VERSION,
-            response,
-        },
-    )
+    let text = serde_json::to_string(&Outgoing {
+        v: PROTOCOL_VERSION,
+        response,
+    })?;
+    if text.len() <= MAX_MESSAGE_BYTES {
+        return write_frame(output, text.as_bytes());
+    }
+    let pieces = split_utf8(&text, CHUNK_BYTES);
+    let count = pieces.len();
+    for (index, data) in pieces.into_iter().enumerate() {
+        let chunk = serde_json::json!({
+            "v": PROTOCOL_VERSION, "type": "chunk", "index": index, "count": count, "data": data,
+        });
+        write_message(output, &chunk)?;
+    }
+    Ok(())
+}
+
+/// Splits text into pieces of at most `max` bytes, on character boundaries.
+fn split_utf8(text: &str, max: usize) -> Vec<&str> {
+    let mut pieces = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let mut end = max.min(rest.len());
+        while !rest.is_char_boundary(end) {
+            end -= 1;
+        }
+        let (piece, tail) = rest.split_at(end);
+        pieces.push(piece);
+        rest = tail;
+    }
+    pieces
 }
 
 /// Serves requests until Chrome closes the port.
@@ -293,7 +337,19 @@ pub fn serve(
     now: impl Fn() -> i64,
 ) -> Result<()> {
     let mut session = Session::default();
-    while let Some(message) = read_message(input)? {
+    loop {
+        let message = match read_message(input) {
+            Ok(Some(message)) => message,
+            Ok(None) => break,
+            Err(Error::MessageTooLarge(size)) => {
+                tracing::warn!(size, "skipped an oversize native message");
+                let message =
+                    format!("a message of {size} bytes is over the {MAX_MESSAGE_BYTES}-byte limit");
+                send(output, &error(ErrorCode::TooLarge, message))?;
+                continue;
+            }
+            Err(problem) => return Err(problem),
+        };
         send(output, &session.handle(store, &message, now()))?;
         if let Some(push) = session.pending_push(store)? {
             send(output, &push)?;
@@ -372,15 +428,70 @@ mod tests {
     }
 
     #[test]
-    fn oversize_messages_are_rejected_both_ways() {
-        let header = u32::try_from(MAX_MESSAGE_BYTES + 1).unwrap().to_ne_bytes();
+    fn an_oversize_inbound_message_is_skipped_and_the_session_continues() {
+        let mut store = Store::open_in_memory().unwrap();
+        let size = MAX_MESSAGE_BYTES + 1;
+        let mut input = u32::try_from(size).unwrap().to_ne_bytes().to_vec();
+        input.extend(std::iter::repeat_n(b' ', size));
+        input.extend(frame(br#"{"type":"pull"}"#));
+        let mut output = Vec::new();
+        serve(&mut store, &mut Cursor::new(input), &mut output, || 0).unwrap();
+        let out = responses(output);
+        assert_eq!(out[0]["code"], "too_large");
+        assert_eq!(out[1]["type"], "events");
+
+        // A body cut short can't be skipped: the stream is broken.
+        let header = u32::try_from(size).unwrap().to_ne_bytes();
         let result = read_message(&mut Cursor::new(header.to_vec()));
-        assert!(matches!(result, Err(Error::MessageTooLarge(n)) if n == MAX_MESSAGE_BYTES + 1));
+        assert!(matches!(result, Err(Error::TruncatedMessage)));
         let huge = "x".repeat(MAX_MESSAGE_BYTES);
         assert!(matches!(
             write_message(&mut Vec::new(), &huge),
             Err(Error::MessageTooLarge(_))
         ));
+    }
+
+    #[test]
+    fn a_large_config_goes_out_in_chunks_under_the_limit() {
+        let mut store = Store::open_in_memory().unwrap();
+        let rule = json!({"domain": "example.com", "note": "é".repeat(200)});
+        let config = BrowserConfig {
+            settings: serde_json::Map::new(),
+            site_rules: vec![rule; 6_000],
+            feature_blocks: BTreeMap::new(),
+        };
+        store.set_browser_config(&config).unwrap();
+        let mut output = Vec::new();
+        serve(
+            &mut store,
+            &mut Cursor::new(frame(br#"{"type":"config"}"#)),
+            &mut output,
+            || 0,
+        )
+        .unwrap();
+
+        let mut cursor = Cursor::new(output);
+        let mut joined = String::new();
+        let mut count = 0;
+        while let Some(message) = read_message(&mut cursor).unwrap() {
+            assert!(message.len() <= MAX_MESSAGE_BYTES);
+            let chunk: Value = serde_json::from_slice(&message).unwrap();
+            assert_eq!(chunk["type"], "chunk");
+            assert_eq!(chunk["index"], count);
+            joined.push_str(chunk["data"].as_str().unwrap());
+            count += 1;
+        }
+        assert!(count > 1);
+        let whole: Value = serde_json::from_str(&joined).unwrap();
+        assert_eq!(whole["type"], "config");
+        assert_eq!(whole["siteRules"].as_array().unwrap().len(), 6_000);
+    }
+
+    #[test]
+    fn split_utf8_keeps_characters_whole() {
+        let pieces = split_utf8("aébc", 2);
+        assert_eq!(pieces, vec!["a", "é", "bc"]);
+        assert_eq!(pieces.concat(), "aébc");
     }
 
     #[test]
