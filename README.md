@@ -173,7 +173,7 @@ There is no store listing or signed download yet, so you build both parts from s
 | pnpm                     | 11.25 (pinned in `package.json`; `corepack enable` picks it up) | The workspace                  |
 | Chrome                   | 126 or later                                                    | The extension (any desktop OS) |
 | macOS                    | 11 or later                                                     | The Mac app                    |
-| Rust                     | 1.85 or later, through [rustup](https://rustup.rs)              | The Mac app                    |
+| Rust                     | 1.88 or later, through [rustup](https://rustup.rs)              | The Mac app                    |
 | Xcode Command Line Tools | `xcode-select --install`                                        | The Mac app's linker and SDK   |
 
 ### 1. The extension

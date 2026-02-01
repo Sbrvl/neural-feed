@@ -39,10 +39,10 @@ pub fn build(app: &AppHandle) -> AppResult<()> {
         .show_menu_on_left_click(false)
         // Settings and Quit go to the app's menu handler, which sees tray items too.
         .on_menu_event(|app, event| {
-            if event.id().as_ref() == "open" {
-                if let Err(error) = windows::open_main(app, "today") {
-                    tracing::warn!(%error, "could not open the window");
-                }
+            if event.id().as_ref() == "open"
+                && let Err(error) = windows::open_main(app, "today")
+            {
+                tracing::warn!(%error, "could not open the window");
             }
         })
         .on_tray_icon_event(|tray, event| {
@@ -52,10 +52,9 @@ pub fn build(app: &AppHandle) -> AppResult<()> {
                 button_state: MouseButtonState::Up,
                 ..
             } = event
+                && let Err(error) = windows::toggle_panel(tray.app_handle())
             {
-                if let Err(error) = windows::toggle_panel(tray.app_handle()) {
-                    tracing::warn!(%error, "could not open the panel");
-                }
+                tracing::warn!(%error, "could not open the panel");
             }
         })
         .build(app)?;
