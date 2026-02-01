@@ -256,8 +256,13 @@ for (const file of files(fileURLToPath(new URL('../src', import.meta.url))).filt
     check(false, `${file.split('/src/')[1]}: "${m[0]}" needs a non-breaking space`);
 }
 
+// Format shares total 100% in both weeks, as shown (largest-remainder rounding).
+for (const col of [1, 2] as const) check(sum(d.FORMATS.map((r) => Math.round(r[col] * 100))) === 100, `Formats: column ${col} does not total 100%`);
+check(d.wholePercents([1, 1, 1]).reduce((a, b) => a + b * 100, 0) === 100 && d.wholePercents([0.333, 0.333, 0.334]).every((v) => v > 0), 'wholePercents: thirds do not total 100%');
+
 if (failures.length) {
   console.error(`${failures.length} contradiction${failures.length === 1 ? '' : 's'}:\n` + failures.map((f) => '  ✗ ' + f).join('\n'));
   process.exit(1);
 }
 console.log('Data agrees: every screen tells the same story.');
+
