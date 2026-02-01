@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { scaleLinear } from 'd3-scale';
 import { duration } from '../format';
-import { MODE_INFO, modeColor, spanMs, type DaySpan } from '../modes';
+import { clipSpans, MODE_INFO, modeColor, msByMode, spanMs, type DaySpan } from '../modes';
 import { clockAt, hourTicks, localInstant, type FeedDay } from './daytime';
 import { grow, useWidth, WEEKDAYS } from './useWidth';
 
@@ -25,6 +25,17 @@ export interface Range {
 
 export const spanText = (s: DaySpan, timeZone: string, day?: string): string =>
   `${day ? day + ' · ' : ''}${MODE_INFO[s.mode].name} · ${s.site} · ${clockAt(s.start, timeZone)}–${clockAt(s.end, timeZone)} · ${duration(spanMs(s))}`;
+
+/** ", mostly Create": the mode with the most time, or nothing when no time is tracked. */
+function mostly(spans: readonly DaySpan[]): string {
+  const totals = Object.entries(msByMode(spans)) as [DaySpan['mode'], number][];
+  const [lead, ms] = totals.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return ms > 0 ? `, mostly ${MODE_INFO[lead].name}` : '';
+}
+
+/** "Selected 14:20 to 15:05: 45 min, mostly Create", for the live region. */
+export const rangeText = (range: Range, spans: readonly DaySpan[], timeZone: string): string =>
+  `Selected ${clockAt(range.from, timeZone)} to ${clockAt(range.to, timeZone)}: ${duration(range.to - range.from)}${mostly(clipSpans(spans, range.from, range.to))}`;
 
 /** Arrow keys move between spans; Home and End jump to the ends. The next index, or null. */
 export function stepIndex(key: string, i: number, n: number): number | null {
@@ -81,6 +92,7 @@ export function DayStrip({
   onRange?: (range: Range | null) => void;
 }) {
   const [ref, w] = useWidth<HTMLElement>();
+  const hintId = useId();
   const [active, setActive] = useState<number | null>(null);
   const [anchor, setAnchor] = useState<number | null>(null);
   const drag = useRef<number | null>(null);
@@ -172,6 +184,7 @@ export function DayStrip({
                   key={i}
                   role="listitem"
                   aria-label={spanText(s, tz)}
+                  aria-describedby={onRange ? hintId : undefined}
                   tabIndex={i === (active ?? shown.length - 1) ? 0 : -1}
                   className="daystrip-span"
                   style={{ ...grow(i), fill: modeColor(s.mode) }}
@@ -257,6 +270,16 @@ export function DayStrip({
         <Tip x={x((Math.max(from, tip.start) + tip.end) / 2)} width={w}>
           {spanText(tip, tz)}
         </Tip>
+      )}
+      {onRange && (
+        <>
+          <p id={hintId} className="visually-hidden">
+            Hold Shift and use the arrow keys to select a stretch; Escape clears it.
+          </p>
+          <p className="visually-hidden" aria-live="polite">
+            {range ? rangeText(range, spans, tz) : ''}
+          </p>
+        </>
       )}
     </figure>
   );
