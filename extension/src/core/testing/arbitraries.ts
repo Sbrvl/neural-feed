@@ -9,6 +9,7 @@ import {
   SOURCES,
   TopicIdSchema,
   type DailyRollup,
+  type Mode,
   type Scope,
 } from '../domain';
 import type { RollupTotals } from '../rollup/merge';
@@ -25,10 +26,7 @@ function fullRecord<K extends string>(keys: readonly K[]): fc.Arbitrary<Record<K
     .tuple(...keys.map(() => ms))
     .map(
       (values) =>
-        Object.fromEntries(keys.map((key, index) => [key, values[index] ?? 0])) as Record<
-          K,
-          number
-        >,
+        Object.fromEntries(keys.map((key, index) => [key, values[index]])) as Record<K, number>,
     );
 }
 
@@ -38,14 +36,30 @@ function partialRecord<K extends string>(
   return fc.dictionary(fc.constantFrom(...keys), positiveMs, { maxKeys: keys.length });
 }
 
+/** Items seen from the dwell histogram, with impressions and quick skips as subsets of them. */
+function seen(histogram: readonly number[], impressions: number, quickSkips: number) {
+  const itemsSeen = histogram.reduce((sum, n) => sum + n, 0);
+  return {
+    itemsSeen,
+    impressions: Math.min(impressions, itemsSeen),
+    quickSkips: Math.min(quickSkips, itemsSeen),
+  };
+}
+
+/** A full mode record: zero for every mode but the ones given. */
+export function modes(ms: Partial<Record<Mode, number>> = {}): Record<Mode, number> {
+  return Object.fromEntries(MODES.map((mode) => [mode, ms[mode] ?? 0])) as Record<Mode, number>;
+}
+
 /**
- * Consistent totals: attended time is the sum of mode time and quick skips never outnumber
- * impressions. At most 15 creators, so three totals merge without reaching the cap.
+ * Consistent totals: attended time is the sum of mode time, the dwell histogram counts the items
+ * seen, and impressions and quick skips are subsets of them. At most 15 creators, so three totals merge without reaching the cap.
  */
 export const rollupTotalsArb: fc.Arbitrary<RollupTotals> = fc
   .record({
     attendedMs: ms,
     impressions: count,
+    itemsSeen: count,
     dwellHistogram: fc.array(count, {
       minLength: DWELL_BUCKET_EDGES_MS.length,
       maxLength: DWELL_BUCKET_EDGES_MS.length,
@@ -68,7 +82,7 @@ export const rollupTotalsArb: fc.Arbitrary<RollupTotals> = fc
   .map((totals) => ({
     ...totals,
     attendedMs: MODES.reduce((sum, mode) => sum + totals.msByMode[mode], 0),
-    quickSkips: Math.min(totals.quickSkips, totals.impressions),
+    ...seen(totals.dwellHistogram, totals.impressions, totals.quickSkips),
   }));
 
 export function rollupArb(
