@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Notice } from './Notice';
 import { checkServer } from './server-connection';
 
@@ -14,14 +14,18 @@ type TestState =
 /** Server URL, API key and a connection test with clear success and error states. */
 export function ServerFields({ serverUrl, apiKey, onChange }: ServerFieldsProps) {
   const [test, setTest] = useState<TestState>({ kind: 'idle' });
-  // A result describes the values it tested; editing them makes it stale.
+  // Only the latest test may report; an edit or a newer test makes older ones stale.
+  const latestTest = useRef(0);
   const change = (patch: { serverUrl?: string; apiKey?: string }) => {
+    latestTest.current += 1;
     setTest({ kind: 'idle' });
     onChange(patch);
   };
   const runTest = () => {
+    const token = ++latestTest.current;
     setTest({ kind: 'testing' });
     void checkServer({ serverUrl, apiKey }).then((check) => {
+      if (token !== latestTest.current) return;
       setTest({
         kind: 'done',
         ok: check.ok,
