@@ -149,6 +149,8 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
         <div className="platform-controls">
           {PLATFORMS.map((p) => {
             const c = controls[p.id];
+            // A feed without Chrome access can't be changed, so its switches wait for access.
+            const locked = p.permission === 'needs-permission';
             return (
               <article key={p.id} className="pc-card" aria-labelledby={`pc-${p.id}`}>
                 <header className="pc-head">
@@ -156,20 +158,25 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
                   <h3 id={`pc-${p.id}`} className="pc-name">
                     {p.name}
                   </h3>
+                  {locked && (
+                    <a className="badge badge-attention pc-access" href={href('/feeds/' + p.id)}>
+                      Needs access
+                    </a>
+                  )}
                 </header>
                 {/* Every switch names what it hides, so on always means hidden. */}
                 {c.features.map((f) => (
-                  <Switch key={f.id} label={'Hide ' + f.label} description={f.note} checked={f.on} onChange={(on) => flip(p.id, 'features', f.id, on)} />
+                  <Switch key={f.id} label={'Hide ' + f.label} description={f.note} checked={f.on && !locked} disabled={locked} onChange={(on) => flip(p.id, 'features', f.id, on)} />
                 ))}
                 {c.hide.length > 0 && (
                   <>
                     <p className="pc-group">Suggestions</p>
                     {c.hide.map((f) => (
-                      <Switch key={f.id} label={'Hide ' + f.label.charAt(0).toLowerCase() + f.label.slice(1)} description={f.note} checked={f.on} onChange={(on) => flip(p.id, 'hide', f.id, on)} />
+                      <Switch key={f.id} label={'Hide ' + f.label.charAt(0).toLowerCase() + f.label.slice(1)} description={f.note} checked={f.on && !locked} disabled={locked} onChange={(on) => flip(p.id, 'hide', f.id, on)} />
                     ))}
                   </>
                 )}
-                {c.note && <p className="pc-note">{c.note}</p>}
+                {locked ? <p className="pc-note">Chrome access was removed on 11 Dec. Turn {p.name} on in Feeds to use these.</p> : c.note && <p className="pc-note">{c.note}</p>}
               </article>
             );
           })}
