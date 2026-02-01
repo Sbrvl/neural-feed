@@ -88,13 +88,25 @@ describe('limits on open tabs', () => {
     ]);
     // Ingest reports through this interface; here the reports are written directly.
     await liveUsage.addAttended('b1', [
-      { domain: 'youtube.com', day, startedAt: now - 30 * 60_000, endedAt: now - 11 * 60_000 },
+      {
+        domain: 'youtube.com',
+        day,
+        startedAt: now - 30 * 60_000,
+        endedAt: now - 11 * 60_000,
+        mode: 'watch',
+      },
     ]);
     const settled = registerFocusTools({ usage: liveUsage });
     await settled();
     expect(update).not.toHaveBeenCalled();
     await liveUsage.addAttended('b2', [
-      { domain: 'youtube.com', day, startedAt: now - 2 * 60_000, endedAt: now - 60_000 },
+      {
+        domain: 'youtube.com',
+        day,
+        startedAt: now - 2 * 60_000,
+        endedAt: now - 60_000,
+        mode: 'watch',
+      },
     ]);
     await fakeBrowser.alarms.onAlarm.trigger({
       name: 'focus-sync',
