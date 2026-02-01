@@ -5,6 +5,8 @@ import {
   desiredRules,
   domainsNeedingUsage,
   nextCheckAt,
+  redirectFor,
+  type RuleSpec,
 } from './dnr';
 import { SWITCHES, hideScripts, syncHideScripts } from './hide';
 import { loadFocusState, overridesItem, rulesItem, sessionItem, switchesItem } from './store';
@@ -14,6 +16,9 @@ import type { UsageProvider } from './usage';
 const ALARM = 'focus-sync';
 /** Chrome fires alarms no sooner than 30 s after they are set. */
 const MIN_ALARM_DELAY_MS = 30_000;
+
+/** The rules last applied, for address changes DNR never sees. */
+let applied: readonly RuleSpec[] = [];
 
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -62,7 +67,8 @@ async function syncFocus(usage: UsageProvider): Promise<void> {
       ),
     ),
   );
-  await applyDynamicRules(browser.declarativeNetRequest, desiredRules(state, now, zone, minutes));
+  applied = desiredRules(state, now, zone, minutes);
+  await applyDynamicRules(browser.declarativeNetRequest, applied);
   await redirectOpenTabs(blockedSites(state, now, zone, minutes));
   await syncHideScripts(browser.scripting, hideScripts(await grantedSwitches(state.switches)));
   const next = nextCheckAt(state, now, zone, minutes);
@@ -94,6 +100,19 @@ export function registerFocusTools(deps: { usage: UsageProvider }): () => Promis
     if (alarm.name === ALARM) sync();
   });
   for (const item of [rulesItem, switchesItem, sessionItem, overridesItem]) item.watch(sync);
+  // In-page navigation changes the address without a request; Chrome only shows it for granted hosts.
+  browser.tabs.onUpdated.addListener((tabId, { url }) => {
+    if (url === undefined) return;
+    // A woken service worker has no rules until its first sync ends.
+    void queue.then(async () => {
+      const target = redirectFor(applied, url);
+      if (target === null) return;
+      const next = target.startsWith('/') ? browser.runtime.getURL(target) : target;
+      await browser.tabs.update(tabId, { url: next }).catch((error: unknown) => {
+        console.error('Could not block an in-page navigation', error);
+      });
+    });
+  });
   sync();
   // Resolves once every sync queued so far has finished; for tests and callers that must wait.
   return () => queue;
