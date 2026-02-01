@@ -49,7 +49,14 @@ check(d.WEEK.sentence.startsWith(`${change} min`), `Feeds hero says "${d.WEEK.se
 check(d.WEEK.longestSession === Math.max(...d.DAILY.longestSession), 'Feeds: longest session differs from the daily longest');
 check(d.WEEK.afterBedtime === sum(d.DAILY.afterBedtime), 'Feeds: after-bedtime days do not add up');
 check(d.GOALS.find((g) => g.id === 'bedtime')!.current === d.WEEK.afterBedtime, 'Goals: after bedtime differs from the week');
-check(d.SUGGESTED_GOAL.why.includes(String(d.WEEK.afterBedtime)), 'Suggested goal quotes another after-bedtime total');
+// The suggested goal is never one you already have, as a goal or a limit, and quotes the log.
+check(!d.GOALS.some((g) => g.label === d.SUGGESTED_GOAL.label) && !d.SITE_RULES.some((r) => r.domain === d.SUGGESTED_GOAL.site), `The suggested goal (${d.SUGGESTED_GOAL.label}) already exists`);
+check(d.SUGGESTED_GOAL.perDay === Math.round(minutesOn(d.WEEK_DAYS, d.SUGGESTED_GOAL.site) / 7) && d.SUGGESTED_GOAL.cap < d.SUGGESTED_GOAL.perDay, 'The suggested goal quotes another daily average');
+// After bedtime means feed time after bedtime, everywhere it is counted.
+const lateFeed = (days: d.Span[][]) => sum(days.flat().filter((s) => s.posts !== undefined).map((s) => Math.max(0, s.end - Math.max(s.start, 19 * 60))));
+check(d.WEEK.afterBedtime === lateFeed(d.WEEK_DAYS), 'Week: after bedtime is not feed time after bedtime');
+check(d.THIS_WEEK.afterBedtime === lateFeed(d.CURRENT_WEEK_DAYS) && d.MAC_THIS_WEEK.afterBedtime === lateFeed(d.MAC_CURRENT_WEEK_DAYS), 'This week: after bedtime is not feed time after bedtime');
+check(d.FIRST_WEEK.afterBedtime === lateFeed(d.FIRST_WEEK_DAYS) && d.TODAY.afterBedtime === lateFeed([d.TODAY_SPANS]), 'First week or Today: after bedtime is not feed time after bedtime');
 
 // Hidden features, blocked sites and paused feeds have no time, no sessions and no format growth.
 const hidden = (platform: d.PlatformId, id: string) => d.PLATFORM_CONTROLS[platform].features.some((f) => f.id === id && f.on);
