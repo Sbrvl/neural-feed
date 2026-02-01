@@ -22,6 +22,8 @@ export interface RollupSchedulerDeps {
   /** The time zone and bedtime the rollups are built with. */
   settings(): Promise<RollupSettings>;
   now(): number;
+  /** Hears the days whose rollups were just rebuilt, such as for goal nudges. */
+  rebuilt?(days: readonly DayKey[]): void;
 }
 
 export interface RollupScheduler {
@@ -68,6 +70,7 @@ export function createRollupScheduler(deps: RollupSchedulerDeps): RollupSchedule
           );
         });
       }
+      deps.rebuilt?.(days);
     });
 
   const inBackground = (work: Promise<void>) => {
