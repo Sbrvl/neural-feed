@@ -1,4 +1,5 @@
 import { hashHandle, type Format, type Source } from '../../core/domain';
+import { PLATFORM_ORIGINS, platformForHost } from '../../core/hosts';
 import type { PlatformAdapter } from '../types';
 import {
   capture,
@@ -12,7 +13,6 @@ import {
   videoMs,
 } from '../dom';
 
-const HOST = 'www.youtube.com';
 const FEED_PAGES = /^\/(?:$|shorts\/|watch$|feed\/subscriptions\/?$|results$)/;
 /** Home and subscription grids, search results, the Shorts player, ads and the watch page. */
 const ITEM = [
@@ -23,10 +23,23 @@ const ITEM = [
   'ytm-shorts-lockup-view-model-v2',
   'yt-lockup-view-model',
   'ytd-watch-flexy',
+  // m.youtube.com
+  'ytm-rich-item-renderer',
+  'ytm-video-with-context-renderer',
+  'ytm-reel-item-renderer',
 ].join(', ');
-const AD =
-  'ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-promoted-sparkles-web-renderer';
-const THUMBNAIL_BADGE = 'yt-thumbnail-badge-view-model, ytd-thumbnail-overlay-time-status-renderer';
+const AD = [
+  'ytd-ad-slot-renderer',
+  'ytd-in-feed-ad-layout-renderer',
+  'ytd-promoted-sparkles-web-renderer',
+  'ad-slot-renderer',
+  'ytm-promoted-sparkles-web-renderer',
+].join(', ');
+const THUMBNAIL_BADGE = [
+  'yt-thumbnail-badge-view-model',
+  'ytd-thumbnail-overlay-time-status-renderer',
+  'ytm-thumbnail-overlay-time-status-renderer',
+].join(', ');
 const VIDEO_ID = /[?&]v=([\w-]{11})/;
 const SHORT_ID = /\/shorts\/([\w-]+)/;
 const HANDLE = /^\/(@[^/?#]+)/;
@@ -108,8 +121,8 @@ function surfaceSource(url: URL): Source {
 
 export const youtubeAdapter: PlatformAdapter = {
   platform: 'youtube',
-  origins: ['https://www.youtube.com/*'],
-  isFeedPage: (url) => url.hostname === HOST && FEED_PAGES.test(url.pathname),
+  origins: PLATFORM_ORIGINS.youtube,
+  isFeedPage: (url) => platformForHost(url.hostname) === 'youtube' && FEED_PAGES.test(url.pathname),
   surfaceSource,
   // YouTube keeps pages you left in the DOM, hidden; only the page on screen counts.
   items: (root) =>

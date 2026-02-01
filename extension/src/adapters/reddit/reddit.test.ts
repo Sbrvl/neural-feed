@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { expectStableKeys, pageAt } from '../test-dom';
 import { redditAdapter as reddit } from '.';
 import home from './fixtures/home.html?raw';
+import old from './fixtures/old.html?raw';
 import search from './fixtures/search.html?raw';
 import subreddit from './fixtures/subreddit.html?raw';
 
@@ -12,6 +13,7 @@ const PAGES = {
   popular: [`${SITE}/r/popular/`, home],
   subreddit: [`${SITE}/r/woodworking/`, subreddit],
   search: [`${SITE}/search/?q=maps`, search],
+  old: ['https://old.reddit.com/', old],
 } as const;
 
 function load(page: keyof typeof PAGES): { doc: Document; items: Element[] } {
@@ -51,7 +53,7 @@ describe('reddit feed adapter', () => {
     expect(
       ['/r/maps/comments/abc/title/', '/user/someone/', '/settings/', '/message/inbox/'].map(feed),
     ).toEqual([false, false, false, false]);
-    expect(reddit.isFeedPage(new URL('https://old.reddit.com/'))).toBe(false);
+    expect(reddit.isFeedPage(new URL('https://new.reddit.example/'))).toBe(false);
   });
 
   it('reads the source each surface implies, communities from the join button', () => {
@@ -107,6 +109,25 @@ describe('reddit feed adapter', () => {
       },
       null,
     ]);
+  });
+
+  it('reads old.reddit.com posts from their data attributes', () => {
+    expect(load('old').items.map((el) => reddit.extract(el))).toEqual([
+      {
+        key: 'reddit:t3_old111',
+        format: 'text',
+        source: 'followed',
+        mediaMs: undefined,
+        author: 'lamp_maker',
+        text: 'A walnut lamp',
+      },
+      expect.objectContaining({ key: 'reddit:t3_old222', format: 'link', source: 'sponsored' }),
+      expect.objectContaining({ format: 'image' }),
+      expect.objectContaining({ format: 'carousel' }),
+      expect.objectContaining({ format: 'long_video' }),
+      expect.objectContaining({ format: 'link' }),
+    ]);
+    expect(reddit.isFeedPage(new URL('https://old.reddit.com/r/maps/'))).toBe(true);
   });
 
   it('finds posts and the player video inside open shadow roots', () => {

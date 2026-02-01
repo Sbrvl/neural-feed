@@ -4,6 +4,7 @@ import { hashHandle } from '../../core/domain';
 import { expectStableKeys, pageAt } from '../test-dom';
 import { youtubeAdapter as youtube } from '.';
 import home from './fixtures/home.html?raw';
+import mobileHome from './fixtures/mobile-home.html?raw';
 import search from './fixtures/search.html?raw';
 import shorts from './fixtures/shorts.html?raw';
 import subscriptions from './fixtures/subscriptions.html?raw';
@@ -16,6 +17,7 @@ const PAGES = {
   search: [`${SITE}/results?search_query=bread`, search],
   shorts: [`${SITE}/shorts/ACTIVESHRT1`, shorts],
   watch: [`${SITE}/watch?v=WATCHVIDEO1`, watch],
+  mobile: ['https://m.youtube.com/', mobileHome],
 } as const;
 
 function extractAll(page: keyof typeof PAGES) {
@@ -164,6 +166,21 @@ describe('youtube feed adapter', () => {
     expect(youtube.isExpanded(page)).toBe(true);
     page.removeAttribute('video-id');
     expect(youtube.extract(page)?.key).toBe('youtube:WATCHVIDEO1');
+  });
+
+  it('reads m.youtube.com home', () => {
+    expect(youtube.isFeedPage(new URL('https://m.youtube.com/shorts/abc'))).toBe(true);
+    expect(extractAll('mobile')).toEqual([
+      {
+        key: 'youtube:MOBILEVID01',
+        format: 'long_video',
+        source: 'suggested',
+        mediaMs: 195_000,
+        author: '@SynthCorner',
+        text: 'Pocket-sized synth review',
+      },
+      expect.objectContaining({ source: 'sponsored' }),
+    ]);
   });
 
   it('returns null for malformed items rather than throwing', () => {
