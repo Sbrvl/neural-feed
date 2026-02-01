@@ -8,6 +8,7 @@ TRIBE v2 is CC BY-NC 4.0: deployments running it must be non-commercial.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import threading
 from pathlib import Path
@@ -42,12 +43,15 @@ class TribeBackend:
 
     def predict(self, clip_path: Path, modality: Modality) -> Prediction:
         model = self._loaded_model()
-        if modality == "audiovisual":
-            events = model.get_events_dataframe(video_path=str(clip_path))
-        else:
-            events = model.get_events_dataframe(audio_path=str(_extract_wav(clip_path)))
-        preds, _segments = model.predict(events, verbose=False)
-        return to_prediction(preds, step_s=float(model.data.TR))
+        try:
+            if modality == "audiovisual":
+                events = model.get_events_dataframe(video_path=str(clip_path))
+            else:
+                events = model.get_events_dataframe(audio_path=str(_extract_wav(clip_path)))
+            preds, _segments = model.predict(events, verbose=False)
+            return to_prediction(preds, step_s=float(model.data.TR))
+        finally:
+            evict_features(self._cache_dir)
 
     def _loaded_model(self) -> Any:
         with self._load_lock:
@@ -60,6 +64,18 @@ class TribeBackend:
                 )
                 log.info("tribe_loaded")
             return self._model
+
+
+def evict_features(cache_dir: Path) -> None:
+    """Delete the features tribev2 cached for a clip, so nothing derived from a user's
+    clip outlives its request. Model weights live in HF_HOME, not here."""
+    if not cache_dir.is_dir():
+        return
+    for entry in cache_dir.iterdir():
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
 
 
 def to_prediction(preds: Any, step_s: float) -> Prediction:
