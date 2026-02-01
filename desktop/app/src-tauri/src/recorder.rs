@@ -1,0 +1,186 @@
+//! The recording loop: one sample a second, closed spans into the store. It runs whether or not
+//! Chrome is open (D43); the queue holds events until the extension acknowledges them.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use neuralfeed_desktop_core::catalogue::Catalogue;
+use neuralfeed_desktop_core::session::{self, Attention, Sample, Sessionizer};
+use neuralfeed_desktop_core::settings::Settings;
+use neuralfeed_desktop_core::store::Store;
+use neuralfeed_desktop_core::system::{SystemEvent, SystemState};
+use neuralfeed_desktop_core::{focus, location, now_ms, paths, platform};
+use tauri::AppHandle;
+
+use crate::error::AppResult;
+use crate::notify;
+
+const TICK: Duration = Duration::from_secs(1);
+const PRUNE_EVERY_TICKS: u32 = 3_600;
+
+/// Everything the recorder and the commands share.
+pub struct Recorder {
+    pub store: Mutex<Store>,
+    pub settings: Mutex<Settings>,
+    pub settings_path: PathBuf,
+    pub catalogue: Catalogue,
+    pub sessionizer: Mutex<Sessionizer>,
+    /// Running from the disk image or a translocated copy: nothing that remembers the app's path
+    /// is registered, and the panel asks to move it to Applications.
+    pub misplaced: bool,
+    /// Problems to show in the panel, such as a user file that could not be used.
+    pub notices: Vec<String>,
+    /// Session, lock and sleep state from system notifications.
+    pub system: Mutex<SystemState>,
+}
+
+impl Recorder {
+    pub fn open() -> AppResult<Self> {
+        let settings_path = paths::settings_path()?;
+        let (settings, settings_notice) = Settings::load_or_default(&settings_path);
+        let (catalogue, catalogue_notice) = Catalogue::load_or_bundled(&paths::overrides_path()?)?;
+        Ok(Self {
+            store: Mutex::new(Store::open(&paths::db_path()?)?),
+            settings: Mutex::new(settings),
+            settings_path,
+            catalogue,
+            misplaced: std::env::current_exe()
+                .is_ok_and(|exe| location::classify(&exe) != location::Location::Settled),
+            notices: settings_notice
+                .into_iter()
+                .chain(catalogue_notice)
+                .collect(),
+            sessionizer: Mutex::new(Sessionizer::default()),
+            system: Mutex::new(SystemState::default()),
+        })
+    }
+
+    /// Applies a session, lock or sleep notification. Leaving the screen ends the open span at
+    /// its last sample, so the time away never counts.
+    pub fn on_system_event(&self, event: SystemEvent) -> AppResult<()> {
+        tracing::debug!(?event, "system event");
+        let mut system = self.system.lock()?;
+        system.apply(event);
+        if system.sampling_allowed() {
+            return Ok(());
+        }
+        drop(system);
+        self.flush()
+    }
+
+    /// Changes the settings and saves them.
+    pub fn update_settings(&self, change: impl FnOnce(&mut Settings)) -> AppResult<Settings> {
+        let mut settings = self.settings.lock()?;
+        change(&mut settings);
+        settings.save(&self.settings_path)?;
+        Ok(settings.clone())
+    }
+
+    /// Samples forever on the calling thread.
+    pub fn run(&self, app: &AppHandle) {
+        let mut ticks = 0u32;
+        let mut focusing = false;
+        loop {
+            if let Err(error) = self.tick() {
+                tracing::error!(%error, "recording a sample failed");
+            }
+            match self.enforce_focus() {
+                Ok(active) => {
+                    if focusing && !active {
+                        if let Err(error) = notify::send(
+                            app,
+                            "Focus session done",
+                            "Hidden apps are a click away again.",
+                        ) {
+                            tracing::warn!(%error, "could not announce the end of focus");
+                        }
+                    }
+                    focusing = active;
+                }
+                Err(error) => tracing::error!(%error, "enforcing focus failed"),
+            }
+            if ticks % PRUNE_EVERY_TICKS == 0 {
+                match self.prune() {
+                    Ok(removed) => tracing::debug!(removed, "pruned events past retention"),
+                    Err(error) => tracing::error!(%error, "pruning the queue failed"),
+                }
+            }
+            ticks = ticks.wrapping_add(1);
+            std::thread::sleep(TICK);
+        }
+    }
+
+    /// Hides distraction apps while a Focus session runs. Returns whether one is running.
+    fn enforce_focus(&self) -> AppResult<bool> {
+        let now = now_ms();
+        let (until, distractions) = {
+            let settings = self.settings.lock()?;
+            (settings.focus_until, settings.distraction_set())
+        };
+        if !focus::is_active(until, now) {
+            return Ok(false);
+        }
+        let running = platform::running_apps();
+        let hide = focus::apps_to_hide(&running, &distractions, until, now);
+        if !hide.is_empty() {
+            let hidden = platform::hide_apps(&hide);
+            tracing::info!(hidden, "hid distraction apps during focus");
+        }
+        Ok(true)
+    }
+
+    fn prune(&self) -> AppResult<usize> {
+        Ok(self.store.lock()?.prune(now_ms())?)
+    }
+
+    fn tick(&self) -> AppResult<()> {
+        if !self.system.lock()?.sampling_allowed() {
+            return Ok(());
+        }
+        if platform::frontmost_is_this_app() {
+            // Looking at the panel: leave the span of the app underneath open.
+            return Ok(());
+        }
+        let now = now_ms();
+        let (paused, excluded): (bool, HashSet<String>) = {
+            let settings = self.settings.lock()?;
+            (settings.is_paused(now), settings.excluded_set())
+        };
+        let idle_secs = platform::idle_seconds();
+        let attended = if paused {
+            Attention::Off
+        } else {
+            let bundle_id = platform::frontmost_bundle_id();
+            let sample = Sample {
+                bundle_id: bundle_id.as_deref(),
+                idle_secs,
+                media_playing: platform::display_sleep_prevented(),
+            };
+            session::attended(sample, &self.catalogue, &excluded)
+        };
+        let closed =
+            self.sessionizer
+                .lock()?
+                .observe(now, attended, session::secs_to_ms(idle_secs));
+        self.store(closed)
+    }
+
+    /// Stores the open span, as on quit.
+    pub fn flush(&self) -> AppResult<()> {
+        let closed = self.sessionizer.lock()?.flush();
+        self.store(closed)
+    }
+
+    fn store(
+        &self,
+        closed: Option<neuralfeed_desktop_core::model::DesktopAppEvent>,
+    ) -> AppResult<()> {
+        if let Some(event) = closed {
+            self.store.lock()?.push(&event)?;
+            tracing::debug!(mode = ?event.mode, ms = event.ended_at - event.started_at, "queued a span");
+        }
+        Ok(())
+    }
+}

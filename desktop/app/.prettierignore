@@ -1,0 +1,5 @@
+dist
+src-tauri
+pnpm-lock.yaml
+src/tokens.css
+src/base.css
