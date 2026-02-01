@@ -3,6 +3,7 @@
 
 .platform-mac {
   --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
   --mac-vibrancy: light-dark(rgb(236 234 229 / 0.7), rgb(38 38 36 / 0.72));
   --mac-hairline: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
   --mac-selection: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1));
@@ -65,7 +66,8 @@
   height: min(800px, calc(100vh - 88px));
   overflow: hidden;
   border-radius: 12px;
-  background: var(--bg);
+  /* Clear behind the sidebar so its vibrancy shows the desktop; the content pane is opaque. */
+  background: transparent;
   box-shadow:
     0 0 0 0.5px light-dark(rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.18)),
     0 24px 70px rgb(0 0 0 / 0.3),
@@ -843,4 +845,24 @@
 }
 .welcome-step-2 .toggle-row:nth-child(odd) {
   border-inline-end: 1px solid var(--border);
+}
+
+.macwin-content {
+  background: var(--bg);
+}
+.macwin-sidebar {
+  background: light-dark(rgb(236 234 229 / 0.62), rgb(38 38 36 / 0.62));
+}
+/* Settings follows the system accent (blue unless the user changed it), not the app's own. */
+.macsettings {
+  --accent: light-dark(#007aff, #0a84ff);
+  --accent-hover: light-dark(#0066d6, #3399ff);
+  --accent-tint: light-dark(#e5f0ff, #0f2a4a);
+  --accent-text: light-dark(#0062cc, #4da3ff);
+  --on-accent: #ffffff;
+  --focus-ring-color: var(--accent);
+}
+/* Settings windows can't zoom: the green button is disabled. */
+.macsettings-toolbar .traffic span:nth-child(3) {
+  background: light-dark(#d5d3ce, #56544f);
 }
