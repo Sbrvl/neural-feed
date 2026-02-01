@@ -35,6 +35,21 @@ describe('tracking settings', () => {
     expect(isPaused(paused, 10)).toBe(false);
   });
 
+  it('keeps a valid bedtime and replaces a bad one with 23:00, keeping the other settings', async () => {
+    await trackingSettings.setValue({
+      ...DEFAULT_TRACKING_SETTINGS,
+      bedtimeMinute: 90,
+      pausedUntil: 5,
+    });
+    expect(await loadTrackingSettings()).toMatchObject({ bedtimeMinute: 90, pausedUntil: 5 });
+    await trackingSettings.setValue({
+      ...DEFAULT_TRACKING_SETTINGS,
+      bedtimeMinute: 12 * 60,
+      pausedUntil: 5,
+    });
+    expect(await loadTrackingSettings()).toMatchObject({ bedtimeMinute: 23 * 60, pausedUntil: 5 });
+  });
+
   it('excludes listed domains and sensitive categories', () => {
     const settings = { ...DEFAULT_TRACKING_SETTINGS, excludedDomains: ['example.com'] };
     expect(isExcluded(settings, 'example.com', 'news')).toBe(true);
