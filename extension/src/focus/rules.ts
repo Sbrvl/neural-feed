@@ -45,6 +45,10 @@ export const SiteRuleSchema = z
   });
 export type SiteRule = z.infer<typeof SiteRuleSchema>;
 
+/** At most this many site rules, here and in the Mac app (desktop/core/src/config.rs). */
+export const MAX_SITE_RULES = 500;
+export const SiteRulesSchema = z.array(SiteRuleSchema).max(MAX_SITE_RULES);
+
 export const FocusSessionSchema = z
   .object({ startedAt: EpochMs, endsAt: EpochMs, domains: z.array(RuleDomainSchema).max(500) })
   .refine((session) => session.endsAt > session.startedAt, {

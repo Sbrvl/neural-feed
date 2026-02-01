@@ -19,6 +19,8 @@ use crate::notify;
 
 const TICK: Duration = Duration::from_secs(1);
 const PRUNE_EVERY_TICKS: u32 = 3_600;
+/// Queued notifications older than this are stale, as after the app hung; they are dropped.
+const NOTIFICATION_FRESH_MS: i64 = 60_000;
 
 /// Everything the recorder and the commands share.
 pub struct Recorder {
@@ -101,6 +103,9 @@ impl Recorder {
                 }
                 Err(error) => tracing::error!(%error, "enforcing focus failed"),
             }
+            if let Err(error) = self.post_notifications(app) {
+                tracing::error!(%error, "posting the extension's notifications failed");
+            }
             if ticks % PRUNE_EVERY_TICKS == 0 {
                 match self.prune() {
                     Ok(removed) => tracing::debug!(removed, "pruned events past retention"),
@@ -129,6 +134,18 @@ impl Recorder {
             tracing::info!(hidden, "hid distraction apps during focus");
         }
         Ok(true)
+    }
+
+    /// Posts the nudges the extension queued through the native host.
+    fn post_notifications(&self, app: &AppHandle) -> AppResult<()> {
+        let queued = self
+            .store
+            .lock()?
+            .take_notifications(now_ms() - NOTIFICATION_FRESH_MS)?;
+        for notification in queued {
+            notify::send(app, &notification.title, &notification.body)?;
+        }
+        Ok(())
     }
 
     fn prune(&self) -> AppResult<usize> {

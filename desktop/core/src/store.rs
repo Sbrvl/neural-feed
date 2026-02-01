@@ -17,6 +17,7 @@ pub const RETENTION_MS: i64 = 30 * 86_400_000;
 
 pub struct Store {
     conn: Connection,
+    store_id: String,
 }
 
 impl Store {
@@ -57,13 +58,38 @@ impl Store {
                 data TEXT NOT NULL,
                 received_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS notifications (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                route TEXT NOT NULL,
+                queued_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS browser_config (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 revision INTEGER NOT NULL,
                 config TEXT NOT NULL
             );",
         )?;
-        Ok(Self { conn })
+        conn.execute(
+            "INSERT OR IGNORE INTO meta (key, value) VALUES ('store_id', ?1)",
+            [random_id()],
+        )?;
+        let store_id =
+            conn.query_row("SELECT value FROM meta WHERE key = 'store_id'", [], |row| {
+                row.get(0)
+            })?;
+        Ok(Self { conn, store_id })
+    }
+
+    /// Random per database and kept for its life, so the extension can tell a reset or
+    /// reinstalled app, whose revisions start again, from the one it synced with.
+    pub fn store_id(&self) -> &str {
+        &self.store_id
     }
 
     /// Adds a closed span. Adding the same id again changes nothing.
@@ -243,10 +269,59 @@ impl Store {
 
     /// Every stored rollup for a day.
     pub fn rollups(&self, day: &str) -> Result<Vec<Rollup>> {
-        let mut statement = self.conn.prepare_cached(
-            "SELECT day, scope, closed, data FROM rollups WHERE day = ?1 ORDER BY scope",
+        self.rollups_between(day, day)
+    }
+
+    /// Queues a notification from the extension for the app to post. The same id again changes
+    /// nothing, so a retried request never shows twice.
+    pub fn queue_notification(&self, notification: &Notification, now: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO notifications (id, title, body, route, queued_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                notification.id,
+                notification.title,
+                notification.body,
+                notification.route,
+                now
+            ],
         )?;
-        let rows = statement.query_map([day], |row| {
+        Ok(())
+    }
+
+    /// Removes the queued notifications and returns those queued at or after `since`, oldest
+    /// first; older ones are dropped.
+    pub fn take_notifications(&mut self, since: i64) -> Result<Vec<Notification>> {
+        let tx = self.conn.transaction()?;
+        let taken = {
+            let mut statement = tx.prepare_cached(
+                "SELECT id, title, body, route FROM notifications WHERE queued_at >= ?1
+                 ORDER BY queued_at, id",
+            )?;
+            statement
+                .query_map([since], |row| {
+                    Ok(Notification {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        body: row.get(2)?,
+                        route: row.get(3)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        tx.execute("DELETE FROM notifications", [])?;
+        tx.commit()?;
+        Ok(taken)
+    }
+
+    /// Every stored rollup from `from` to `to` (day keys, both included), for the window to merge
+    /// with the core: the extension's scopes already trim desktop time the browser covered.
+    pub fn rollups_between(&self, from: &str, to: &str) -> Result<Vec<Rollup>> {
+        let mut statement = self.conn.prepare_cached(
+            "SELECT day, scope, closed, data FROM rollups WHERE day BETWEEN ?1 AND ?2
+             ORDER BY day, scope",
+        )?;
+        let rows = statement.query_map([from, to], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
@@ -295,6 +370,30 @@ impl Store {
         )?)
     }
 
+    /// Stores a config the extension edited, last writer wins by revision: it replaces the
+    /// stored one only when `revision` is higher, so on a tie the copy stored first stays.
+    /// Returns the config that won and its revision.
+    pub fn put_browser_config(
+        &mut self,
+        revision: i64,
+        config: &BrowserConfig,
+    ) -> Result<(i64, BrowserConfig)> {
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO browser_config (id, revision, config) VALUES (1, ?1, ?2)
+             ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, config = excluded.config
+             WHERE excluded.revision > browser_config.revision",
+            params![revision, serde_json::to_string(config)?],
+        )?;
+        let (revision, text) = tx.query_row(
+            "SELECT revision, config FROM browser_config WHERE id = 1",
+            [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+        )?;
+        tx.commit()?;
+        Ok((revision, serde_json::from_str(&text)?))
+    }
+
     /// The browser config and its revision, if the app has set one.
     pub fn browser_config(&self) -> Result<Option<(i64, BrowserConfig)>> {
         let row = self
@@ -308,6 +407,27 @@ impl Store {
         row.map(|(revision, config)| Ok((revision, serde_json::from_str(&config)?)))
             .transpose()
     }
+}
+
+/// A reminder the extension asks the app to show as a native notification.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notification {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    /// The dashboard view a click opens: `today` or `week`.
+    pub route: String,
+}
+
+/// 128 random bits as hex, from the standard library's randomly keyed hasher.
+fn random_id() -> String {
+    use std::hash::{BuildHasher, RandomState};
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    let high = RandomState::new().hash_one(nanos);
+    let low = RandomState::new().hash_one((nanos, std::process::id()));
+    format!("{high:016x}{low:016x}")
 }
 
 fn parse<T: std::str::FromStr>(value: &str, kind: &'static str) -> Result<T> {
@@ -483,6 +603,71 @@ mod tests {
             ));
         }
         assert!(q.rollups("2026-12-18").unwrap().is_empty());
+    }
+
+    #[test]
+    fn notifications_queue_once_and_drop_when_stale() {
+        let mut store = Store::open_in_memory().unwrap();
+        let nudge = |id: &str| Notification {
+            id: id.into(),
+            title: "Bedtime".into(),
+            body: "Feeds after 23:00".into(),
+            route: "today".into(),
+        };
+        store.queue_notification(&nudge("old"), 10).unwrap();
+        store.queue_notification(&nudge("a"), 100).unwrap();
+        store.queue_notification(&nudge("a"), 200).unwrap();
+        assert_eq!(store.take_notifications(50).unwrap(), vec![nudge("a")]);
+        assert_eq!(store.take_notifications(0).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn the_store_id_is_random_and_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("store.sqlite3");
+        let id = Store::open(&path).unwrap().store_id().to_owned();
+        assert_eq!(id.len(), 32);
+        assert_eq!(Store::open(&path).unwrap().store_id(), id);
+        assert_ne!(Store::open_in_memory().unwrap().store_id(), id);
+    }
+
+    #[test]
+    fn rollups_between_includes_both_ends() {
+        let mut q = Store::open_in_memory().unwrap();
+        let days = ["2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"];
+        let batch: Vec<Rollup> = days.iter().map(|d| rollup(d, "web", true, 1)).collect();
+        q.put_rollups(&batch, 0).unwrap();
+        let got = q.rollups_between("2026-12-18", "2026-12-19").unwrap();
+        assert_eq!(got, batch[1..3].to_vec());
+    }
+
+    #[test]
+    fn an_extension_config_wins_only_with_a_higher_revision() {
+        let mut q = Store::open_in_memory().unwrap();
+        let config = |domain: &str| BrowserConfig {
+            settings: serde_json::Map::new(),
+            site_rules: vec![serde_json::json!({ "domain": domain })],
+            feature_blocks: BTreeMap::new(),
+        };
+        // Nothing stored yet: the extension's copy seeds it at its revision.
+        assert_eq!(
+            q.put_browser_config(1, &config("a.com")).unwrap(),
+            (1, config("a.com"))
+        );
+        // The app edits (revision 2), then the extension sends an edit made on revision 1.
+        assert_eq!(q.set_browser_config(&config("app.com")).unwrap(), 2);
+        assert_eq!(
+            q.put_browser_config(2, &config("ext.com")).unwrap(),
+            (2, config("app.com")),
+            "a tie keeps the copy stored first"
+        );
+        assert_eq!(
+            q.put_browser_config(3, &config("ext.com")).unwrap(),
+            (3, config("ext.com"))
+        );
+        assert_eq!(q.browser_config().unwrap(), Some((3, config("ext.com"))));
+        // The app's next edit builds on the newest revision.
+        assert_eq!(q.set_browser_config(&config("b.com")).unwrap(), 4);
     }
 
     #[test]
