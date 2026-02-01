@@ -24,17 +24,16 @@ tribe = [
 ]
 
 [dependency-groups]
-# Only needed to build the atlas file once; the running service reads the cached .npz.
-atlas = ["nilearn>=0.11"]
+# Only needed to rebuild the packaged atlas file from the CBIG annotations.
+atlas = ["nibabel>=5.3"]
 dev = [
     "httpx>=0.28",
     "mypy>=1.15",
+    # tribe_compat builds DataFrames; the tribe extra brings pandas through tribev2.
+    "pandas>=2.2",
     "pytest>=8.3",
     "ruff>=0.11",
 ]
-
-[tool.uv]
-default-groups = ["atlas", "dev"]
 
 [build-system]
 requires = ["uv_build>=0.11.0,<0.12"]
@@ -60,8 +59,9 @@ plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["nilearn.*", "pandas.*", "tribev2.*"]
+module = ["nibabel.*", "pandas.*", "tribev2.*"]
 ignore_missing_imports = true
+follow_imports = "skip"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
