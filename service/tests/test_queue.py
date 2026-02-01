@@ -6,7 +6,7 @@ from functools import partial
 
 import pytest
 
-from neuralfeed.queue import InferenceQueue, QueueFullError
+from neuralfeed.queue import InferenceQueue, QueueClosedError, QueueFullError
 
 pytestmark = pytest.mark.anyio
 
@@ -61,3 +61,18 @@ async def test_job_errors_reach_the_caller() -> None:
     assert queue.running
     await queue.stop()
     assert not queue.running
+
+
+async def test_stop_fails_jobs_still_waiting() -> None:
+    queue = InferenceQueue(maxsize=2)
+    queue.start()
+    release = threading.Event()
+    running = asyncio.create_task(queue.submit(release.wait))
+    await asyncio.sleep(0.05)
+    waiting = asyncio.create_task(queue.submit(lambda: True))
+    await asyncio.sleep(0)
+    await queue.stop()
+    release.set()
+    with pytest.raises(QueueClosedError):
+        await waiting
+    running.cancel()
