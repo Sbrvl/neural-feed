@@ -1,11 +1,13 @@
 import { platformForHost } from '../core/hosts';
-import { sendMessage } from '../protocol';
+import { onMessage, sendMessage } from '../protocol';
 import { createAttentionTracker } from '../tracking/attention-tracker';
 import { createBatcher } from '../tracking/batcher';
 import { unlistedCategories } from '../tracking/domains';
+import { matchesPattern } from '../tracking/match-pattern';
 import { adapterForHost, PLATFORM_ADAPTERS } from '../tracking/platform-adapters';
 
 // Registered at runtime by the background for granted sites only (D23, D35); no manifest matches.
+// A grant applies from the next page load; a removal stops the tracker on open pages at once.
 export default defineContentScript({
   registration: 'runtime',
   runAt: 'document_idle',
@@ -31,9 +33,13 @@ export default defineContentScript({
       categories: unlistedCategories,
     });
     tracker.start();
-    ctx.onInvalidated(() => {
+    const stop = () => {
       tracker.stop();
       batcher.dispose();
+    };
+    ctx.onInvalidated(stop);
+    onMessage('trackingRevoked', ({ data }) => {
+      if (data.origins.some((origin) => matchesPattern(location.href, origin))) stop();
     });
   },
 });
