@@ -133,7 +133,9 @@ Build it first: `cd desktop/app && pnpm install && pnpm tauri build`, then move
 9. **Connect to Chrome.** Copy the extension id from `chrome://extensions` (Developer mode),
    paste it in Settings, **Connect**. Check that
    `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`
-   exists with the app's path and `chrome-extension://<id>/`. Once the extension's sync lands,
+   exists with the app's path and `chrome-extension://<id>/`, and that Settings says
+   "Connected to Chrome" plus any of Chrome Beta, Canary, Chromium, Brave or Edge you have, each
+   with the same file in its own `NativeMessagingHosts` folder. Once the extension's sync lands,
    it pulls the app's events; until then, test the host by hand (below).
 10. **Sync after Chrome was closed.** Quit Chrome, use an editor for five minutes, open Chrome.
     The extension receives those minutes on its next pull.

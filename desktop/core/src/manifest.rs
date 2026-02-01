@@ -31,19 +31,105 @@ pub fn manifest(host_path: &Path, extension_id: &str) -> Result<serde_json::Valu
     }))
 }
 
-/// Chrome's per-user manifest directory.
-pub fn hosts_dir() -> Result<PathBuf> {
+/// A Chromium-based browser that reads native-messaging manifests from its support folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Browser {
+    pub name: &'static str,
+    /// Under ~/Library/Application Support.
+    mac_folder: &'static str,
+    /// Under ~/.config.
+    linux_folder: &'static str,
+}
+
+/// Chrome first: it is always set up, the others only when installed.
+pub const BROWSERS: [Browser; 6] = [
+    Browser {
+        name: "Chrome",
+        mac_folder: "Google/Chrome",
+        linux_folder: "google-chrome",
+    },
+    Browser {
+        name: "Chrome Beta",
+        mac_folder: "Google/Chrome Beta",
+        linux_folder: "google-chrome-beta",
+    },
+    Browser {
+        name: "Chrome Canary",
+        mac_folder: "Google/Chrome Canary",
+        linux_folder: "google-chrome-unstable",
+    },
+    Browser {
+        name: "Chromium",
+        mac_folder: "Chromium",
+        linux_folder: "chromium",
+    },
+    Browser {
+        name: "Brave",
+        mac_folder: "BraveSoftware/Brave-Browser",
+        linux_folder: "BraveSoftware/Brave-Browser",
+    },
+    Browser {
+        name: "Edge",
+        mac_folder: "Microsoft Edge",
+        linux_folder: "microsoft-edge",
+    },
+];
+
+impl Browser {
+    fn folder(&self) -> &'static str {
+        if cfg!(target_os = "macos") {
+            self.mac_folder
+        } else {
+            self.linux_folder
+        }
+    }
+}
+
+/// The per-user folder browsers keep their support folders in.
+pub fn support_dir() -> Result<PathBuf> {
     let dir = if cfg!(target_os = "macos") {
-        dirs::home_dir()
-            .map(|home| home.join("Library/Application Support/Google/Chrome/NativeMessagingHosts"))
+        dirs::home_dir().map(|home| home.join("Library/Application Support"))
     } else if cfg!(target_os = "linux") {
-        dirs::config_dir().map(|config| config.join("google-chrome/NativeMessagingHosts"))
+        dirs::config_dir()
     } else {
         return Err(Error::Unsupported(
             "connecting to Chrome (Windows uses the registry)",
         ));
     };
     dir.ok_or(Error::NoDataDir)
+}
+
+/// A browser the manifest was written for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Installed {
+    pub browser: &'static str,
+    pub path: PathBuf,
+}
+
+/// Writes the manifest for Chrome and for every other listed browser whose support folder exists
+/// under `support`.
+pub fn install_all_in(
+    support: &Path,
+    host_path: &Path,
+    extension_id: &str,
+) -> Result<Vec<Installed>> {
+    let mut installed = Vec::new();
+    for (index, browser) in BROWSERS.iter().enumerate() {
+        let folder = support.join(browser.folder());
+        if index > 0 && !folder.is_dir() {
+            continue;
+        }
+        let path = install_in(
+            &folder.join("NativeMessagingHosts"),
+            host_path,
+            extension_id,
+        )?;
+        installed.push(Installed {
+            browser: browser.name,
+            path,
+        });
+    }
+    Ok(installed)
 }
 
 /// Writes the manifest into `dir` and returns its path.
@@ -62,9 +148,9 @@ pub fn install_in(dir: &Path, host_path: &Path, extension_id: &str) -> Result<Pa
     Ok(path)
 }
 
-/// Writes the manifest where Chrome looks for it.
-pub fn install(host_path: &Path, extension_id: &str) -> Result<PathBuf> {
-    install_in(&hosts_dir()?, host_path, extension_id)
+/// Writes the manifest where Chrome and the other installed browsers look for it.
+pub fn install(host_path: &Path, extension_id: &str) -> Result<Vec<Installed>> {
+    install_all_in(&support_dir()?, host_path, extension_id)
 }
 
 #[cfg(test)]
@@ -109,5 +195,27 @@ mod tests {
             assert!(validate_extension_id(bad).is_err(), "{bad}");
         }
         assert!(validate_extension_id(ID).is_ok());
+    }
+
+    #[test]
+    fn installs_for_chrome_and_each_browser_present() {
+        let support = tempfile::tempdir().unwrap();
+        let brave = BROWSERS[4];
+        std::fs::create_dir_all(support.path().join(brave.folder())).unwrap();
+        let host = Path::new("/Applications/NeuralFeed.app/Contents/MacOS/neuralfeed-desktop");
+        let installed = install_all_in(support.path(), host, ID).unwrap();
+        let names: Vec<_> = installed.iter().map(|i| i.browser).collect();
+        assert_eq!(names, vec!["Chrome", "Brave"]);
+        for item in &installed {
+            assert!(item.path.exists());
+            assert!(
+                item.path
+                    .parent()
+                    .unwrap()
+                    .ends_with("NativeMessagingHosts")
+            );
+        }
+        // Edge is not installed, so nothing is written for it.
+        assert!(!support.path().join(BROWSERS[5].folder()).exists());
     }
 }

@@ -107,8 +107,10 @@ builds do not register for launch at login.
    to see its id (32 letters).
 2. In the app: **Settings**, **Connect to Chrome**, paste the id, **Connect**.
 3. This writes `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`,
-   which tells Chrome where the app is and that only that extension may start it.
-4. Reload the extension. If you move the app later, connect again so the path is current.
+   which tells Chrome where the app is and that only that extension may start it. The same file
+   goes into Chrome Beta, Chrome Canary, Chromium, Brave and Edge when they are installed (their
+   support folder exists), and Settings lists the browsers connected.
+4. Reload the extension.
 
 ### The protocol
 
@@ -138,8 +140,8 @@ shared example is in `desktop/fixtures/desktop-app-events.json`.
 1. Quit NeuralFeed (menu bar icon, right-click, **Quit NeuralFeed**).
 2. Delete `/Applications/NeuralFeed.app`.
 3. Delete its data: `rm -r ~/Library/Application\ Support/com.neuralfeed.desktop`.
-4. Remove the Chrome link:
-   `rm ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`.
+4. Remove the browser links:
+   `rm ~/Library/Application\ Support/*/NativeMessagingHosts/com.neuralfeed.desktop.json ~/Library/Application\ Support/*/*/NativeMessagingHosts/com.neuralfeed.desktop.json`.
 5. If it still shows in **System Settings, General, Login Items**, remove it there.
 
 ## Limits

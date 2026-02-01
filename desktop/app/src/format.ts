@@ -69,3 +69,9 @@ export function dateLabel(now: Date): string {
 export function isExtensionId(value: string): boolean {
   return /^[a-p]{32}$/.test(value.trim());
 }
+
+/** "Chrome", "Chrome and Brave", "Chrome, Brave and Edge". */
+export function listJoin(items: readonly string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
+}

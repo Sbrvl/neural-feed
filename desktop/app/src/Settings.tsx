@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api, errorMessage, type SettingsView } from './api';
 import { AppPicker } from './AppPicker';
-import { isExtensionId } from './format';
+import { isExtensionId, listJoin } from './format';
 import { Icon } from './icons';
 
 /** Settings, shared by the tray panel and the app window. */
 export function Settings({ onError }: { onError: (message: string | null) => void }) {
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [extensionId, setExtensionId] = useState('');
-  const [manifestPath, setManifestPath] = useState<string | null>(null);
+  const [browsers, setBrowsers] = useState<string[] | null>(null);
 
   useEffect(() => {
     api.getSettings().then(
@@ -39,8 +39,8 @@ export function Settings({ onError }: { onError: (message: string | null) => voi
   const connect = () => {
     const id = extensionId.trim();
     api.connectChrome(id).then(
-      (path) => {
-        setManifestPath(path);
+      (connected) => {
+        setBrowsers(connected);
         setSettings({ ...settings, extensionId: id });
         onError(null);
       },
@@ -88,9 +88,9 @@ export function Settings({ onError }: { onError: (message: string | null) => voi
             {settings.extensionId === null ? 'Connect' : 'Reconnect'}
           </button>
         </form>
-        {manifestPath !== null && (
+        {browsers !== null && (
           <p className="fine" role="status">
-            Chrome will find the app through <span className="mono">{manifestPath}</span>
+            Connected to {listJoin(browsers)}.
           </p>
         )}
       </section>
