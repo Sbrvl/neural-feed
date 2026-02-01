@@ -6,7 +6,7 @@ mod imp {
     use objc2::rc::Retained;
     use objc2::rc::autoreleasepool;
     use objc2_app_kit::{NSRunningApplication, NSWorkspace};
-    use objc2_foundation::{NSDictionary, NSNumber, NSString};
+    use objc2_foundation::{NSActivityOptions, NSDictionary, NSNumber, NSProcessInfo, NSString};
 
     use crate::focus::RunningApp;
 
@@ -16,6 +16,17 @@ mod imp {
             let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
             app.bundleIdentifier().map(|id| id.to_string())
         })
+    }
+
+    /// Keeps macOS from App-Napping the app, which would stretch the one-second ticks. Held for
+    /// the app's lifetime; idle system sleep stays allowed.
+    pub fn prevent_app_nap() {
+        let token = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+            NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+            &NSString::from_str("Recording which kind of app is in front"),
+        );
+        // Never ended: the activity lasts until the process exits.
+        std::mem::forget(token);
     }
 
     /// True while this app (the tray panel) is in front, so opening the panel doesn't end the
@@ -127,6 +138,8 @@ mod imp {
         false
     }
 
+    pub fn prevent_app_nap() {}
+
     pub fn running_apps() -> Vec<RunningApp> {
         Vec::new()
     }
@@ -142,7 +155,7 @@ mod imp {
 
 pub use imp::{
     display_sleep_prevented, frontmost_bundle_id, frontmost_is_this_app, hide_apps, idle_seconds,
-    running_apps,
+    prevent_app_nap, running_apps,
 };
 
 #[cfg(test)]
