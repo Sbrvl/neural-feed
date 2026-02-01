@@ -29,7 +29,7 @@ NeuralFeed 2 could record a tab you chose and send clips to an inference server 
 
 ## Your controls
 
-- Grant or revoke each platform, or the whole browser, in Chrome's extension settings; revoking stops tracking there.
+- Each platform, and the whole browser, is granted in onboarding (coming in the next release); revoking a permission stops tracking there.
 - Uninstalling the extension removes all local data.
 
 ## Chrome Web Store

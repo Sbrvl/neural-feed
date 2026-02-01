@@ -44,7 +44,7 @@ pnpm install
 cd extension && pnpm build    # builds extension/.output/chrome-mv3
 ```
 
-Open `chrome://extensions`, turn on Developer mode, click *Load unpacked* and pick `extension/.output/chrome-mv3`. Grant site access for the platforms you want tracked in the extension's details.
+Open `chrome://extensions`, turn on Developer mode, click *Load unpacked* and pick `extension/.output/chrome-mv3`. Platforms are granted in the v3 onboarding, which comes in the next PR.
 
 Run every check from the root: `pnpm lint && pnpm typecheck && pnpm test`, and `cd extension && pnpm e2e`. The Mac app: [docs/desktop.md](docs/desktop.md).
 
