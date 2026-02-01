@@ -24,6 +24,7 @@ import {
 import type { CategoryLookup } from '../tracking/domains';
 import { sensitiveFromHost, type SensitiveCategory } from '../tracking/sensitive';
 import { scopeAllowed } from './platforms';
+import { ModelUnavailable } from './topics';
 import { isExcluded, isPaused, loadTrackingSettings } from './scopes';
 
 /** A batch that parsed but doesn't fit the tab that sent it or the background's clock. */
@@ -106,7 +107,9 @@ async function classify(classifier: TopicClassifier, text: string | undefined) {
   try {
     return await classifier.classify(text);
   } catch (error) {
-    console.warn('NeuralFeed could not classify a text; it stays unclassified', error);
+    // The gate already reported why the model is unavailable; don't repeat it for each text.
+    if (!(error instanceof ModelUnavailable))
+      console.warn('NeuralFeed could not classify a text; it stays unclassified', error);
     return undefined;
   }
 }
@@ -163,26 +166,14 @@ async function ingestOne(
   const items: FeedItem[] = [];
   const impressions: ImpressionEvent[] = [];
   const activity: PreparedActivity[] = [];
+  const itemEvents: Extract<Batch['events'][number], { type: 'item' }>[] = [];
   const feeds = await tabFeeds.getValue();
   let feed = feeds[tabId] ?? false;
   for (const event of batch.events) {
     if (event.type === 'page') feed = event.state === 'feed';
     else if (event.type === 'impression') impressions.push(event);
-    else if (event.type === 'item') {
-      if ((await db.getKey('items', event.key)) !== undefined) continue;
-      const topic = await classify(deps.classifier, event.text);
-      items.push({
-        key: event.key,
-        platform: event.platform,
-        format: event.format,
-        source: event.source,
-        ...(event.mediaMs !== undefined && { mediaMs: event.mediaMs }),
-        ...(event.author !== undefined && { author: event.author }),
-        topic: topic?.topic ?? UNCLASSIFIED,
-        ...(topic !== undefined && { topicModel: topic.model }),
-        firstSeenAt: event.at,
-      });
-    } else {
+    else if (event.type === 'item') itemEvents.push(event);
+    else {
       // A site on no list could be anything, sensitive included: its text is never classified.
       const topic = listed === null ? undefined : await classify(deps.classifier, event.textSample);
       activity.push({
@@ -195,6 +186,25 @@ async function ingestOne(
       });
     }
   }
+
+  // Items are looked up and classified together, so a batch waits for the slowest, not the sum.
+  const known = await Promise.all(itemEvents.map((event) => db.getKey('items', event.key)));
+  const fresh = itemEvents.filter((_, i) => known[i] === undefined);
+  const topics = await Promise.all(fresh.map((event) => classify(deps.classifier, event.text)));
+  fresh.forEach((event, i) => {
+    const topic = topics[i];
+    items.push({
+      key: event.key,
+      platform: event.platform,
+      format: event.format,
+      source: event.source,
+      ...(event.mediaMs !== undefined && { mediaMs: event.mediaMs }),
+      ...(event.author !== undefined && { author: event.author }),
+      topic: topic?.topic ?? UNCLASSIFIED,
+      ...(topic !== undefined && { topicModel: topic.model }),
+      firstSeenAt: event.at,
+    });
+  });
 
   const { stored } = await writeBatch(
     db,

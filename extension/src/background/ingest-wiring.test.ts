@@ -15,7 +15,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../protocol', () => ({ onMessage: mocks.onMessage }));
 vi.mock('./platforms', () => ({ watchPlatforms: mocks.watchPlatforms }));
 vi.mock('./alarms', () => ({ scheduleRetention: mocks.scheduleRetention }));
-const packagedClassifier = { classify: vi.fn() };
+const packagedClassifier = {
+  classify: vi.fn(() => Promise.resolve({ topic: 'technology' as const, model: 'm1' })),
+};
 vi.mock('../classifier', () => ({ createPackagedTopicClassifier: () => packagedClassifier }));
 vi.mock('./ingest', () => ({
   createIngest: (deps: IngestDeps) => {
@@ -46,11 +48,11 @@ describe('startTracking', () => {
     expect(mocks.ingest).toHaveBeenCalledWith({ id: 'b' }, { id: 'x' });
   });
 
-  it('uses the bundled classifier and rebuilds rollups from raw records', () => {
+  it('starts loading the bundled classifier and rebuilds rollups from raw records', () => {
     startTracking(new Promise<Database>(() => undefined));
     const deps = mocks.deps;
     if (deps === undefined) throw new Error('createIngest was not called');
-    expect(deps.classifier).toBe(packagedClassifier);
+    expect(packagedClassifier.classify).toHaveBeenCalledWith('');
     expect(deps.refreshRollups).toBe(rebuildDailyRollups);
     expect(deps.attended).toBe(liveUsage);
     expect(deps.newId()).not.toBe(deps.newId());

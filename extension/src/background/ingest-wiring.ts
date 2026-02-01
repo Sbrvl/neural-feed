@@ -6,6 +6,7 @@ import { rebuildDailyRollups } from '../storage/repo';
 import { scheduleRetention } from './alarms';
 import { bundledCategories } from './categories';
 import { createIngest } from './ingest';
+import { createGatedClassifier } from './topics';
 import { watchPlatforms } from './platforms';
 
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -14,8 +15,11 @@ const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function startTracking(db: Promise<Database>): void {
   const ingest = createIngest({
     db,
-    // Loads the bundled model on the first text; text is classified in memory and dropped.
-    classifier: createPackagedTopicClassifier(),
+    // Starts loading the bundled model now; text is classified in memory and dropped.
+    classifier: createGatedClassifier(createPackagedTopicClassifier(), {
+      now: () => Date.now(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    }),
     categories: bundledCategories,
     refreshRollups: rebuildDailyRollups,
     // The live totals the focus tools' daily limits read (#27).
