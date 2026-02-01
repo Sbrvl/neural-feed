@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use neuralfeed_desktop_core::catalogue::Catalogue;
-use neuralfeed_desktop_core::session::{self, Sample, Sessionizer};
+use neuralfeed_desktop_core::session::{self, Attention, Sample, Sessionizer};
 use neuralfeed_desktop_core::settings::Settings;
 use neuralfeed_desktop_core::store::Store;
 use neuralfeed_desktop_core::{focus, now_ms, paths, platform};
@@ -116,7 +116,7 @@ impl Recorder {
             (settings.is_paused(now), settings.excluded_set())
         };
         let attended = if paused {
-            None
+            Attention::Off
         } else {
             let bundle_id = platform::frontmost_bundle_id();
             let sample = Sample {
