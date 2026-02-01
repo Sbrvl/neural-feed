@@ -218,14 +218,20 @@ async function ingestOne(
     },
   );
   await tabFeeds.setValue({ ...feeds, [tabId]: feed });
-  if (!stored) return { accepted: 0 };
-  // Only a newly stored batch counts, so a resent one never adds its time twice.
-  for (const { domain, segments } of activity)
-    for (const part of splitByDay(segments, deps.timeZone()))
-      await deps.attended.addAttendedMs(
-        domain,
-        part.day,
-        part.segments.reduce((sum, s) => sum + s.endedAt - s.startedAt, 0),
-      );
-  return { accepted: batch.events.length };
+  // Reported even for a batch already stored: if the report failed the first time, the resend
+  // adds the time; if it succeeded, the sink counts the batch id once.
+  await deps.attended.addAttended(
+    batch.id,
+    activity.flatMap(({ domain, segments }) =>
+      splitByDay(segments, deps.timeZone()).flatMap((part) =>
+        part.segments.map(({ startedAt, endedAt }) => ({
+          domain,
+          day: part.day,
+          startedAt,
+          endedAt,
+        })),
+      ),
+    ),
+  );
+  return { accepted: stored ? batch.events.length : 0 };
 }
