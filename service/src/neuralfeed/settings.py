@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -54,6 +55,11 @@ class Settings(BaseSettings):
             raise ValueError("API_KEY is required unless BACKEND=mock")
         if self.backend == "tribe" and self.hf_token is None:
             raise ValueError("HF_TOKEN is required for BACKEND=tribe (gated Llama 3.2 weights)")
+        if self.backend == "tribe" and self.tribe_transcribe and shutil.which("uvx") is None:
+            raise ValueError(
+                "TRIBE_TRANSCRIBE=true runs WhisperX through uvx, which is not on PATH; "
+                "install uv or set TRIBE_TRANSCRIBE=false"
+            )
         return self
 
     @property
