@@ -1,0 +1,84 @@
+# Architecture
+
+NeuralFeed has two deployable parts that share one contract.
+
+| Part | Runs | Responsibility |
+|---|---|---|
+| `extension/` | Chrome (MV3) | Session control, capture, clip segmentation, upload queue, local storage, UI |
+| `service/` | Docker on any host | Validate clips, run the model, score, return numbers |
+
+The contract is `/v1` (see `docs/plan.md` and the exported `service/openapi.json`). The service owns it as Pydantic models; the extension mirrors it as zod schemas and validates every response before storing it.
+
+## Extension
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant P as Popup
+  participant B as Service worker
+  participant C as Content script (adapter)
+  participant O as Offscreen document
+  participant S as Server
+  U->>P: Start session (or Alt+Shift+R)
+  P->>B: startSession
+  B->>B: tabCapture.getMediaStreamId (user gesture)
+  B->>O: captureReady(streamId)
+  O->>O: getUserMedia, route audio back, start MediaRecorder
+  C->>B: clipChanged
+  B->>O: cut recording
+  O->>B: clipRecorded(blob)
+  B->>S: POST /v1/analyze (queue, backoff)
+  S-->>B: AnalysisResult
+  B->>B: validate (zod), store in IndexedDB
+  B-->>P: analysisResult
+```
+
+**Why an offscreen document.** MV3 service workers cannot use `MediaRecorder` or `getUserMedia`. The documented path is `tabCapture.getMediaStreamId` in the worker and capture in an offscreen document with the `USER_MEDIA` reason.
+
+**Why a typed message protocol.** String-keyed `chrome.runtime` messages drift silently. `@webext-core/messaging` gives one protocol map that the compiler checks on both ends. Every handler checks the sender (offscreen document, or a tab for content scripts).
+
+**Why per-platform adapters.** Sites change their DOM without notice; that is the most common way feed extensions break. Each adapter implements one small interface (`matches`, `clipId`, `observe`) and has DOM-fixture tests, so a site change is a one-file fix.
+
+**Why a persisted queue.** Inference can take tens of seconds and servers return 429 or 503 under load. The queue survives worker restarts, retries only on network errors, 429 and 503, honours `Retry-After`, and uses exponential backoff with jitter. It never retries 4xx errors that would fail again.
+
+**Storage.** Settings in `chrome.storage.local` (the API key never syncs); session state in `chrome.storage.session` (survives worker restarts, not browser restarts); results in IndexedDB, because history outgrows `storage.local` quotas and needs indexes.
+
+**Permissions.** `tabCapture`, `offscreen`, `storage`, `activeTab`. No host permissions at install; the one server origin you configure is requested at runtime through `optional_host_permissions`. Content scripts run only on the three supported sites.
+
+## Service
+
+```mermaid
+flowchart TB
+  R[Request] --> A{Bearer key<br/>constant-time}
+  A -->|ok| L{Rate limit}
+  L -->|ok| V[Stream upload<br/>≤ 25 MB, WebM magic bytes]
+  V --> D[ffprobe duration ≤ 90 s]
+  D --> C{Cache hit?<br/>sha256 clip_id ‖ bytes}
+  C -->|yes| OUT[AnalysisResult]
+  C -->|no| Q[Bounded queue<br/>503 + Retry-After when full]
+  Q --> W[Single worker]
+  W --> B[Backend: tribe or mock]
+  B --> SC[Scoring 2.0.0]
+  SC --> OUT
+```
+
+**One worker, bounded queue.** TRIBE v2 processes one clip timeline per call and a single GPU cannot run two large models at once. A bounded queue gives back-pressure (503 with `Retry-After`) instead of timeouts. Cross-request batching would need upstream changes and would not help a one-GPU deployment, so it is not claimed.
+
+**Backends behind a Protocol.** `MockBackend` produces deterministic synthetic predictions from the clip bytes and runs the real scoring code, which makes the whole API testable in CI without a GPU. `TribeBackend` wraps the real model.
+
+**Upstream fixes in one place.** TRIBE v2 needs three runtime patches in some environments (transcription tool availability, device placement, thread pool). They live in `tribe_compat`, each linked to its upstream issue, applied explicitly when the backend starts, with tribev2 pinned to a commit. When upstream fixes an issue, the patch is deleted.
+
+**Scoring is pure.** `neuralfeed.scoring` is NumPy with the atlas passed in. Tests use a synthetic atlas; production loads the Schaefer-2018 atlas once. Every response carries `scoring_version`.
+
+**Cache.** Results only, in memory, keyed by `sha256(clip_id ‖ bytes)`, one-hour TTL. Binding the key to the client's random clip id means one user cannot learn, from response timing, that another uploaded the same clip. Its purpose is to make a retry after a client timeout return the stored result instead of running the GPU twice.
+
+**Hardening.** Constant-time key comparison; CORS limited to configured extension origins (CORS is not authentication); ffmpeg with `-nostdin -protocol_whitelist file`, timeouts and a per-request temporary directory deleted in `finally`; generic 500 bodies with a request id; structured JSON logs that never include clip content; API docs disabled unless `DEBUG`.
+
+## Decisions and trade-offs
+
+Each decision, the alternatives and the reasoning are in [decisions.md](decisions.md). The most consequential:
+
+- **D1** the headline number is relative to your own feed, because absolute TRIBE outputs are not meaningful.
+- **D3** demo mode is the default; no data leaves the browser until you choose a server.
+- **D5** one Docker image for every host; no ZeroGPU wrapper (untestable, upstream reports failures).
+- **D13** no database, vector store, agent framework or LLM tracing: none of them would do a job here.
