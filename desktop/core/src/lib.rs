@@ -7,6 +7,8 @@
 pub mod catalogue;
 pub mod error;
 pub mod model;
+pub mod platform;
+pub mod session;
 
 pub use error::{Error, Result};
 
