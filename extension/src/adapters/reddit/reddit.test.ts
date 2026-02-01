@@ -27,7 +27,7 @@ function shadowed(doc: Document): Document {
   const host = doc.createElement('shreddit-feed-host');
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.append(...doc.querySelectorAll('article'));
-  doc.querySelector('main')?.append(host);
+  doc.querySelector('shreddit-feed')?.append(host);
   return doc;
 }
 
@@ -77,12 +77,11 @@ describe('reddit feed adapter', () => {
       },
       expect.objectContaining({ key: 'reddit:t3_bbb222', format: 'carousel', source: 'suggested' }),
       expect.objectContaining({ key: 'reddit:t3_ccc333', format: 'link', source: 'sponsored' }),
-      expect.objectContaining({
-        key: 'reddit:t3_ddd444',
-        format: 'long_video',
-        source: 'followed',
-      }),
+      // No recommendation-source and no context line: home can't say who chose it.
+      expect.objectContaining({ key: 'reddit:t3_ddd444', format: 'long_video', source: 'unknown' }),
       null,
+      expect.objectContaining({ key: 'reddit:t3_ggg777', source: 'suggested' }),
+      expect.objectContaining({ key: 'reddit:t3_hhh888', source: 'sponsored' }),
     ]);
   });
 
@@ -93,8 +92,24 @@ describe('reddit feed adapter', () => {
       'sponsored',
       'suggested',
       undefined,
+      'suggested',
+      'sponsored',
     ]);
     expect(load('subreddit').items.map((el) => reddit.extract(el)?.source)).toEqual(['followed']);
+  });
+
+  it('reads labels only in the page language, attributes in any', () => {
+    const [url, html] = PAGES.home;
+    const doc = pageAt(url, html.replace('lang="en"', 'lang="ja"'));
+    expect(reddit.items(doc).map((el) => reddit.extract(el)?.source)).toEqual([
+      'followed',
+      'suggested',
+      'sponsored',
+      'unknown',
+      undefined,
+      'unknown',
+      'unknown',
+    ]);
   });
 
   it('reads search results by their permalink', () => {
@@ -139,6 +154,8 @@ describe('reddit feed adapter', () => {
       'reddit:t3_ccc333',
       'reddit:t3_ddd444',
       undefined,
+      'reddit:t3_ggg777',
+      'reddit:t3_hhh888',
     ]);
     const post = items[3] as Element;
     const player = post.querySelector('shreddit-player')?.attachShadow({ mode: 'open' });
