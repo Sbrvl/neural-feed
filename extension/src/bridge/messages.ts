@@ -1,0 +1,129 @@
+import { z } from 'zod';
+import type { DailyRollup, Scope } from '@neuralfeed/core/domain';
+import type { MetricValues } from '@neuralfeed/core/metrics/registry';
+import type { DayKey } from '@neuralfeed/core/time';
+
+/** The Mac app's native messaging host (docs/desktop.md). */
+export const HOST_NAME = 'com.neuralfeed.desktop';
+/** The protocol version this extension speaks; `hello` tells which ones the app speaks. */
+export const PROTOCOL_VERSION = 1;
+/** The host refuses a message over this many bytes of UTF-8 JSON, and chunks its own above it. */
+export const MAX_MESSAGE_BYTES = 1024 * 1024;
+/** Events per pull: the host's cap. */
+export const MAX_PULL = 500;
+/** The host splits a long answer into 256 kB chunks; 64 of them is far past any real config. */
+const MAX_CHUNKS = 64;
+
+const Count = z.number().int().nonnegative();
+const Revision = z.number().int().nonnegative();
+
+/** The config on the wire: the app keeps `settings` and `siteRules` as given. */
+export const WireConfigSchema = z.object({
+  settings: z.record(z.string(), z.unknown()),
+  siteRules: z.array(z.unknown()),
+  featureBlocks: z.record(z.string(), z.boolean()),
+});
+export type WireConfig = z.infer<typeof WireConfigSchema>;
+
+/** Everything the host sends, validated before use: the app is another program. */
+export const HostMessageSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('hello'),
+    appVersion: z.string(),
+    minVersion: Count,
+    maxVersion: Count,
+  }),
+  // Each event is checked on its own (DesktopAppEventSchema), so one bad event drops alone.
+  z.object({ type: z.literal('events'), events: z.array(z.unknown()).max(MAX_PULL) }),
+  z.object({ type: z.literal('acked'), count: Count }),
+  z.object({ type: z.literal('stored'), stored: Count, frozen: Count }),
+  WireConfigSchema.extend({ type: z.literal('config'), revision: Revision }),
+  z.object({ type: z.literal('unchanged'), revision: Revision }),
+  z.object({ type: z.literal('error'), code: z.string(), message: z.string() }),
+  z.object({
+    type: z.literal('chunk'),
+    index: Count,
+    count: z.number().int().min(1).max(MAX_CHUNKS),
+    data: z.string(),
+  }),
+]);
+export type HostMessage = z.infer<typeof HostMessageSchema>;
+export type ConfigMessage = Extract<HostMessage, { type: 'config' | 'unchanged' }>;
+
+/** One day's rollup for one scope; the app freezes a closed day. */
+export interface WireRollup {
+  day: DayKey;
+  scope: Scope;
+  closed: boolean;
+  data: DailyRollup;
+}
+
+/** What the extension sends. */
+export type Request =
+  | { type: 'hello'; extensionVersion: string }
+  | { type: 'pull'; max: number }
+  | { type: 'ack'; ids: string[] }
+  | { type: 'rollups'; rollups: WireRollup[] }
+  | { type: 'summary'; day: DayKey; data: MetricValues }
+  | { type: 'config'; sinceRevision?: number }
+  | ({ type: 'putConfig'; revision: number } & WireConfig);
+
+/** The answer types each request gets; `error` can answer any of them. */
+export const ANSWERS = {
+  hello: ['hello'],
+  pull: ['events'],
+  ack: ['acked'],
+  rollups: ['stored'],
+  summary: ['stored'],
+  config: ['config', 'unchanged'],
+  putConfig: ['config'],
+} as const satisfies Record<Request['type'], readonly HostMessage['type'][]>;
+export type Answer<T extends Request['type']> = Extract<
+  HostMessage,
+  { type: (typeof ANSWERS)[T][number] }
+>;
+
+/** The size the host measures: UTF-8 bytes of the JSON. */
+export const byteLength = (message: unknown): number =>
+  new TextEncoder().encode(JSON.stringify(message)).length;
+
+/** Room left in each message for the envelope around the rollups. */
+const ENVELOPE_BYTES = 1_024;
+
+/**
+ * Packs rollups into as few `rollups` messages as stay under MAX_MESSAGE_BYTES. Days before
+ * `today` go as closed. A rollup too large to send alone is left out and counted in `skipped`.
+ */
+export function rollupMessages(
+  rollups: readonly DailyRollup[],
+  today: DayKey,
+): { messages: Extract<Request, { type: 'rollups' }>[]; skipped: number } {
+  const messages: Extract<Request, { type: 'rollups' }>[] = [];
+  const limit = MAX_MESSAGE_BYTES - ENVELOPE_BYTES;
+  let current: WireRollup[] = [];
+  let size = 0;
+  let skipped = 0;
+  for (const rollup of rollups) {
+    const wire: WireRollup = {
+      day: rollup.day,
+      scope: rollup.scope,
+      closed: rollup.day < today,
+      data: rollup,
+    };
+    // One more byte for the comma between rollups.
+    const bytes = byteLength(wire) + 1;
+    if (bytes > limit) {
+      skipped++;
+      continue;
+    }
+    if (size + bytes > limit) {
+      messages.push({ type: 'rollups', rollups: current });
+      current = [];
+      size = 0;
+    }
+    current.push(wire);
+    size += bytes;
+  }
+  if (current.length > 0) messages.push({ type: 'rollups', rollups: current });
+  return { messages, skipped };
+}
