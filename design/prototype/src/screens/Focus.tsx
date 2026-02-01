@@ -185,7 +185,7 @@ function AddRule({ open, onClose, onAdd }: { open: boolean; onClose: () => void;
   const [active, setActive] = useState(0);
   const matches = SITES.filter((s) => s.domain.includes(domain.trim().toLowerCase()) && s.domain !== domain).slice(0, 6);
   const valid = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain.trim());
-  const rule: SiteRule = { id: 'n' + Date.now(), domain: domain.trim(), kind, minutes: Number(mins), days, from, to, overrides: 0, inFocusSessions: inFocus };
+  const rule: SiteRule = { id: 'n' + Date.now(), domain: domain.trim(), kind, minutes: Number(mins), days, from, to, overrides: 0, inFocusSessions: inFocus, since: 'Dec 19' };
   return (
     <Dialog
       open={open}

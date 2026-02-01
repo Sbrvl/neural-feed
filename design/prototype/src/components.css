@@ -698,6 +698,21 @@
 .tile .figure {
   margin-top: var(--space-1);
 }
+/* Scope beside a figure ("in Chrome", "whole Mac"): the same chip, a hairline instead of a fill. */
+.metric-tag-scope {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--border);
+  white-space: nowrap;
+}
+/* First-week tile that hasn't arrived: says the day it arrives in the figure's place. */
+.tile-locked {
+  border-style: dashed;
+}
+.tile-locked-value {
+  color: var(--text-2);
+  font-size: var(--type-title-3-size, 20px);
+  font-weight: var(--weight-semibold);
+}
 .tile-note {
   margin-top: auto;
   padding-top: var(--space-1);
