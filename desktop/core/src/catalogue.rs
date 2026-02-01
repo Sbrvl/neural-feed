@@ -85,6 +85,18 @@ impl Catalogue {
         Ok(catalogue)
     }
 
+    /// Like [`Self::load`], but an unusable override file falls back to the bundled list, with a
+    /// warning in the log and a notice for the panel.
+    pub fn load_or_bundled(overrides: &Path) -> Result<(Self, Option<String>)> {
+        match Self::load(overrides) {
+            Ok(catalogue) => Ok((catalogue, None)),
+            Err(error) => {
+                tracing::warn!(%error, "ignoring the app list overrides");
+                Ok((Self::bundled()?, Some(error.file_notice(overrides))))
+            }
+        }
+    }
+
     fn merge(&mut self, json: &str, path: &Path) -> Result<()> {
         let file: CatalogueFile =
             serde_json::from_str(json).map_err(|source| Error::Catalogue {
@@ -241,5 +253,24 @@ mod tests {
             Catalogue::load(&path),
             Err(Error::Catalogue { .. })
         ));
+    }
+
+    #[test]
+    fn an_invalid_override_file_falls_back_to_the_bundled_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("apps.json");
+        std::fs::write(&path, "{\n  \"groups\": [\n    oops\n  ]\n}").unwrap();
+        let (catalogue, notice) = Catalogue::load_or_bundled(&path).unwrap();
+        assert_eq!(
+            notice.as_deref(),
+            Some("apps.json has an error at line 3; using defaults")
+        );
+        assert_eq!(
+            catalogue.apps().len(),
+            Catalogue::bundled().unwrap().apps().len()
+        );
+
+        let (_, notice) = Catalogue::load_or_bundled(&dir.path().join("missing.json")).unwrap();
+        assert_eq!(notice, None);
     }
 }

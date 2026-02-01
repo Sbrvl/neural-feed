@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Everything the core can fail with.
 #[derive(Debug, thiserror::Error)]
@@ -36,3 +36,22 @@ pub enum Error {
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+impl Error {
+    /// A short sentence for the panel about a user file that could not be used.
+    pub fn file_notice(&self, path: &Path) -> String {
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        match self {
+            Self::Catalogue { source, .. } | Self::Json(source) => {
+                format!(
+                    "{name} has an error at line {}; using defaults",
+                    source.line()
+                )
+            }
+            _ => format!("{name} could not be read; using defaults"),
+        }
+    }
+}
