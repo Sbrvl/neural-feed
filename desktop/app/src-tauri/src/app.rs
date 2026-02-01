@@ -138,7 +138,16 @@ fn register_from_here(app: &AppHandle) -> AppResult<()> {
         launcher.enable()?;
     }
     if let Some(extension_id) = &settings.extension_id {
-        manifest::install(&exe, extension_id)?;
+        // A browser that fails is logged, never fatal; with none updated, the next launch retries.
+        let attempts = manifest::install(&exe, extension_id)?;
+        for attempt in &attempts {
+            if let Err(error) = &attempt.result {
+                tracing::warn!(browser = attempt.browser, %error, "could not update the browser link");
+            }
+        }
+        if !attempts.iter().any(|attempt| attempt.result.is_ok()) {
+            return Ok(());
+        }
     }
     tracing::info!(path = %exe.display(), "registered the login item and browser links");
     recorder.update_settings(|s| s.registered_exe = Some(exe))?;

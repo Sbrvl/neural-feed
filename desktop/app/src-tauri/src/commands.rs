@@ -315,26 +315,44 @@ fn write_file(path: &std::path::Path, bytes: &[u8]) -> AppResult<()> {
     Ok(())
 }
 
+/// How connecting went in one browser.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserLink {
+    browser: &'static str,
+    /// Why this browser could not be connected.
+    error: Option<String>,
+}
+
 /// Installs the native-messaging manifest for this extension, pointing Chrome and the other
-/// installed Chromium browsers at this binary. Returns the browsers connected.
+/// installed Chromium browsers at this binary. Returns how each browser went; the id is saved
+/// once at least one browser has it.
 #[tauri::command(async)]
 pub fn connect_chrome(
     app: AppHandle,
     recorder: State<'_, Arc<Recorder>>,
     extension_id: String,
-) -> AppResult<Vec<&'static str>> {
+) -> AppResult<Vec<BrowserLink>> {
     if recorder.misplaced {
         return Err(AppError::Misplaced);
     }
     let extension_id = extension_id.trim().to_owned();
     let host = std::env::current_exe().map_err(neuralfeed_desktop_core::Error::from)?;
-    let installed = manifest::install(&host, &extension_id)?;
-    recorder.update_settings(|s| {
-        s.extension_id = Some(extension_id);
-        s.registered_exe = Some(host);
-    })?;
-    recorder.changed(&app);
-    Ok(installed.into_iter().map(|item| item.browser).collect())
+    let attempts = manifest::install(&host, &extension_id)?;
+    if attempts.iter().any(|attempt| attempt.result.is_ok()) {
+        recorder.update_settings(|s| {
+            s.extension_id = Some(extension_id);
+            s.registered_exe = Some(host);
+        })?;
+        recorder.changed(&app);
+    }
+    Ok(attempts
+        .into_iter()
+        .map(|attempt| BrowserLink {
+            browser: attempt.browser,
+            error: attempt.result.err().map(|error| error.to_string()),
+        })
+        .collect())
 }
 
 /// Opens how to install the Chrome extension in the default browser.
