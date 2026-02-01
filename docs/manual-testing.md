@@ -183,7 +183,18 @@ and `sqlite3 "$DB"` means
    warning in the worker console, not one per retry, and no errors. Put it back.
 8. **Permission revoked.** `await chrome.permissions.remove({ permissions: ['nativeMessaging'] })`
    from the `blocked.html` console: `desktopConnected` turns `false` and nothing retries.
-9. **Sessions.** In Activity Monitor, `neuralfeed-native-host` appears only for a moment every 2
+9. **Sites and sessions reach the app.** Browse two or three sites for a few minutes and scroll a
+   feed. Within 2 minutes `sqlite3 "$DB" "select day, json_array_length(data, '$.sites'),
+   json_array_length(data, '$.sessions') from activity"` lists today with those counts, and
+   `select data from activity` holds domains only: no paths, titles or handles. In the window,
+   **Sites and apps** lists those domains next to the apps you used, each app with its own icon
+   (old spans from before this version show under their category), and **Feeds** lists the
+   session. Exclude one of the domains in the extension: within 2 minutes it is gone from
+   **Sites and apps**.
+10. **Chrome status.** The window's sidebar and the menu bar panel say "Chrome connected" and
+    "Synced N min ago". Quit Chrome and wait 10 minutes: they say "Chrome not connected" with
+    **Fix**, which opens Settings on the Chrome pane.
+11. **Sessions.** In Activity Monitor, `neuralfeed-native-host` appears only for a moment every 2
    minutes. In `chrome://serviceworker-internals`, with no tabs open the extension's worker goes
    from RUNNING to STOPPED about 30 s after each session. Opening a page that connects a
    `neuralfeed-dashboard` port keeps the host running until the page closes.
