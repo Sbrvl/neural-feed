@@ -1,0 +1,23 @@
+{
+  "name": "neuralfeed-scripts",
+  "description": "Build-time tooling: the bundled topic model, its evaluation and the site category list",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "build:model": "tsx classifier/build-model.ts",
+    "build:head": "tsx classifier/build-head.ts",
+    "build:categories": "tsx categories/build-categories.ts",
+    "reference": "uv run --python 3.12 --with model2vec==0.7.0 --with tokenizers==0.22.1 --with numpy==2.5.5 python classifier/reference.py",
+    "bench": "tsx classifier/bench.ts",
+    "eval": "tsx classifier/eval.ts",
+    "typecheck": "tsc --noEmit",
+    "build:psl": "tsx categories/build-psl.ts"
+  },
+  "devDependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "@types/node": "^25.3.5",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

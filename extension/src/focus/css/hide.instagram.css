@@ -1,0 +1,17 @@
+/* Hide recommendations on Instagram: Reels and Explore links, suggested accounts and posts. */
+a[href='/reels/'],
+a[href='/explore/'],
+/* Suggested accounts: the block labelled so (in the languages labels.ts covers), or the heading
+   row holding the "See all" link to /explore/people/ and the account rows after it. */
+[aria-label='Suggested for you' i],
+[aria-label='Suggestions pour vous' i],
+[aria-label='Vorschläge für dich' i],
+[aria-label='Sugerencias para ti' i],
+[aria-label='Sugestões para você' i],
+[aria-label='Suggeriti per te' i],
+[aria-label='Voorgesteld voor jou' i],
+div:has(> a[href='/explore/people/']),
+div:has(> a[href='/explore/people/']) ~ div:not(:has(article)),
+article:has(a[href^='/explore/people/']) {
+  display: none !important;
+}
