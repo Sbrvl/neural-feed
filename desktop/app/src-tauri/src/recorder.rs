@@ -122,6 +122,7 @@ impl Recorder {
             let sample = Sample {
                 bundle_id: bundle_id.as_deref(),
                 idle_secs: platform::idle_seconds(),
+                media_playing: platform::display_sleep_prevented(),
             };
             session::attended(sample, &self.catalogue, &excluded)
         };
