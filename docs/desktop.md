@@ -34,7 +34,7 @@ the front. Only these spans are stored.
 - **Excluded apps** (Settings) are never recorded.
 - **Pause for 1 hour** stops recording; nothing is filled in afterwards.
 - Spans are kept 30 days, then deleted, like the extension's raw events. So are Chrome's sites
-  and feed sessions, 30 days after they were last sent.
+  and feed sessions, by the day they belong to.
 - **The app stays on this Mac.** The extension gets each span's category and mode only; the app's
   name and bundle id are for the window's **Sites and apps**, which draws each app with its own
   icon. Spans recorded before the app was kept show under their category.
