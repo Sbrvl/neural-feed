@@ -26,6 +26,7 @@ export const SCREENS = [
   ['focus', '/focus'],
   ['settings', '/settings'],
   ['today-first-week', '/today?state=first-week'],
+  ['today-mac-connected', '/today?mac-connected'],
   ['state-four-weeks', '/week?state=four-weeks'],
   ['state-first-week', '/week?state=first-week'],
   ['state-empty', '/week?state=empty'],
