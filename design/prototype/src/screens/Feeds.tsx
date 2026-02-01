@@ -16,7 +16,7 @@ const DRILLS: { id: FeedDrill; label: string; sub: string }[] = [
   { id: 'creators', label: 'Creators', sub: 'Who took your time' },
   { id: 'formats', label: 'Formats', sub: 'Short video to documents' },
   { id: 'hours', label: 'Hours', sub: 'Day by hour' },
-  { id: 'sessions', label: 'Sessions', sub: `${WEEK.sessions} this week` },
+  { id: 'sessions', label: 'Sessions', sub: `${WEEK.sessions} that week` },
 ];
 export const isFeedDrill = (s: string): s is FeedDrill => DRILLS.some((d) => d.id === s);
 
@@ -71,7 +71,7 @@ export function FeedsView() {
       </section>
 
       <section className="section" aria-labelledby="insights-title">
-        <SectionHead id="insights-title" title="By platform" sub="One thing worth knowing about each feed this week." />
+        <SectionHead id="insights-title" title="By platform" sub="One thing worth knowing about each feed that week." />
         <div className="insights">
           {PLATFORMS.map((p) => (
             <InsightCard key={p.id} p={p} />
@@ -323,9 +323,9 @@ function FormatsDrill() {
     <div className="drill drill-grid">
       <div className="panel">
         <h2 className="panel-title">Feed time by format</h2>
-        <BarList label="Formats this week, with last week marked" rows={FORMATS.map(([f, v, prev]) => ({ key: f, label: f, value: v, previous: prev }))} />
+        <BarList label="Formats that week, with the week before marked" rows={FORMATS.map(([f, v, prev]) => ({ key: f, label: f, value: v, previous: prev }))} />
         <p className="panel-foot legend-inline">
-          <span className="prev-key" aria-hidden="true" /> Last week
+          <span className="prev-key" aria-hidden="true" /> The week before
         </p>
       </div>
       <div className="panel">
@@ -411,7 +411,7 @@ function SessionsDrill() {
     <div className="drill">
       <div className="panel panel-flush">
         <table className="sessions">
-          <caption className="visually-hidden">Longest feed sessions this week</caption>
+          <caption className="visually-hidden">Longest feed sessions that week</caption>
           <thead>
             <tr>
               <th scope="col">Day</th>
