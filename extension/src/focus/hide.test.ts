@@ -46,9 +46,10 @@ function hiddenIds(id: SwitchId, html: string): string[] {
 
 afterEach(() => {
   document.body.innerHTML = '';
+  document.documentElement.removeAttribute('data-nf-x-home');
 });
 
-const FIXTURES: { id: SwitchId; html: string; hidden: string[] }[] = [
+const FIXTURES: { id: SwitchId; html: string; hidden: string[]; home?: boolean }[] = [
   {
     id: 'hide.youtube',
     html: `
@@ -88,6 +89,7 @@ const FIXTURES: { id: SwitchId; html: string; hidden: string[] }[] = [
   },
   {
     id: 'hide.x',
+    home: true,
     html: `
       <div data-testid="primaryColumn"><div role="tablist"><div role="presentation" id="for-you"></div><div role="presentation" id="following"></div></div>
         <div id="timeline"></div></div>
@@ -115,7 +117,8 @@ const FIXTURES: { id: SwitchId; html: string; hidden: string[] }[] = [
 ];
 
 describe('hide stylesheets', () => {
-  it.each(FIXTURES)('$id hides its surfaces and nothing else', ({ id, html, hidden }) => {
+  it.each(FIXTURES)('$id hides its surfaces and nothing else', ({ id, html, hidden, home }) => {
+    document.documentElement.toggleAttribute('data-nf-x-home', home === true);
     expect(hiddenIds(id, html)).toEqual(hidden);
   });
 
@@ -138,6 +141,45 @@ describe('hide stylesheets', () => {
       undefined,
     ]);
     for (const s of SWITCHES) if (s.type === 'hide') expect(cssFileFor(s.id)).toBeDefined();
+  });
+});
+
+describe('X home marker', () => {
+  const tabs = `<div data-testid="primaryColumn"><div role="tablist">
+    <div role="presentation" id="first"></div><div role="presentation" id="second"></div></div></div>`;
+
+  /** Runs the content script afresh, as a page load would. */
+  async function runMarker() {
+    vi.resetModules();
+    await import('./scripts/x-home.js');
+  }
+
+  function visit(path: string) {
+    history.replaceState(null, '', path);
+  }
+
+  it.each(['/someone', '/search?q=cats', '/notifications', '/someone/status/1'])(
+    'leaves the first tab alone on %s',
+    async (path) => {
+      visit(path);
+      await runMarker();
+      for (const id of ['hide.x', 'feature.x.foryou'] as const)
+        expect(hiddenIds(id, tabs)).toEqual([]);
+    },
+  );
+
+  it('hides For you on /home and follows in-app navigation both ways', async () => {
+    const navigation = new EventTarget();
+    vi.stubGlobal('navigation', navigation);
+    visit('/home');
+    await runMarker();
+    expect(hiddenIds('feature.x.foryou', tabs)).toEqual(['first']);
+    visit('/someone');
+    navigation.dispatchEvent(new Event('currententrychange'));
+    expect(document.documentElement.hasAttribute('data-nf-x-home')).toBe(false);
+    visit('/home');
+    dispatchEvent(new PopStateEvent('popstate'));
+    expect(document.documentElement.hasAttribute('data-nf-x-home')).toBe(true);
   });
 });
 
@@ -245,6 +287,19 @@ describe('hide content scripts', () => {
     ]);
   });
 
+  it('adds the X home marker script once for either X switch', () => {
+    const scripts = hideScripts(['hide.x', 'feature.x.foryou']);
+    const marker = scripts.filter((s) => s.js !== undefined);
+    expect(marker).toEqual([
+      expect.objectContaining({
+        id: 'focus-x-home',
+        matches: [...PLATFORM_ORIGINS.x],
+        runAt: 'document_start',
+      }),
+    ]);
+    expect(hideScripts(['hide.youtube']).some((s) => s.js !== undefined)).toBe(false);
+  });
+
   it('registers on change and leaves other scripts alone', async () => {
     const other = { id: 'tracker', matches: ['https://*/*'], js: ['t.js'] };
     const scripting = fakeScripting([other]);
@@ -253,6 +308,10 @@ describe('hide content scripts', () => {
     expect(scripting.register).toHaveBeenCalledTimes(1);
     await syncHideScripts(scripting.api, hideScripts(['hide.x']));
     expect(scripting.unregister).toHaveBeenCalledWith({ ids: ['focus-hide.youtube'] });
-    expect(scripting.scripts().map((s) => s.id)).toEqual(['tracker', 'focus-hide.x']);
+    expect(scripting.scripts().map((s) => s.id)).toEqual([
+      'tracker',
+      'focus-hide.x',
+      'focus-x-home',
+    ]);
   });
 });
