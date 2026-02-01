@@ -1,0 +1,3 @@
+[data-testid='primaryColumn'] [role='tablist'] [role='presentation']:first-child {
+  display: none !important;
+}
