@@ -1,0 +1,46 @@
+body {
+  margin: 0;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+}
+
+.popup {
+  width: 320px;
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+}
+
+h1 {
+  font-size: 15px;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+.headline {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.note {
+  color: #5f5b54;
+  font-size: 12px;
+}
+
+.recording,
+.error {
+  color: #c2412d;
+}
+
+.link {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
