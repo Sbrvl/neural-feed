@@ -8,6 +8,7 @@ import {
   type FocusState,
   type RuleSpec,
 } from './dnr';
+import type { SwitchId } from './hide';
 import { SiteRuleSchema, type SiteRule } from './rules';
 
 type Rule = chrome.declarativeNetRequest.Rule;
@@ -120,6 +121,81 @@ describe('desiredRules', () => {
       new Map(),
     );
     expect(after).toEqual([]);
+  });
+});
+
+/** Which rule wins for a top-level navigation, as Chrome decides it: priority, then allow first. */
+function outcome(rules: RuleSpec[], url: string): string {
+  const host = new URL(url).hostname;
+  const matching = rules.filter(({ condition }) =>
+    condition.regexFilter !== undefined
+      ? new RegExp(condition.regexFilter).test(url)
+      : (condition.requestDomains ?? []).some((d) => host === d || host.endsWith(`.${d}`)),
+  );
+  const top = matching.sort(
+    (a, b) =>
+      (b.priority ?? 1) - (a.priority ?? 1) ||
+      Number(b.action.type === 'allow') - Number(a.action.type === 'allow'),
+  )[0];
+  if (!top || top.action.type === 'allow') return 'open';
+  return top.action.redirect?.extensionPath ?? top.action.redirect?.url ?? 'unknown';
+}
+
+describe('rule precedence', () => {
+  const blockYoutube = site({ kind: 'block', domain: 'youtube.com' });
+  const blockReddit = site({ kind: 'block', domain: 'reddit.com' });
+  const resolve = (partial: Partial<FocusState>, url: string) =>
+    outcome(desiredRules(state(partial), NOW, PARIS, new Map()), url);
+
+  it('a site block beats the feature blocks on its domain', () => {
+    expect(
+      resolve(
+        { rules: [blockYoutube], switches: ['feature.youtube.home'] },
+        'https://www.youtube.com/',
+      ),
+    ).toBe('/blocked.html?d=youtube.com&r=block');
+  });
+
+  it('a feature override does not lift a site block', () => {
+    const overrides = [
+      { domain: 'youtube.com', feature: 'feature.youtube.shorts', at: NOW - 1, until: NOW + 1 },
+    ];
+    expect(
+      resolve(
+        { rules: [blockYoutube], switches: ['feature.youtube.shorts'], overrides },
+        'https://www.youtube.com/shorts/a',
+      ),
+    ).toBe('/blocked.html?d=youtube.com&r=block');
+    expect(
+      resolve(
+        { switches: ['feature.youtube.shorts'], overrides },
+        'https://www.youtube.com/shorts/a',
+      ),
+    ).toBe('open');
+  });
+
+  it('a site override opens the site but keeps its feature blocks', () => {
+    const partial = {
+      rules: [blockReddit],
+      switches: ['feature.reddit.all'] as SwitchId[],
+      overrides: [{ domain: 'reddit.com', at: NOW - 1, until: NOW + 1 }],
+    };
+    expect(resolve(partial, 'https://www.reddit.com/r/programming/')).toBe('open');
+    expect(resolve(partial, 'https://www.reddit.com/r/all/')).toBe(
+      '/blocked.html?f=feature.reddit.all',
+    );
+    expect(resolve({ ...partial, overrides: [] }, 'https://www.reddit.com/r/programming/')).toBe(
+      '/blocked.html?d=reddit.com&r=block',
+    );
+  });
+
+  it('a feature block beats a hide redirect on the same page', () => {
+    expect(
+      resolve({ switches: ['hide.tiktok', 'feature.tiktok.foryou'] }, 'https://www.tiktok.com/'),
+    ).toBe('/blocked.html?f=feature.tiktok.foryou');
+    expect(resolve({ switches: ['hide.tiktok'] }, 'https://www.tiktok.com/foryou')).toBe(
+      'https://www.tiktok.com/following',
+    );
   });
 });
 

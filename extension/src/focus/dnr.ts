@@ -22,8 +22,12 @@ export type DnrApi = Pick<
 export const FIRST_RULE_ID = 10_000;
 export const LAST_RULE_ID = 19_999;
 
-/** Higher wins: an override beats a feature block, which beats a hide redirect and a site rule. */
-const PRIORITY = { site: 1, hide: 2, feature: 3, allow: 4 } as const;
+/**
+ * Higher wins: a site block, then a feature override, a feature block and a hide redirect. A site
+ * override drops its domain's block redirect instead of outranking it, so the domain's feature
+ * blocks still apply; its allow rule sits below everything and only marks the override applied.
+ */
+const PRIORITY = { siteAllow: 1, hide: 2, feature: 3, featureAllow: 4, site: 5 } as const;
 const MAIN_FRAME = (): ['main_frame'] => ['main_frame'];
 /** A limit this close to its budget is checked every minute. */
 const NEAR_LIMIT_MINUTES = 5;
@@ -59,7 +63,7 @@ export function desiredRules(
       now,
       state.rules,
       usage.get(domain) ?? 0,
-      [],
+      state.overrides,
       active,
       timeZone,
     );
@@ -102,7 +106,7 @@ export function desiredRules(
     if (o.feature !== undefined && regex === undefined) return [];
     return [
       {
-        priority: PRIORITY.allow,
+        priority: regex === undefined ? PRIORITY.siteAllow : PRIORITY.featureAllow,
         action: { type: 'allow' },
         condition:
           regex === undefined
