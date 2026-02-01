@@ -184,7 +184,7 @@ export function summarise(spans: Span[]) {
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 /** The week's dates, Monday first. */
-const DATES = ['Dec 7', 'Dec 8', 'Dec 9', 'Dec 10', 'Dec 11', 'Dec 12', 'Dec 13'] as const;
+const DATES = ['7 Dec', '8 Dec', '9 Dec', '10 Dec', '11 Dec', '12 Dec', '13 Dec'] as const;
 /** 23:00, the bedtime, in minutes after 04:00. */
 const BEDTIME = t('23:00');
 const len = (s: Span) => s.end - s.start;
@@ -247,7 +247,7 @@ const PLATFORM_FACTS: PlatformFacts[] = [
     id: 'reddit', name: 'Reddit', host: 'reddit.com', lastWeekMinutes: 31,
     sponsored: 0.05, quickSkips: 0.24,
     insight: { headline: '71% came from subreddits you joined', detail: 'One session, on Tuesday, before Chrome access was removed.' },
-    detailSentence: 'Most of it came from subreddits you joined. Tracking has been paused since Chrome access was removed on Dec 11.',
+    detailSentence: 'Most of it came from subreddits you joined. Tracking has been paused since Chrome access was removed on 11 Dec.',
     formats: [['Text', 0.52], ['Link', 0.22], ['Image', 0.18], ['Long video', 0.08]],
     topCreators: [['r/espresso', 6], ['r/learnprogramming', 4]],
     permission: 'needs-permission',
@@ -302,9 +302,9 @@ const biggestRise = [...PLATFORMS].sort((a, b) => b.minutes - b.lastWeekMinutes 
 export const WEEK = {
   number: 50,
   start: '2026-12-07',
-  label: 'Dec 7 – 13',
+  label: '7 – 13 Dec',
   longLabel: 'Monday 7 to Sunday 13 December',
-  previousLabel: 'Nov 30 – Dec 6',
+  previousLabel: '30 Nov – 6 Dec',
   feedMinutes,
   lastWeekFeedMinutes,
   chosen: weekChosen,
@@ -435,7 +435,7 @@ const todayOn = (id: PlatformId) => sum(todayFeeds.filter((s) => platformOf(s).i
 
 /** Today, Saturday 19 December, at 18:40. */
 export const TODAY = {
-  label: 'Saturday, Dec 19',
+  label: 'Saturday 19 Dec',
   time: '18:40',
   feedMinutes: sum(todayFeeds.map(len)),
   chosen: round2(chosenShare(todayFeeds)),
@@ -476,9 +476,9 @@ const activeOf = (mm: Record<Mode, number>) => {
   return total ? sum(MODES.filter((m) => m.active).map((m) => mm[m.id])) / total : 0;
 };
 
-/** The first full week, Week 47 (Nov 16 to 22), and the two after it: the start of the trend. */
+/** The first full week, Week 47 (16 Nov to 22), and the two after it: the start of the trend. */
 const EARLIER_WEEKS = { active: [0.39, 0.4], focusBlocks: 14, switchesPerHour: 12, chosen: 0.74 };
-export const TREND_LABELS = ['Nov 16', 'Nov 23', 'Nov 30', 'Dec 7'];
+export const TREND_LABELS = ['16 Nov', '23 Nov', '30 Nov', '7 Dec'];
 const WEEKDAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 /** Everything the Week readout says about modes and focus, for one scope's days. */
@@ -575,7 +575,7 @@ export const EXCLUDED: { label: string; kind: 'category' | 'domain'; note: strin
   { label: 'Banking and payments', kind: 'category', note: 'Excluded by default' },
   { label: 'Health', kind: 'category', note: 'Excluded by default' },
   { label: 'Adult', kind: 'category', note: 'Excluded by default' },
-  { label: 'workday.com', kind: 'domain', note: 'Excluded by you on Dec 2' },
+  { label: 'workday.com', kind: 'domain', note: 'Excluded by you on 2 Dec' },
 ];
 
 
@@ -607,10 +607,10 @@ export interface SiteRule {
 
 
 export const SITE_RULES: SiteRule[] = [
-  { id: 'r1', domain: 'tiktok.com', kind: 'limit', minutes: 30, overrides: 1, inFocusSessions: true, usedToday: todayOn('tiktok'), since: 'Dec 14' },
-  { id: 'r2', domain: 'x.com', kind: 'schedule', days: 'Weekdays', from: '09:00', to: '12:00', overrides: 2, inFocusSessions: true, since: 'Nov 30' },
-  { id: 'r3', domain: 'linkedin.com', kind: 'schedule', days: 'Weekdays', from: '09:00', to: '17:00', overrides: 0, inFocusSessions: true, since: 'Nov 30' },
-  { id: 'r4', domain: 'news.ycombinator.com', kind: 'block', overrides: 0, inFocusSessions: true, since: 'Nov 18' },
+  { id: 'r1', domain: 'tiktok.com', kind: 'limit', minutes: 30, overrides: 1, inFocusSessions: true, usedToday: todayOn('tiktok'), since: '14 Dec' },
+  { id: 'r2', domain: 'x.com', kind: 'schedule', days: 'Weekdays', from: '09:00', to: '12:00', overrides: 2, inFocusSessions: true, since: '30 Nov' },
+  { id: 'r3', domain: 'linkedin.com', kind: 'schedule', days: 'Weekdays', from: '09:00', to: '17:00', overrides: 0, inFocusSessions: true, since: '30 Nov' },
+  { id: 'r4', domain: 'news.ycombinator.com', kind: 'block', overrides: 0, inFocusSessions: true, since: '18 Nov' },
 ];
 
 export const ruleSummary = (r: SiteRule): string =>
@@ -678,7 +678,7 @@ export const REMINDERS: Reminder[] = [
 
 
 const youtube = platformById('youtube')!;
-/** YouTube before Shorts were hidden on Nov 30: Nov 16 to 29. After: the two weeks since, this one and the last. */
+/** YouTube before Shorts were hidden on 30 Nov: 16 to 29 Nov. After: the two weeks since, this one and the last. */
 const YOUTUBE_BEFORE_SHORTS = 980;
 const youtubeAfter = youtube.minutes + youtube.lastWeekMinutes;
 /**
@@ -692,7 +692,7 @@ export const FOCUS_EFFECTS = [
     sentence: `YouTube time was ${Math.round((1 - youtubeAfter / YOUTUBE_BEFORE_SHORTS) * 100)}% lower in the 2 weeks after you hid Shorts than in the 2 weeks before.`,
     before: YOUTUBE_BEFORE_SHORTS,
     after: youtubeAfter,
-    since: 'Nov 30',
+    since: '30 Nov',
   },
   {
     id: 'x-schedule',
@@ -700,7 +700,7 @@ export const FOCUS_EFFECTS = [
     sentence: 'Weekday morning switches were 8 an hour in the 2 weeks after the x.com schedule, against 12 in the 2 weeks before.',
     before: 12,
     after: 8,
-    since: 'Nov 30',
+    since: '30 Nov',
   },
 ];
 /** Said under every before-and-after figure. */

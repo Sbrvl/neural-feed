@@ -67,7 +67,7 @@ function Readout({ monthMark = false }: { monthMark?: boolean }) {
             <p className="hero-trend-caption">
               <span>Active share, since you started</span>
               <span>
-                {TREND_LABELS[0]} – Dec 13
+                {TREND_LABELS[0]} – 13 Dec
               </span>
             </p>
           </div>
@@ -251,7 +251,7 @@ function ThenVsNow({ dayweek }: { dayweek: typeof DAYWEEK }) {
         <thead>
           <tr>
             <th scope="col"><span className="visually-hidden">Measure</span></th>
-            <th scope="col">Week 47 · Nov 16 – 22</th>
+            <th scope="col">Week 47 · 16 – 22 Nov</th>
             <th scope="col">Week {WEEK.number} · {WEEK.label}</th>
           </tr>
         </thead>
@@ -434,7 +434,7 @@ function FirstWeek() {
   const dayNames = ['Thursday', 'Friday', 'Today'];
   return (
     <div className="page">
-      <PageHeader eyebrow={`Your first week · day ${FIRST_WEEK.day} of 7`} title="Dec 14 – 20" actions={<WeekActions first />} />
+      <PageHeader eyebrow={`Your first week · day ${FIRST_WEEK.day} of 7`} title="14 – 20 Dec" actions={<WeekActions first />} />
       <section className="hero" aria-labelledby="first-sentence">
         <div className="hero-figure">
           <p className="metric-label">
@@ -493,7 +493,7 @@ function FirstWeek() {
 function EmptyWeek() {
   return (
     <div className="page">
-      <PageHeader eyebrow="Week 51" title="Dec 14 – 20" actions={<WeekActions first />} />
+      <PageHeader eyebrow="Week 51" title="14 – 20 Dec" actions={<WeekActions first />} />
       <section className="empty-week" aria-labelledby="empty-title">
         <div className="empty-week-ghost" aria-hidden="true">
           <WeekStrips days={[[], [], [], [], [], [], []]} interactive={false} />
