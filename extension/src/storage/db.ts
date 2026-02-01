@@ -1,7 +1,5 @@
 import { openDB } from 'idb';
 import type { DBSchema, IDBPDatabase } from 'idb';
-import type { Platform as ClipPlatform } from '../adapters';
-import type { AnalysisResult } from '../api/schema';
 import type {
   DailyRollup,
   FeedItem,
@@ -13,33 +11,7 @@ import type {
 } from '@neuralfeed/core/domain';
 import type { DayKey } from '@neuralfeed/core/time';
 
-/** Where a result came from. "Your usual" only compares results from the same source. */
-export type ResultSource = 'demo' | 'server';
-
-export interface StoredClip {
-  clipId: string;
-  source: ResultSource;
-  sessionId: string;
-  platform: ClipPlatform;
-  recordedAt: number;
-  result: AnalysisResult;
-}
-
-export interface PendingUpload {
-  /** Where the user agreed to send this clip: 'demo' or the server URL. */
-  target: string;
-  clipId: string;
-  sessionId: string;
-  platform: ClipPlatform;
-  recordedAt: number;
-  video: Blob;
-  attempts: number;
-  notBefore: number;
-  /** When the clip entered the queue; missing on clips queued by older versions. */
-  queuedAt?: number;
-}
-
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 /** A batch already written, so a resent batch is stored once. Pruned after a day. */
 export interface SeenBatch {
@@ -48,14 +20,6 @@ export interface SeenBatch {
 }
 
 interface NeuralFeedDb extends DBSchema {
-  /** v2 lens results; removed with the lens. */
-  clips: {
-    key: string;
-    value: StoredClip;
-    indexes: { bySession: string; byRecordedAt: number };
-  };
-  /** v2 lens upload queue; removed with the lens. */
-  uploads: { key: string; value: PendingUpload };
   /** Raw events: items, impressions, sessions and visits are kept for 30 days. */
   items: {
     key: FeedItem['key'];
@@ -102,13 +66,8 @@ export type Database = IDBPDatabase<NeuralFeedDb>;
 export function openDatabase(name = 'neuralfeed'): Promise<Database> {
   return openDB<NeuralFeedDb>(name, DB_VERSION, {
     // Each block upgrades one version, so a database at any older version runs the ones it lacks.
+    // Version 1 held only the v2 lens stores, which version 4 deletes.
     upgrade(db, oldVersion) {
-      if (oldVersion < 1) {
-        const clips = db.createObjectStore('clips', { keyPath: 'clipId' });
-        clips.createIndex('bySession', 'sessionId');
-        clips.createIndex('byRecordedAt', 'recordedAt');
-        db.createObjectStore('uploads', { keyPath: 'clipId' });
-      }
       if (oldVersion < 2) {
         const items = db.createObjectStore('items', { keyPath: 'key' });
         items.createIndex('byTopic', 'topic');
@@ -130,6 +89,13 @@ export function openDatabase(name = 'neuralfeed'): Promise<Database> {
       if (oldVersion < 3) {
         const batches = db.createObjectStore('batches', { keyPath: 'id' });
         batches.createIndex('byReceivedAt', 'receivedAt');
+      }
+      if (oldVersion < 4) {
+        // The v2 lens went (D30): its recorded results and queued clips are deleted with it.
+        const untyped = db as unknown as IDBPDatabase;
+        for (const store of ['clips', 'uploads']) {
+          if (untyped.objectStoreNames.contains(store)) untyped.deleteObjectStore(store);
+        }
       }
     },
   });
