@@ -2,6 +2,7 @@ import { generateSyntheticData, syntheticRollups } from '@neuralfeed/core/fixtur
 import { describe, expect, it } from 'vitest';
 import type { DaySpan } from '../modes';
 import {
+  coverageOf,
   dayNumber,
   feedRollups,
   isoWeek,
@@ -62,6 +63,14 @@ describe('sourceShares', () => {
     expect(
       sourceShares({ followed: 0, searched: 0, suggested: 0, sponsored: 0, unknown: 0 }).chosen,
     ).toBe(0);
+  });
+});
+
+describe('coverageOf', () => {
+  it('says whole Mac only when the Mac app recorded a day', () => {
+    const rollups = syntheticRollups(generateSyntheticData());
+    expect(coverageOf(rollups.filter((r) => r.scope !== 'desktop'))).toBe('browser');
+    expect(coverageOf(rollups)).toBe('mac');
   });
 });
 

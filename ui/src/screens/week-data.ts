@@ -2,7 +2,7 @@ import { weekReadout } from '@neuralfeed/core/readout';
 import type { DailyRollup } from '@neuralfeed/core/domain';
 import { addDays, type DayKey } from '@neuralfeed/core/time';
 import type { DataSource } from '../data';
-import { weekStart } from '../dashboard/model';
+import { coverageOf, weekStart } from '../dashboard/model';
 
 /** Weeks of history the readout and the trend look at. */
 export const HISTORY_WEEKS = 4;
@@ -33,7 +33,17 @@ export async function loadWeek(source: DataSource, param: string | null) {
     return history.filter((r) => r.day >= from && r.day <= to);
   });
   const readout = weekReadout({ week, previousWeeks, today: live.day });
-  return { live, settings, start, end, week, previousWeeks, spans, readout };
+  const coverage = coverageOf(week);
+  return {
+    live,
+    settings: { ...settings, coverage },
+    start,
+    end,
+    week,
+    previousWeeks,
+    spans,
+    readout,
+  };
 }
 
 export type WeekData = Awaited<ReturnType<typeof loadWeek>>;

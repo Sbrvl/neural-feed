@@ -16,6 +16,8 @@ import {
 } from '@neuralfeed/ui/dashboard';
 import type { TrackingSettings } from '../../background/scopes';
 import { trackingSettings } from '../../background/tracking-item';
+import { desktopConnected } from '../../bridge/status';
+import { recordingStatus } from './status';
 import { useNow } from './useStored';
 
 // Each route is its own chunk, so a page loads only what it shows.
@@ -51,18 +53,21 @@ const host: DashboardHost = {
   },
 };
 
-/** "Recording · in Chrome", or until when it is paused. */
+/** The shell's recording line, kept current with the settings and the Mac app link. */
 function useStatus(): string {
   const [settings, setSettings] = useState<TrackingSettings | null>(null);
+  const [connected, setConnected] = useState(false);
   useEffect(() => {
     void trackingSettings.getValue().then(setSettings);
-    return trackingSettings.watch(setSettings);
+    void desktopConnected.getValue().then(setConnected);
+    const unwatch = [trackingSettings.watch(setSettings), desktopConnected.watch(setConnected)];
+    return () => {
+      unwatch.forEach((u) => {
+        u();
+      });
+    };
   }, []);
-  const now = useNow();
-  const until = settings?.pausedUntil;
-  if (until && until > now)
-    return `Paused until ${new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
-  return 'Recording · in Chrome';
+  return recordingStatus(settings, connected, useNow());
 }
 
 export function App({ source }: { source: DataSource }) {
