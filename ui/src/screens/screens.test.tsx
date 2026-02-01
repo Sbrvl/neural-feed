@@ -8,6 +8,8 @@ import { DashboardShell } from '../dashboard/Shell';
 import { ToastProvider } from '../primitives/Toast';
 import { expectAccessible } from '../test/axe';
 import { syntheticSource } from '../test/synthetic-source';
+import { forDay, metrics } from '../dashboard/model';
+import { share } from '../format';
 import FeedsScreen from './Feeds';
 import ShareScreen from './Share';
 import SitesScreen from './Sites';
@@ -49,6 +51,20 @@ describe('Today', () => {
     expect(screen.getAllByText('Active share').length).toBeGreaterThan(0);
     expect(screen.getByText('In order')).toBeTruthy();
     await expectAccessible(container);
+  });
+
+  it('shows the same numbers as Week for the same day', async () => {
+    const source = syntheticSource();
+    show(TodayScreen, '#/today', source);
+    await heading();
+    const week = await source.getRollups({ from: '2026-12-14', to: '2026-12-20' }, 'all');
+    const day = metrics(forDay(week, '2026-12-18'));
+    const tile = (name: string) =>
+      [...screen.getByRole('region', { name: 'Today’s numbers' }).querySelectorAll('.tile')].find(
+        (t) => t.textContent.includes(name),
+      );
+    expect(tile('Focus blocks')?.textContent).toContain(String(day.focus_blocks));
+    expect(screen.getByRole('img', { name: share(day.active_share ?? 0) })).toBeTruthy();
   });
 
   it('says nothing is recorded on an empty day', async () => {

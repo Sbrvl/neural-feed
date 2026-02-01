@@ -3,7 +3,8 @@ import { addDays, dayStart } from '@neuralfeed/core/time';
 import { DayStrip, type Range } from '../charts/strips';
 import { ModeBar } from '../charts/bars';
 import { clockAt, feedDay } from '../charts/daytime';
-import { clipSpans, spanMs } from '../modes';
+import { ACTIVE_MODES } from '@neuralfeed/core/constants';
+import { clipSpans, MODES, spanMs } from '../modes';
 import { duration, durationSpoken, share } from '../format';
 import { useData, type DataSource } from '../data';
 import { Button } from '../primitives/Button';
@@ -21,6 +22,7 @@ import {
   metrics,
   placeOf,
   summarise,
+  totals,
   typicalDay,
 } from '../dashboard/model';
 import {
@@ -71,11 +73,21 @@ function Today({ data }: { data: TodayData }) {
   // Nothing after now: a skewed clock must not draw the future.
   const spans = clipSpans(live.spans, day.start, live.now);
   const whole = summarise(spans);
-  const s = range ? summarise(clipSpans(spans, range.from, range.to)) : whole;
-  const shown = useTween(Math.round(s.activeShare * 100));
+  const values = metrics(live.rollups);
+  const day_ = totals(live.rollups);
+  // The day's numbers come from core on the rollups, as on Week; spans draw the strip and read
+  // a dragged stretch.
+  const dayFigures = {
+    byMode: day_.msByMode,
+    totalMs: MODES.reduce((a, m) => a + day_.msByMode[m], 0),
+    activeMs: ACTIVE_MODES.reduce((a, m) => a + day_.msByMode[m], 0),
+    activeShare: values.active_share,
+  };
+  const picked = range ? summarise(clipSpans(spans, range.from, range.to)) : null;
+  const s = picked ?? dayFigures;
+  const shown = useTween(Math.round((s.activeShare ?? 0) * 100));
   const dayN = settings.firstDay ? dayNumber(settings.firstDay, live.day) : 1;
   const first = dayN <= 7;
-  const values = metrics(live.rollups);
   const feedValues = metrics(feedRollups(live.rollups));
   const clock = clockAt(live.now, tz);
   if (spans.length === 0)
@@ -114,15 +126,19 @@ function Today({ data }: { data: TodayData }) {
             {!range && <Definition term="Active share">{DEFINITIONS.active}</Definition>}
             <CoverageTag coverage={settings.coverage} />
           </p>
-          <Figure value={`${Math.round(shown)}%`} size="display" label={share(s.activeShare)} />
+          <Figure
+            value={s.activeShare === null ? '–' : `${Math.round(shown)}%`}
+            size="display"
+            label={s.activeShare === null ? 'No data' : share(s.activeShare)}
+          />
           <p className="hero-caption">
             {duration(s.activeMs)} of {duration(s.totalMs)} on screen
           </p>
         </div>
         <div className="hero-side">
           <p id="today-sentence" className="hero-sentence">
-            {range
-              ? `${s.focus.length ? `${s.focus.length} focus ${s.focus.length === 1 ? 'block' : 'blocks'} in this stretch` : 'No focus blocks in this stretch'}, ${share(whole.totalMs ? s.totalMs / whole.totalMs : 0)} of the day so far.`
+            {picked
+              ? `${picked.focus.length ? `${picked.focus.length} focus ${picked.focus.length === 1 ? 'block' : 'blocks'} in this stretch` : 'No focus blocks in this stretch'}, ${share(whole.totalMs ? picked.totalMs / whole.totalMs : 0)} of the day so far.`
               : longest
                 ? `Longest stretch: ${duration(spanMs(longest))} ${MODE_VERBS[longest.mode]} ${placeOf(longest)}.`
                 : null}
@@ -183,14 +199,16 @@ function Today({ data }: { data: TodayData }) {
         <Tile
           label="Focus blocks"
           definition={DEFINITIONS.focus}
-          value={String(whole.focus.length)}
-          note={`${duration(whole.focusMs)} in total`}
+          value={values.focus_blocks === null ? '–' : String(values.focus_blocks)}
+          note={`${duration(day_.focusBlocks.reduce((a, b) => a + b, 0))} in total`}
           href={href('/week/focus')}
         />
         <Tile
           label="Switches per hour"
           definition={DEFINITIONS.switches}
-          value={String(Math.round(values.switches_per_hour ?? 0))}
+          value={
+            values.switches_per_hour === null ? '–' : String(Math.round(values.switches_per_hour))
+          }
           note={
             longest
               ? `Fewest from ${clockAt(longest.start, tz)} to ${clockAt(longest.end, tz)}`
@@ -216,8 +234,10 @@ function Today({ data }: { data: TodayData }) {
         <Tile
           label="After bedtime"
           definition={DEFINITIONS.bedtime}
-          value={duration(values.after_bedtime ?? 0)}
-          valueLabel={durationSpoken(values.after_bedtime ?? 0)}
+          value={values.after_bedtime === null ? '–' : duration(values.after_bedtime)}
+          valueLabel={
+            values.after_bedtime === null ? 'No data' : durationSpoken(values.after_bedtime)
+          }
           note={`Bedtime ${localTime(settings.bedtimeMinute)}`}
         />
       </section>
