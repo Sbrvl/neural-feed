@@ -389,6 +389,19 @@ export const CREATORS: { handle: string; platform: PlatformId; minutes: number }
 export const OTHER_CREATOR_COUNT = 1187;
 
 
+/**
+ * Shares rounded to whole percents by largest remainder, so a list of them always totals
+ * 100% (plain rounding can give 99 or 101). Returned as fractions: 0.34 for 34%.
+ */
+export function wholePercents(shares: number[]): number[] {
+  const total = shares.reduce((a, b) => a + b, 0) || 1;
+  const exact = shares.map((s) => (s / total) * 100);
+  const out = exact.map(Math.floor);
+  const order = exact.map((e, i) => [e - Math.floor(e), i] as const).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; k < 100 - out.reduce((a, b) => a + b, 0); k++) out[order[k]![1]]! += 1;
+  return out.map((p) => p / 100);
+}
+
 /** Feed time by format: each platform's format mix applied to its minutes, this week and last. */
 export const FORMATS: [Format, number, number][] = (() => {
   const byFormat = new Map<Format, [number, number]>();
@@ -397,9 +410,10 @@ export const FORMATS: [Format, number, number][] = (() => {
       const [now, before] = byFormat.get(f) ?? [0, 0];
       byFormat.set(f, [now + share * p.minutes, before + share * p.lastWeekMinutes]);
     }
-  return [...byFormat.entries()]
-    .map(([f, [now, before]]): [Format, number, number] => [f, round2(now / feedMinutes), round2(before / lastWeekFeedMinutes)])
-    .sort((a, b) => b[1] - a[1]);
+  const rows = [...byFormat.entries()];
+  const now = wholePercents(rows.map(([, [n]]) => n / feedMinutes));
+  const before = wholePercents(rows.map(([, [, b]]) => b / lastWeekFeedMinutes));
+  return rows.map(([f], i): [Format, number, number] => [f, now[i]!, before[i]!]).sort((a, b) => b[1] - a[1]);
 })();
 
 /** What moved in the format mix, in words: the feed that grew, and why the short video didn't come from the hidden features. */
