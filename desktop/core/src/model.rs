@@ -1,6 +1,6 @@
 //! The event the companion sends, mirroring `DesktopAppEventSchema` in
-//! `packages/core/src/domain.ts`. Category and mode names must match that file exactly; a test
-//! reads it to catch drift.
+//! `packages/core/src/domain.ts`. Category and mode names must match `CATEGORIES` and `MODES`
+//! in `packages/core/src/constants.ts` exactly; a test reads both files to catch drift.
 
 use serde::{Deserialize, Serialize};
 
@@ -114,11 +114,11 @@ mod tests {
 
     const FIXTURE: &str = include_str!("../../fixtures/desktop-app-events.json");
 
-    /// The string literals of a `export const NAME = [ ... ] as const;` array in domain.ts.
+    /// The string literals of a `export const NAME = [ ... ] as const;` array in constants.ts.
     fn ts_const_array(source: &str, name: &str) -> BTreeSet<String> {
         let start = source
             .find(&format!("export const {name} = ["))
-            .unwrap_or_else(|| panic!("{name} not found in domain.ts"));
+            .unwrap_or_else(|| panic!("{name} not found in constants.ts"));
         let body = &source[start..];
         let body = &body[body.find('[').unwrap() + 1..body.find(']').unwrap()];
         body.split(',')
@@ -133,16 +133,17 @@ mod tests {
 
     #[test]
     fn categories_and_modes_match_the_extension() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../packages/core/src/domain.ts"
-        );
-        let source = std::fs::read_to_string(path).expect("domain.ts is in the repo");
+        let core = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/core/src/");
+        let read = |file: &str| {
+            std::fs::read_to_string(format!("{core}{file}")).expect("core is in the repo")
+        };
+        let constants = read("constants.ts");
         assert_eq!(
-            ts_const_array(&source, "CATEGORIES"),
+            ts_const_array(&constants, "CATEGORIES"),
             names(Category::VARIANTS)
         );
-        assert_eq!(ts_const_array(&source, "MODES"), names(Mode::VARIANTS));
+        assert_eq!(ts_const_array(&constants, "MODES"), names(Mode::VARIANTS));
+        let source = read("domain.ts");
         assert!(source.contains("export const DesktopAppEventSchema"));
         for field in [
             "type: z.literal('app')",
