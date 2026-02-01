@@ -189,7 +189,8 @@ export const FEATURE_BLOCKS: readonly FeatureBlock[] = [
     label: 'Feed',
     message: 'The LinkedIn feed is off. Messages, jobs and profiles still work.',
     home: 'https://www.linkedin.com/feed/',
-    urlRegex: `^https://www\\.linkedin\\.com/feed/?${QUERY}`,
+    // Signed in, the feed is also served at the site root.
+    urlRegex: `^https://www\\.linkedin\\.com/(?:feed/?)?${QUERY}`,
   },
 ];
 
