@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { Database } from '../storage/db';
+import { rebuildDailyRollups } from '../storage/repo';
 import type { IngestDeps } from './ingest';
 
 const mocks = vi.hoisted(() => ({
@@ -29,10 +30,10 @@ beforeEach(() => {
 });
 
 describe('startTracking', () => {
-  it('handles ingest messages and watches platforms, but keeps raw data until rollups exist', async () => {
+  it('handles ingest messages, watches platforms and schedules retention', async () => {
     startTracking(new Promise<Database>(() => undefined));
     expect(mocks.watchPlatforms).toHaveBeenCalled();
-    expect(mocks.scheduleRetention).not.toHaveBeenCalled();
+    expect(mocks.scheduleRetention).toHaveBeenCalled();
     const [type, handler] = mocks.onMessage.mock.calls[0] as [
       string,
       (message: { sender: unknown; data: unknown }) => Promise<unknown>,
@@ -44,14 +45,26 @@ describe('startTracking', () => {
     expect(mocks.ingest).toHaveBeenCalledWith({ id: 'b' }, { id: 'x' });
   });
 
-  it('uses the bundled classifier, and stands in for rollups until they land', async () => {
+  it('uses the bundled classifier and rebuilds rollups from raw records', () => {
     startTracking(new Promise<Database>(() => undefined));
     const deps = mocks.deps;
     if (deps === undefined) throw new Error('createIngest was not called');
     expect(deps.classifier).toBe(packagedClassifier);
-    await expect(deps.refreshRollups({} as never, [])).resolves.toBeUndefined();
+    expect(deps.refreshRollups).toBe(rebuildDailyRollups);
     expect(deps.newId()).not.toBe(deps.newId());
     expect(deps.now()).toBeGreaterThan(0);
     expect(deps.timeZone()).toBeTruthy();
+  });
+
+  it('logs a retention schedule that failed', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mocks.scheduleRetention.mockRejectedValueOnce(new Error('no alarms'));
+    startTracking(new Promise<Database>(() => undefined));
+    await vi.waitFor(() => {
+      expect(error).toHaveBeenCalledWith(
+        'NeuralFeed could not schedule the retention sweep',
+        expect.any(Error),
+      );
+    });
   });
 });
