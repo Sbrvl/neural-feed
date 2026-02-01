@@ -235,6 +235,13 @@ for (const file of files(fileURLToPath(new URL('../src', import.meta.url))).filt
   }
 }
 
+// Feeds and Sites show last week: the week shown is "that week", its comparison "the week before", never "this week".
+for (const page of ['screens/Feeds.tsx', 'screens/Sites.tsx']) {
+  const text = readFileSync(fileURLToPath(new URL('../src/' + page, import.meta.url)), 'utf8');
+  for (const m of text.matchAll(/this week|than last week|with last week/gi)) check(false, `${page} shows last week but says "${m[0]}"`);
+}
+check(!/this week|than last week/i.test(d.WEEK.sentence + d.SUGGESTED_GOAL.why + d.PLATFORMS.map((p) => p.insight.detail + p.detailSentence).join(' ')), 'A last-week sentence says "this week" or "than last week"');
+
 if (failures.length) {
   console.error(`${failures.length} contradiction${failures.length === 1 ? '' : 's'}:\n` + failures.map((f) => '  ✗ ' + f).join('\n'));
   process.exit(1);

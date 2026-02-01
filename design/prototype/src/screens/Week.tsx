@@ -19,7 +19,7 @@ export type ViewState = 'normal' | 'first-week' | 'empty' | 'loading' | 'error' 
 
 const countDelta = (now: number, before: number, unit: string, units: string): Delta => {
   const d = now - before;
-  if (d === 0) return { direction: 'flat', amount: 'same', spoken: 'Same as last week' };
+  if (d === 0) return { direction: 'flat', amount: 'same', spoken: 'Same as the week before' };
   const abs = Math.abs(d);
   return { direction: d > 0 ? 'up' : 'down', amount: abs + ' ' + (abs === 1 ? unit : units), spoken: `${abs} ${abs === 1 ? unit : units} ${d > 0 ? 'more' : 'fewer'} than the week before` };
 };
@@ -202,7 +202,7 @@ function Readout({ monthMark = false, asOf }: { monthMark?: boolean; asOf?: stri
               <Icon name="arrowRight" size={14} />
             </a>
             <p className="feeds-focus-line">
-              {FOCUS_WEEK.blockedVisits} visits met a rule last week; you opened {FOCUS_WEEK.overrides} for 5 minutes.
+              {FOCUS_WEEK.blockedVisits} visits met a rule that week; you opened {FOCUS_WEEK.overrides} for 5 minutes.
             </p>
           </div>
         </section>
@@ -326,7 +326,7 @@ function ModesDrill() {
       <div className="panel">
         <h2 className="panel-title">Share of time on screen</h2>
         <BarList
-          label="Modes this week, with last week marked"
+          label="Modes that week, with the week before marked"
           delta={ptsDelta}
           rows={MODES.map((m) => ({
             key: m.id,
@@ -342,7 +342,7 @@ function ModesDrill() {
           }))}
         />
         <p className="panel-foot legend-inline">
-          <span className="prev-key" aria-hidden="true" /> Last week
+          <span className="prev-key" aria-hidden="true" /> The week before
         </p>
       </div>
       <div className="panel panel-quiet">
@@ -368,8 +368,8 @@ function FocusDrill() {
     <div className="drill">
       <div className="tiles tiles-3">
         <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(DAYWEEK.focusBlocks)} delta={countDelta(DAYWEEK.focusBlocks, DAYWEEK.lastFocusBlocks, 'block', 'blocks')} />
-        <Tile label="Time in focus blocks" def="Total length of all focus blocks this week." value={minutes(DAYWEEK.focusMinutes)} />
-        <Tile label="Longest" def="Your longest focus block this week." value={minutes(DAYWEEK.longestFocus)} note={DAYWEEK.longestFocusNote} />
+        <Tile label="Time in focus blocks" def="Total length of all focus blocks that week." value={minutes(DAYWEEK.focusMinutes)} />
+        <Tile label="Longest" def="Your longest focus block that week." value={minutes(DAYWEEK.longestFocus)} note={DAYWEEK.longestFocusNote} />
       </div>
       <div className="panel panel-flush">
         <ol className="spans spans-days">
@@ -394,7 +394,7 @@ function TopicsDrill() {
       <div className="panel">
         <h2 className="panel-title">Share of classified time</h2>
         <BarList
-          label="Topics this week, with last week marked"
+          label="Topics that week, with the week before marked"
           delta={ptsDelta}
           rows={[...TOPICS].sort((a, b) => (a.name === 'Other' ? 1 : b.name === 'Other' ? -1 : b.share - a.share)).map((t) => ({
             key: t.name,
@@ -409,7 +409,7 @@ function TopicsDrill() {
           }))}
         />
         <p className="panel-foot legend-inline">
-          <span className="prev-key" aria-hidden="true" /> Last week
+          <span className="prev-key" aria-hidden="true" /> The week before
         </p>
       </div>
       <div className="panel panel-quiet">
