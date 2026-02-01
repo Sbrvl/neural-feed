@@ -18,9 +18,11 @@ Measured on 2026-12-19. "Local" is an Apple-silicon MacBook; "CI" is GitHub's `u
 | Mac app | `cd desktop && cargo bench -p neuralfeed-desktop-core` and `cargo test -p neuralfeed-desktop-core timer_slack` |
 | Mac app energy | Manual, [manual-testing.md](manual-testing.md#desktop-app-macos), step 14 |
 
-Baselines come from CI, since CI is where they are compared. A bench fails when its budget
-statistic is over budget, or when its median is more than 20% over the baseline median: the
-median, because a shared runner's tail is noisy. Sizes are compared with their baseline for the
+Baselines are recorded locally (`pnpm bench:update`), on the machine where the checks run. A
+bench fails when its budget statistic is over budget, or when its median is over the baseline
+median by more than 20% and more than 0.05 ms: the median, because the tail is noisy, and the
+floor, because a 0.02 ms median moves more than 20% with timer noise. A bench test that fails is
+run up to twice more, so one slow run on a busy machine doesn't fail it. Sizes are compared with their baseline for the
 record only; the budget is what fails.
 
 ## Budgets and measurements
