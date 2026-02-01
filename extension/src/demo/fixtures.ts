@@ -53,13 +53,13 @@ function series(seed: number, steps: number): Record<Network, number[]> {
 function metricsFor(m: Record<Network, number>, seed: number): Record<Metric, number> {
   const sensory = m.visual + m.somatomotor;
   const values: Record<Metric, number> = {
-    coordination: round(0.3 + ((seed * 37) % 50) / 100),
-    control_share: share(m.control, m.control + sensory),
-    dynamism: share(m.control + m.default_mode, m.control + m.default_mode + sensory),
-    balance: round(1 - Math.abs(m.default_mode - m.control) / (m.default_mode + m.control)),
-    sensory_dominance: share(sensory, sensory + m.control + m.default_mode),
-    fragmentation: round(0.2 + ((seed * 53) % 60) / 100),
-    salience_capture: share(m.salience, m.salience + m.control),
+    dmn_control_correlation: round(0.1 + ((seed * 37) % 50) / 100),
+    control_vs_sensory: share(m.control, m.control + sensory),
+    dmn_control_balance: round(
+      1 - Math.abs(m.default_mode - m.control) / (m.default_mode + m.control),
+    ),
+    cognitive_variability_share: round(0.1 + ((seed * 53) % 40) / 100),
+    salience_vs_control: share(m.salience, m.salience + m.control),
   };
   return Object.fromEntries(METRICS.map((metric) => [metric, values[metric]])) as Record<
     Metric,
