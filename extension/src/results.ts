@@ -1,4 +1,4 @@
-import type { Database, ResultSource, StoredClip } from './db';
+import type { Database, ResultSource, StoredClip } from './storage/db';
 import { historyClearedAt } from './session';
 
 export class ResultsRepository {
