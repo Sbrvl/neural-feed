@@ -1,4 +1,4 @@
-import { addDays, dayKey } from '../core/time';
+import { addDays, dayKey } from '@neuralfeed/core/time';
 import type { Database } from './db';
 
 /** Raw events are kept this many days; rollups are kept for good (D29). */

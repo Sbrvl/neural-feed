@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { DailyRollup, FeedItem, Impression, Session, Visit } from '../core/domain';
+import type { DailyRollup, FeedItem, Impression, Session, Visit } from '@neuralfeed/core/domain';
 import { DB_VERSION, openDatabase, type Database } from './db';
 
 const open: Database[] = [];

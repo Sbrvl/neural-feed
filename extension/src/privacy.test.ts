@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { createIngest } from './background/ingest';
 import { DEFAULT_TRACKING_SETTINGS, trackingSettings } from './background/scopes';
-import type { Batch } from './core/domain';
+import type { Batch } from '@neuralfeed/core/domain';
 import { openDatabase } from './storage/db';
 import { createBatcher } from './tracking/batcher';
 import { articleHtml, openPage, START, type Page } from './tracking/test-harness';

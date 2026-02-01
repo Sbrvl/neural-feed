@@ -1,4 +1,4 @@
-import type { Category } from '../core/domain';
+import type { Category } from '@neuralfeed/core/domain';
 
 /** What the content script can see on a page, measured without keeping any text (D22, D38). */
 export interface PageSignals {

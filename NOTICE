@@ -51,5 +51,5 @@ UT1 web categorisation lists (extension/src/categories/lists/)
 Chrome UX Report (CrUX) top-million list, used to rank and select the UT1 domains
   Google LLC, via https://github.com/zakird/crux-top-lists. CC BY 4.0.
 
-Public Suffix List (extension/src/core/public-suffixes.ts)
+Public Suffix List (packages/core/src/public-suffixes.ts)
   https://publicsuffix.org/, Mozilla Public License 2.0.

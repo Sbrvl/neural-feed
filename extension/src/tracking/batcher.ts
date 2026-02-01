@@ -5,7 +5,7 @@ import {
   type Batch,
   type BatchScope,
   type ContentEvent,
-} from '../core/domain';
+} from '@neuralfeed/core/domain';
 
 /** A batch the background didn't take is sent again with the next flushes, this many times in all. */
 export const MAX_SEND_ATTEMPTS = 3;
