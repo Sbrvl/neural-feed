@@ -34,12 +34,14 @@ export const serverUrlSchema = z
       });
       return z.NEVER;
     }
-    return url.origin + url.pathname.replace(/\/+$/, '');
+    // People paste the API base (".../v1"); the client adds /v1 itself.
+    return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '');
   });
 
 export const serverSettingsSchema = z.object({
   serverUrl: serverUrlSchema,
-  apiKey: z.string().trim().min(1, 'Enter the API key of your server.'),
+  /** Empty when the server needs no key (a local mock server, for example). */
+  apiKey: z.string().trim(),
 });
 
 export type Connection = { mode: 'demo' } | { mode: 'server'; serverUrl: string; apiKey: string };
