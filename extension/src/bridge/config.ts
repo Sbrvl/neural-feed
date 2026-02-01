@@ -133,6 +133,9 @@ export function createConfigSync(now: () => number) {
   let appRevision: number | null = null;
   /** The last edit sent, so its own answer is not mistaken for a change made in the app. */
   let sent: { revision: number; config: string } | null = null;
+  /** Bumped by a wipe; answers to config requests from before it are stale and dropped. */
+  let epoch = 0;
+  let askedIn = -1;
 
   const serial = (run: () => Promise<void>): Promise<void> => {
     const next = queue.then(run);
@@ -159,15 +162,31 @@ export function createConfigSync(now: () => number) {
     connected(): void {
       appRevision = null;
       sent = null;
+      askedIn = -1;
     },
 
     /** Asks for the app's config once per connection; after that, sends local edits. */
     async check(connection: Connection): Promise<void> {
       if (appRevision !== null) return serial(() => pushIfChanged(connection));
       const { revision } = await configSyncItem.getValue();
+      askedIn = epoch;
       await connection.request({
         type: 'config',
         ...(revision > 0 && { sinceRevision: revision }),
+      });
+    },
+
+    /**
+     * Asks the app to delete what this browser sent and the shared config, after any sync in
+     * flight. Both sides start again from revision 0; nothing goes out until the next check().
+     */
+    wipe(connection: Connection): Promise<void> {
+      return serial(async () => {
+        await connection.request({ type: 'wipe' });
+        epoch++;
+        appRevision = null;
+        sent = null;
+        await configSyncItem.setValue({ revision: 0, synced: '' });
       });
     },
 
@@ -179,6 +198,7 @@ export function createConfigSync(now: () => number) {
     /** A config or unchanged message from the app, answer or push. */
     received(message: ConfigMessage, connection: Connection): Promise<void> {
       return serial(async () => {
+        if (askedIn !== epoch) return;
         // Nothing goes out until this config is in place: a half-applied one is no local edit.
         appRevision = null;
         const state = await configSyncItem.getValue();

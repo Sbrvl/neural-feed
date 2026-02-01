@@ -169,6 +169,12 @@ export class FakeHost implements NativePort {
         this.sentRevision = winner.revision;
         return { type: 'config', revision: winner.revision, ...winner.config };
       }
+      case 'wipe':
+        this.rollups.clear();
+        this.summaries.clear();
+        this.config = null;
+        this.sentRevision = null;
+        return { type: 'wiped' };
       default:
         return { type: 'error', code: 'malformed', message: 'unknown request' };
     }
