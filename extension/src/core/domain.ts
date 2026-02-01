@@ -490,6 +490,8 @@ export const BatchSchema = z
     scope: BatchScopeSchema,
     sentAt: EpochMs,
     events: z.array(ContentEventSchema).min(1).max(BATCH_MAX_EVENTS),
+    /** Sent as the page hid or closed: its days' rollups are rebuilt at once. */
+    final: z.literal(true).optional(),
   })
   .superRefine((batch, ctx) => {
     batch.events.forEach((event, index) => {
