@@ -170,6 +170,37 @@ describe('Sites', () => {
   });
 });
 
+describe('Sites, excluding', () => {
+  it('reads again after excluding, and says when it failed', async () => {
+    const source = syntheticSource();
+    const getSpans = vi.spyOn(source, 'getSpans');
+    const excludeSite = vi
+      .fn<(d: string) => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('gone'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    show(SitesScreen, '#/sites?w=2026-12-07', source, { excludeSite });
+    await heading();
+    const reads = getSpans.mock.calls.length;
+    const confirm = async () => {
+      const button = screen.getAllByRole('button', { name: /^Exclude / })[0];
+      if (!button) throw new Error('no exclude button');
+      await userEvent.click(button);
+      await userEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', {
+          name: 'Exclude and delete its time',
+        }),
+      );
+    };
+    await confirm();
+    await waitFor(() => {
+      expect(getSpans.mock.calls.length).toBeGreaterThan(reads);
+    });
+    await confirm();
+    expect(await screen.findByText(/couldn’t be excluded/)).toBeTruthy();
+  });
+});
+
 describe('Share', () => {
   it('previews the card and names its size', async () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);

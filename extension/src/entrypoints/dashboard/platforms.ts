@@ -27,15 +27,18 @@ export async function turnPlatformOff(platform: Platform): Promise<void> {
   });
 }
 
-/** Excludes a site and deletes the time already recorded there. */
+/**
+ * Deletes the time already recorded on a site, then excludes it. A failed delete leaves the
+ * site tracked, so the screen never says a site is excluded while its time is still kept.
+ */
 export async function excludeSite(domain: string): Promise<void> {
+  await sendMessage('forgetDomain', domain);
   const settings = await loadTrackingSettings();
   if (!settings.excludedDomains.includes(domain))
     await trackingSettings.setValue({
       ...settings,
       excludedDomains: [...settings.excludedDomains, domain],
     });
-  await sendMessage('forgetDomain', domain);
 }
 
 /** Tracks an excluded site again, from now on. */

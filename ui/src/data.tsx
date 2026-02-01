@@ -123,7 +123,7 @@ export type DataState<T> =
 export function useData<T>(
   key: string,
   load: (source: DataSource) => Promise<T>,
-): DataState<T> & { retry: () => void } {
+): DataState<T> & { retry: () => void; reload: () => void } {
   const source = useDataSource();
   // Tagged with the key it was loaded for, so one key's data never shows under another key.
   const [state, setState] = useState<{ key: string; value: DataState<T> }>({
@@ -163,5 +163,9 @@ export function useData<T>(
     setState({ key, value: { status: 'loading' } });
     setAttempt((n) => n + 1);
   }, [key]);
-  return { ...(state.key === key ? state.value : { status: 'loading' }), retry };
+  // Reads again behind the shown data, after the screen itself changed what is stored.
+  const reload = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
+  return { ...(state.key === key ? state.value : { status: 'loading' }), retry, reload };
 }
