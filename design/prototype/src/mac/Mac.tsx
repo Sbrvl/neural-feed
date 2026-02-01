@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { arc } from 'd3-shape';
 import { DESKTOP_APPS, TODAY, MAC_TODAY_SPANS, TODAY_NOW, FOCUS_SESSION_LENGTHS, MAC_TODAY, SCOPE_LABEL, notificationsFor, modeLabel, modeColor, summarise, type AppRule } from '../data';
 import { minutes, percent } from '../format';
@@ -349,13 +349,15 @@ const STEPS = 3;
 
 export function MacWelcome({ step }: { step: number }) {
   const n = Math.min(Math.max(step, 1), STEPS);
+  const [recording, setRecording] = useState(false);
+  const blocked = n === 2 && !recording;
   return (
     <MacDesktop>
       <div className="macwin macwin-welcome" role="dialog" aria-label="Welcome to NeuralFeed">
         <div className="welcome-top">
           <TrafficLights />
         </div>
-        <div className={`welcome-body welcome-step-${n}`}>{n === 1 ? <WelcomeChrome /> : n === 2 ? <WelcomeTracking /> : <WelcomeNotifications />}</div>
+        <div className={`welcome-body welcome-step-${n}`}>{n === 1 ? <WelcomeChrome /> : n === 2 ? <WelcomeTracking onAny={setRecording} /> : <WelcomeNotifications />}</div>
         <ol className="welcome-dots" aria-label={`Step ${n} of ${STEPS}`}>
           {Array.from({ length: STEPS }, (_, i) => (
             <li key={i} className={i + 1 <= n ? 'is-done' : undefined} />
@@ -369,9 +371,18 @@ export function MacWelcome({ step }: { step: number }) {
           ) : (
             <span />
           )}
-          <a className="btn btn-primary btn-md" href={href(n < STEPS ? '/mac/welcome/' + (n + 1) : '/mac/today')}>
-            {n < STEPS ? 'Continue' : 'Open Today'}
-          </a>
+          {blocked ? (
+            <span className="welcome-continue">
+              <span id="welcome-why" className="welcome-why">Turn on one thing to record</span>
+              <button type="button" className="btn btn-primary btn-md" disabled aria-describedby="welcome-why">
+                Continue
+              </button>
+            </span>
+          ) : (
+            <a className="btn btn-primary btn-md" href={href(n < STEPS ? '/mac/welcome/' + (n + 1) : '/mac/today')}>
+              {n < STEPS ? 'Continue' : 'Open Today'}
+            </a>
+          )}
         </div>
       </div>
     </MacDesktop>
@@ -425,9 +436,12 @@ function WelcomeChrome() {
   );
 }
 
-function WelcomeTracking() {
+function WelcomeTracking({ onAny }: { onAny: (any: boolean) => void }) {
   const [apps, setApps] = useState(false);
   const [login, setLogin] = useState(false);
+  const [feeds, setFeeds] = useState(0);
+  // Open at login alone records nothing, so it doesn't count.
+  useEffect(() => onAny(apps || feeds > 0), [apps, feeds, onAny]);
   return (
     <>
       <h1 className="welcome-title">What should it record?</h1>
@@ -437,7 +451,7 @@ function WelcomeTracking() {
         <Switch checked={login} onChange={setLogin} label="Open at login" description="Lives in the menu bar, not the Dock." />
       </div>
       <p className="welcome-section">Feeds in Chrome</p>
-      <PlatformToggles compact fresh />
+      <PlatformToggles compact fresh onCount={setFeeds} />
     </>
   );
 }
@@ -473,7 +487,7 @@ export function AppFocusSection() {
             Apps during the focus timer
           </h2>
           <p className="section-sub">
-            {hidden} apps are hidden while the timer runs and their notifications wait. They come back when it ends.
+            An app switched on is hidden while the timer runs, and its notifications wait; {hidden} are on. They come back when it ends.
           </p>
         </div>
         <Button icon="plus">Add an app</Button>
@@ -491,15 +505,11 @@ export function AppFocusSection() {
                 </span>
               </span>
             </span>
-            <Segmented
-              size="sm"
-              label={`${a.name} during focus`}
-              value={rules[a.id]!}
-              onChange={(v) => setRules((r) => ({ ...r, [a.id]: v as AppRule }))}
-              options={[
-                { value: 'hide', label: 'Hide' },
-                { value: 'allow', label: 'Allow' },
-              ]}
+            <Switch
+              checked={rules[a.id] === 'hide'}
+              onChange={(on) => setRules((r) => ({ ...r, [a.id]: on ? 'hide' : 'allow' }))}
+              label={`Hide ${a.name} during focus`}
+              hideLabel
             />
           </li>
         ))}

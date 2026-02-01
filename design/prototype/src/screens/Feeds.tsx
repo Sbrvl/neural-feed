@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   WEEK, DAILY, PLATFORMS, CREATORS, OTHER_CREATOR_COUNT, FORMATS, HOURS, BEDTIME_INDEX, DAY_HOURS, DAYS, SESSIONS,
   hourLabel, intentionLabel, platformById, type Platform, type PermissionState, type PlatformId, FEED_NOTE, FORMATS_NOTE
@@ -133,7 +133,7 @@ function InsightCard({ p }: { p: Platform }) {
 }
 
 /** Feed switches. `fresh` is a new install: every feed starts off, nothing has been granted, and nothing refers to history. */
-export function PlatformToggles({ compact = false, fresh = false }: { compact?: boolean; fresh?: boolean }) {
+export function PlatformToggles({ compact = false, fresh = false, onCount }: { compact?: boolean; fresh?: boolean; onCount?: (on: number) => void }) {
   const toast = useToast();
   const [state, setState] = useState<Record<PlatformId, PermissionState | 'requesting'>>(
     () => Object.fromEntries(PLATFORMS.map((p) => [p.id, fresh ? 'off' : p.permission])) as Record<PlatformId, PermissionState>,
@@ -145,6 +145,8 @@ export function PlatformToggles({ compact = false, fresh = false }: { compact?: 
       toast({ text: `${name} is on. Reading starts on the next page load.` });
     }, 900);
   };
+  const on = Object.values(state).filter((s) => s === 'on').length;
+  useEffect(() => onCount?.(on), [on, onCount]);
   return (
     <ul className={`toggles${compact ? ' toggles-compact' : ''}`}>
       {PLATFORMS.map((p) => {
