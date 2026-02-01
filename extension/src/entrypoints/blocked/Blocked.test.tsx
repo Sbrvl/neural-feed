@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { dayKey } from '../../core/time';
-import { overrideCountsItem } from '../../focus/store';
+import { nonceItem, overrideCountsItem } from '../../focus/store';
 import { Blocked, PAUSE_SECONDS, type BlockedActions } from './Blocked';
 
 function stubMotion(reduced: boolean) {
@@ -29,8 +29,9 @@ async function waitOutPause() {
     });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   fakeBrowser.reset();
+  await nonceItem.setValue('n1');
   stubMotion(false);
   vi.useFakeTimers();
 });
@@ -60,7 +61,10 @@ describe('Blocked', () => {
 
   it('enables the override after the pause and opens the site through it', async () => {
     const act$ = actions();
-    render(<Blocked search="?d=reddit.com&r=block" actions={act$} />);
+    render(<Blocked search="?d=reddit.com&r=block&n=n1" actions={act$} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(openButton()).toHaveProperty('disabled', true);
     expect(screen.getByText('Available in 5 s')).toBeTruthy();
     expect(document.querySelector('.blocked-pause')).not.toBeNull();
@@ -79,9 +83,12 @@ describe('Blocked', () => {
     });
   });
 
-  it('keeps the pause but shows no moving bar with reduced motion', () => {
+  it('keeps the pause but shows no moving bar with reduced motion', async () => {
     stubMotion(true);
-    render(<Blocked search="?d=reddit.com&r=block" actions={actions()} />);
+    render(<Blocked search="?d=reddit.com&r=block&n=n1" actions={actions()} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(document.querySelector('.blocked-pause')).toBeNull();
     expect(openButton()).toHaveProperty('disabled', true);
   });
@@ -95,10 +102,28 @@ describe('Blocked', () => {
     expect(act$.closeTab).toHaveBeenCalledOnce();
   });
 
+  it('offers no override on a page the extension did not open', async () => {
+    render(<Blocked search="?d=reddit.com&r=block&n=forged" actions={actions()} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('You blocked reddit.com.');
+    expect(screen.queryByRole('button', { name: 'Open for 5 minutes' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close tab' })).toBeTruthy();
+  });
+
+  it('renders nothing inside a frame', () => {
+    vi.spyOn(window, 'top', 'get').mockReturnValue({} as Window);
+    const { container } = render(
+      <Blocked search="?d=reddit.com&r=block&n=n1" actions={actions()} />,
+    );
+    expect(container.innerHTML).toBe('');
+  });
+
   it("shows today's override count", async () => {
     const today = dayKey(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
     await overrideCountsItem.setValue({ [today]: 2 });
-    render(<Blocked search="?d=reddit.com&r=block" actions={actions()} />);
+    render(<Blocked search="?d=reddit.com&r=block&n=n1" actions={actions()} />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -108,7 +133,7 @@ describe('Blocked', () => {
   it('says so when the override fails', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const act$ = actions({ openForFiveMinutes: () => Promise.reject(new Error('no rule')) });
-    render(<Blocked search="?d=reddit.com&r=block" actions={act$} />);
+    render(<Blocked search="?d=reddit.com&r=block&n=n1" actions={act$} />);
     await waitOutPause();
     await act(async () => {
       fireEvent.click(openButton());
