@@ -30,28 +30,41 @@ export class IngestRejected extends Error {
 }
 
 /**
- * Drops events that fail ContentEventSchema, with a warning, so one malformed event can't make
- * the whole batch fail. The content script doesn't validate: zod would blow its size budget.
+ * One serialised event longer than this is dropped. The largest valid event, an activity event at
+ * its 100-segment cap, is under 8,000; an item with 500 characters of text is under 1,500.
  */
-function wellFormedEvents(data: unknown): unknown {
-  if (typeof data !== 'object' || data === null || !('events' in data)) return data;
+export const MAX_EVENT_CHARS = 16_000;
+
+/**
+ * Drops oversize events and those that fail ContentEventSchema one by one, with a warning, so one
+ * bad event can't make the whole batch fail. The content script doesn't validate: zod would blow
+ * its size budget. Data without an events array is returned as it is, for validateBatch to refuse.
+ */
+export function wellFormedEvents(data: unknown): { data: unknown; kept: number; dropped: number } {
+  if (typeof data !== 'object' || data === null || !('events' in data))
+    return { data, kept: 0, dropped: 0 };
   const { events } = data;
-  if (!Array.isArray(events)) return data;
-  const kept = events.filter((event: unknown) => ContentEventSchema.safeParse(event).success);
-  if (kept.length < events.length)
-    console.warn(`NeuralFeed dropped ${events.length - kept.length} malformed events`);
-  return { ...data, events: kept };
+  if (!Array.isArray(events)) return { data, kept: 0, dropped: 0 };
+  const kept = events.filter(
+    (event: unknown) =>
+      JSON.stringify(event).length <= MAX_EVENT_CHARS &&
+      ContentEventSchema.safeParse(event).success,
+  );
+  const dropped = events.length - kept.length;
+  if (dropped > 0) console.warn(`NeuralFeed dropped ${dropped} malformed or oversize events`);
+  return { data: { ...data, events: kept }, kept: kept.length, dropped };
 }
 
 /**
- * Validates a batch from a content script, which is untrusted input: its shape (BatchSchema),
- * that its scope matches the sending page and every activity host is within the page's
- * registrable domain, and that its times are neither in the future nor older than raw-event
- * retention. Returns the parsed batch with each activity host reduced to that registrable domain
- * (D34); callers store only this parsed output, never `data` itself, so unknown fields are dropped.
+ * Validates a batch from a content script, which is untrusted input, once wellFormedEvents has
+ * dropped its bad events: its shape (BatchSchema), that its scope matches the sending page and
+ * every activity host is within the page's registrable domain, and that its times are neither in
+ * the future nor older than raw-event retention. Returns the parsed batch with each activity host
+ * reduced to that registrable domain (D34); callers store only this parsed output, never `data`
+ * itself, so unknown fields are dropped.
  */
 export function validateBatch(data: unknown, senderUrl: string | undefined, now: number): Batch {
-  const batch = BatchSchema.parse(wellFormedEvents(data));
+  const batch = BatchSchema.parse(data);
   const host = senderUrl === undefined ? undefined : URL.parse(senderUrl)?.hostname;
   if (host === undefined) throw new IngestRejected('The batch came from no page.');
   const pageDomain = registrableDomain(host);
@@ -148,10 +161,13 @@ export function createIngest(deps: IngestDeps) {
 
 async function ingestOne(
   deps: IngestDeps,
-  data: unknown,
+  raw: unknown,
   sender: Sender,
 ): Promise<{ accepted: number }> {
   const tabId = checkSender(sender);
+  const { data, kept, dropped } = wellFormedEvents(raw);
+  // Acknowledged, not refused: a refused batch is sent again, and it would fail the same way.
+  if (dropped > 0 && kept === 0) return { accepted: 0 };
   if (JSON.stringify(data).length > MAX_BATCH_CHARS)
     throw new IngestRejected('The batch is too large.');
   const now = deps.now();

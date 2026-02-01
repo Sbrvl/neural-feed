@@ -9,7 +9,13 @@ import { liveUsage } from '../focus/usage';
 import { SEEN_BATCH_TTL_MS } from '../storage/repo';
 import type { CategoryLookup } from '../tracking/domains';
 import { bundledCategories } from './categories';
-import { createIngest, IngestRejected, MAX_BATCH_CHARS, type IngestDeps } from './ingest';
+import {
+  createIngest,
+  IngestRejected,
+  MAX_BATCH_CHARS,
+  MAX_EVENT_CHARS,
+  type IngestDeps,
+} from './ingest';
 import { createRollupScheduler } from './rollups';
 import { DEFAULT_TRACKING_SETTINGS, trackingSettings } from './scopes';
 import { ModelUnavailable } from './topics';
@@ -566,6 +572,27 @@ describe('ingest pipeline', () => {
     await expect(
       ingest(ok(), sender(YOUTUBE, { tab: { id: 1, incognito: true } as Browser.tabs.Tab })),
     ).rejects.toThrow(/Incognito/);
+    expect(await db.count('sessions')).toBe(0);
+  });
+
+  it('drops an oversize or malformed event but stores the rest of the batch', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const ingest = createIngest(deps);
+    const oversize = { ...page(NOW - 2_000), padding: 'x'.repeat(MAX_EVENT_CHARS) };
+    const malformed = { ...page(NOW - 3_000), id: '' };
+    await expect(
+      ingest(batch('youtube', [page(NOW - 1_000), oversize, malformed]), sender(YOUTUBE)),
+    ).resolves.toEqual({ accepted: 1 });
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('acknowledges a batch whose events are all malformed, so it is not resent', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const ingest = createIngest(deps);
+    const bad = { ...page(NOW - 1_000), id: '' };
+    await expect(ingest(batch('youtube', [bad, bad]), sender(YOUTUBE))).resolves.toEqual({
+      accepted: 0,
+    });
     expect(await db.count('sessions')).toBe(0);
   });
 });
