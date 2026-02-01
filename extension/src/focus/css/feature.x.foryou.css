@@ -1,3 +1,7 @@
-[data-testid='primaryColumn'] [role='tablist'] [role='presentation']:first-child {
+/* The first tab of the home timeline only; scripts/x-home.js marks that page. */
+html[data-nf-x-home]
+  [data-testid='primaryColumn']
+  [role='tablist']
+  [role='presentation']:first-child {
   display: none !important;
 }
