@@ -11,6 +11,8 @@ export function useShortcuts(handlers: ShortcutHandlers): void {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key !== 'Escape' && typing(event.target)) return;
+      // An open dialog closes itself on Esc; preventing the default would keep it open.
+      if (event.key === 'Escape' && document.querySelector('dialog[open]')) return;
       const handler = handlers[event.key as keyof ShortcutHandlers];
       if (!handler) return;
       event.preventDefault();

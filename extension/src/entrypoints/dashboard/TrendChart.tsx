@@ -74,8 +74,9 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
             backgroundColor: accent,
             borderWidth: 2,
             pointRadius: 3,
-            // Monotone curves never overshoot the sessions they connect.
-            cubicInterpolationMode: 'monotone',
+            pointHoverRadius: 5,
+            // Straight segments: nothing happened between two sessions worth drawing a curve for.
+            tension: 0,
           },
           {
             label: 'your usual',
@@ -103,7 +104,12 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
           y: {
             grid: { color: grid },
             border: { display: false },
-            ticks: { color: muted, callback: (value) => formatSigned(Number(value) / 100) },
+            ticks: {
+              color: muted,
+              stepSize: 5,
+              maxTicksLimit: 6,
+              callback: (value) => formatSigned(Number(value) / 100),
+            },
           },
         },
       },
