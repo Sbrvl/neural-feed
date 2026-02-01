@@ -1,39 +1,40 @@
 # Privacy policy
 
-NeuralFeed is a free, open-source browser extension. It has no accounts, no analytics and no advertising. This policy describes exactly what it handles.
+NeuralFeed is a free, open-source browser extension. It has no accounts, no servers, no analytics and no advertising. Everything it records stays on your device. This policy describes exactly what it handles.
 
-## What the extension processes
+## What the extension records
 
-| Data | When | Where it goes | How long |
-|---|---|---|---|
-| Video and audio of one tab | Only while you run a session you started, in the tab you started it in | Only to the inference server URL you configured | The server deletes each clip after scoring it |
-| A random clip id | With each clip | Same server | Used to deduplicate retries; kept in server memory for at most one hour |
-| Recorded clips waiting to upload | While the server is busy or unreachable | Your browser's IndexedDB, at most five clips | Until uploaded, or deleted once ten minutes have passed since it was queued (checked whenever a session runs), or by Delete everything |
-| Analysis results (numbers) | After each clip | Your browser's IndexedDB | Until you delete them |
-| Settings (mode, server URL, API key) | When you save them | `chrome.storage.local` on your device | Until you change or remove them |
+It runs only on sites you grant: each of the six feed platforms (YouTube, TikTok, Instagram, LinkedIn, X, Reddit) is a separate optional permission, and "Whole browser" is one more (D23, D35). Nothing runs in incognito windows.
 
-In demo mode, the default, nothing is sent anywhere.
+| Data | Where | How long |
+|---|---|---|
+| Feed items you saw: an item id, platform, format, whether it was followed, suggested, sponsored or searched, a topic, and the author handle | IndexedDB on your device | 30 days |
+| Impressions and feed sessions: when, for how long, and whether you expanded an item | IndexedDB | 30 days |
+| Visits on other sites: the registrable domain (for example `example.com`), its category, time per mode (create, deep read, learn, scroll, watch, communicate, other), a word-count bucket and a topic | IndexedDB | 30 days |
+| Daily rollups: sums and histograms per day, with creators as hashes instead of handles | IndexedDB | Until you uninstall |
+| Settings: tracking scope, excluded domains and categories, site rules, feature blocks, block-page overrides | `chrome.storage.local` | Until you change them |
 
-## What it never does
+Banking, health and adult sites are excluded by default, and you can exclude any domain.
 
-- It never sends page URLs, account names, comments or browsing history.
-- It never records a tab you did not start a session in, and stops when that tab leaves a supported site, closes, or after 20 minutes.
-- It has no analytics, telemetry, crash reporting or third-party scripts, and loads no remote fonts or code.
+## What it never records or sends
+
+- No URLs, paths, page titles, post text or keystroke content. Typing is counted, never captured, and password fields are ignored (D22, D34). Page text is classified into a topic in memory, on the device, and dropped.
+- Nothing is sent over the network: no analytics, telemetry, crash reports or remote code. The topic model and the site list are bundled with the extension.
+- The optional `nativeMessaging` permission is only for NeuralFeed for Mac, which runs on the same computer ([desktop.md](desktop.md)).
 - It never sells or transfers data, and never uses it for advertising or credit decisions.
 
-## The server
+## Earlier versions
 
-The server is chosen by you. If you run it yourself, you control it. The reference service in this repository writes each clip to a private temporary directory, deletes it before responding, does not log clip content, and keeps only scores in memory for at most one hour. If you point the extension at someone else's server, their own policy applies; the host (for example a cloud provider) may keep standard access logs such as IP addresses.
+NeuralFeed 2 could record a tab you chose and send clips to an inference server you configured. That feature is gone (D30). Updating deletes its stored results, any clips still waiting to upload, and its settings, including the server address and API key.
 
 ## Your controls
 
-- Stop a session at any time from the popup or with Alt+Shift+R.
-- Export or delete all results from Dashboard → Data.
+- Each platform, and the whole browser, is granted in onboarding (coming in the next release); revoking a permission stops tracking there.
 - Uninstalling the extension removes all local data.
 
 ## Chrome Web Store
 
-NeuralFeed's use of information received from Chrome APIs adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements. Website content is used only to provide the single feature described above.
+NeuralFeed's use of information received from Chrome APIs adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements. Website content is used only to provide the features described above.
 
 ## Contact
 
