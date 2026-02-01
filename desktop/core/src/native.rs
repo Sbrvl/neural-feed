@@ -6,14 +6,19 @@
 //!
 //! Extension to app (each gets exactly one response, in order):
 //! - `hello {v, extensionVersion?}` -> `hello {appVersion, minVersion, maxVersion,
-//!   wipeRequested}`. `wipeRequested` is true after the user deleted everything in the app: the
-//!   extension deletes its own data, then sends `wipe`, which clears it.
+//!   wipeRequested, features}`. `wipeRequested` is true after the user deleted everything in the
+//!   app: the extension deletes its own data, then sends `wipe`, which clears it. `features` names
+//!   the optional requests this app takes (`activity`); an older app leaves it out, and the
+//!   extension then never sends them.
 //! - `pull {max?}` -> `events {events}`: the oldest unacknowledged DesktopAppEvents, at most
 //!   MAX_PULL. They come again until acknowledged, so ingest must be idempotent by id.
 //! - `ack {ids}` -> `acked {count}`.
 //! - `rollups {rollups: [{day, scope, closed, data}]}` -> `stored {stored, frozen}`. Keyed by day
 //!   and scope; the current day is re-sent as it grows; a closed day is frozen.
 //! - `summary {day, data}` -> `stored {stored: 1, frozen: 0}`: a raw-free summary of a day.
+//! - `activity {days: [{day, sites, sessions}]}` -> `stored {stored, frozen: 0}`: each day's time
+//!   per registrable domain by mode, and its feed sessions (see [`crate::activity`]). A day is
+//!   replaced whole each time, closed or not.
 //! - `config {sinceRevision?, storeId?}` -> `config {revision, storeId, settings, siteRules,
 //!   featureBlocks}`, or `unchanged {revision, storeId}` when the extension already has it. The
 //!   store id is random per database, so a reset or reinstalled app is told apart by it.
@@ -39,6 +44,7 @@ use std::io::{ErrorKind, Read, Write};
 
 use serde::{Deserialize, Serialize};
 
+use crate::activity::DayActivity;
 use crate::model::DesktopAppEvent;
 use crate::store::{BrowserConfig, Notification, Rollup, Store};
 use crate::{Error, Result};
@@ -52,6 +58,8 @@ pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 pub const MAX_PULL: usize = 500;
 /// Ids per ack.
 pub const MAX_ACK: usize = 1_000;
+/// The optional requests this app takes, announced in `hello`.
+pub const FEATURES: &[&str] = &["activity"];
 
 #[derive(Debug, Deserialize)]
 struct Envelope {
@@ -82,6 +90,9 @@ pub enum Request {
     Summary {
         day: String,
         data: serde_json::Map<String, serde_json::Value>,
+    },
+    Activity {
+        days: Vec<DayActivity>,
     },
     Config {
         since_revision: Option<i64>,
@@ -116,6 +127,7 @@ pub enum Response {
         /// The user deleted everything in the app: the extension deletes its copy, then sends
         /// `wipe`.
         wipe_requested: bool,
+        features: &'static [&'static str],
     },
     Events {
         events: Vec<DesktopAppEvent>,
@@ -299,6 +311,7 @@ impl Session {
                 let code = match problem {
                     Error::InvalidRollup(_)
                     | Error::InvalidConfig(_)
+                    | Error::InvalidActivity(_)
                     | Error::InvalidNotification(_) => ErrorCode::Invalid,
                     _ => ErrorCode::Internal,
                 };
@@ -316,6 +329,7 @@ impl Session {
                     min_version: PROTOCOL_VERSION,
                     max_version: PROTOCOL_VERSION,
                     wipe_requested: store.wipe_requested()?,
+                    features: FEATURES,
                 }
             }
             Request::Pull { max } => Response::Events {
@@ -334,6 +348,10 @@ impl Session {
                     frozen: stored.frozen,
                 }
             }
+            Request::Activity { days } => Response::Stored {
+                stored: store.put_activity(&days, now)?,
+                frozen: 0,
+            },
             Request::Summary { day, data } => {
                 store.put_summary(&day, &data, now)?;
                 Response::Stored {
@@ -702,6 +720,29 @@ mod tests {
         assert_eq!(out[0]["minVersion"], 1);
         assert_eq!(out[0]["maxVersion"], 1);
         assert_eq!(out[0]["appVersion"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(out[0]["features"], json!(["activity"]));
+    }
+
+    #[test]
+    fn activity_replaces_a_day_whole_and_a_bad_one_is_refused() {
+        let mut store = Store::open_in_memory().unwrap();
+        let day = |domain: &str| json!({"day": "2026-12-19", "sites": [{"domain": domain, "category": "news", "msByMode": {"scroll": 5}}], "sessions": []});
+        let out = run(
+            &mut store,
+            &[
+                json!({"v": 1, "type": "activity", "days": [day("a.example")]}),
+                json!({"v": 1, "type": "activity", "days": [day("b.example")]}),
+                json!({"v": 1, "type": "activity", "days": [day("https://c.example/")]}),
+            ],
+        );
+        assert_eq!(
+            out[0],
+            json!({"v": 1, "type": "stored", "stored": 1, "frozen": 0})
+        );
+        assert_eq!(out[2]["code"], "invalid");
+        let stored = store.activity_between("2026-12-19", "2026-12-19").unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].sites[0].domain, "b.example");
     }
 
     #[test]
@@ -909,6 +950,7 @@ mod tests {
             &[
                 json!({"type": "config"}),
                 json!({"type": "summary", "day": "2026-12-19", "data": {"activeShare": 0.4}}),
+                json!({"type": "activity", "days": [{"day": "2026-12-19", "sites": [], "sessions": []}]}),
                 json!({"type": "wipe"}),
                 json!({"type": "config"}),
                 json!({"type": "putConfig", "revision": 1, "settings": {}, "siteRules": [], "featureBlocks": {}}),
@@ -916,20 +958,26 @@ mod tests {
             ],
         );
         assert_eq!(out[0]["revision"], 2);
-        assert_eq!(out[2], json!({"v": 1, "type": "wiped"}));
+        assert_eq!(out[3], json!({"v": 1, "type": "wiped"}));
         // Revisions start again in a new store: the old config is gone, and a fresh edit at 1 wins.
-        assert_eq!(out[3]["type"], "unchanged");
-        assert_eq!(out[3]["revision"], 0);
-        assert_ne!(out[3]["storeId"], out[0]["storeId"]);
-        assert_eq!(out[3]["storeId"], store.store_id());
-        assert_eq!(out[4]["revision"], 1);
+        assert_eq!(out[4]["type"], "unchanged");
+        assert_eq!(out[4]["revision"], 0);
+        assert_ne!(out[4]["storeId"], out[0]["storeId"]);
+        assert_eq!(out[4]["storeId"], store.store_id());
+        assert_eq!(out[5]["revision"], 1);
         assert!(
             store
                 .rollups_between("0000-00-00", "9999-99-99")
                 .unwrap()
                 .is_empty()
         );
-        assert_eq!(out[5]["events"].as_array().unwrap().len(), 1);
+        assert!(
+            store
+                .activity_between("0000-00-00", "9999-99-99")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(out[6]["events"].as_array().unwrap().len(), 1);
     }
 
     #[test]

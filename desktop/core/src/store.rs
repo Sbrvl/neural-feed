@@ -9,7 +9,8 @@ use std::time::Duration;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{DesktopAppEvent, EventType, Mode};
+use crate::activity::DayActivity;
+use crate::model::{App, DesktopAppEvent, EventType, Mode};
 use crate::{Error, Result};
 
 /// Same as RAW_RETENTION_MS in the extension.
@@ -31,7 +32,7 @@ impl Store {
         Self::init(Connection::open_in_memory()?)
     }
 
-    fn init(conn: Connection) -> Result<Self> {
+    fn init(mut conn: Connection) -> Result<Self> {
         conn.busy_timeout(Duration::from_secs(5))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.execute_batch(
@@ -73,8 +74,28 @@ impl Store {
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 revision INTEGER NOT NULL,
                 config TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS activity (
+                day TEXT PRIMARY KEY,
+                data TEXT NOT NULL,
+                received_at INTEGER NOT NULL
             );",
         )?;
+        // Spans recorded before the app was kept have neither column, and stay category-only.
+        // Immediate, so the app and the native host opening together add them once.
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let has_app: bool = tx.query_row(
+            "SELECT COUNT(*) > 0 FROM pragma_table_info('events') WHERE name = 'bundle_id'",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_app {
+            tx.execute_batch(
+                "ALTER TABLE events ADD COLUMN bundle_id TEXT;
+                 ALTER TABLE events ADD COLUMN app_name TEXT;",
+            )?;
+        }
+        tx.commit()?;
         conn.execute(
             "INSERT OR IGNORE INTO meta (key, value) VALUES ('store_id', ?1)",
             [random_id()],
@@ -96,10 +117,20 @@ impl Store {
     pub fn push(&self, event: &DesktopAppEvent) -> Result<()> {
         let category: &'static str = event.app_category.into();
         let mode: &'static str = event.mode.into();
+        let app = event.app.as_ref();
         self.conn.execute(
-            "INSERT OR IGNORE INTO events (id, app_category, mode, started_at, ended_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![event.id, category, mode, event.started_at, event.ended_at],
+            "INSERT OR IGNORE INTO events
+                (id, app_category, mode, started_at, ended_at, bundle_id, app_name)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                event.id,
+                category,
+                mode,
+                event.started_at,
+                event.ended_at,
+                app.map(|app| &app.bundle_id),
+                app.map(|app| &app.name)
+            ],
         )?;
         Ok(())
     }
@@ -130,6 +161,7 @@ impl Store {
                 mode: parse(&mode, "mode")?,
                 started_at,
                 ended_at,
+                app: None,
             })
         })
         .collect()
@@ -152,8 +184,14 @@ impl Store {
         Ok(count)
     }
 
-    /// Deletes events that ended more than RETENTION_MS ago, delivered or not.
+    /// Deletes events that ended more than RETENTION_MS ago, delivered or not, and the
+    /// browser's sites and sessions of days last sent that long ago, as the extension drops its
+    /// raw records. Returns how many events went.
     pub fn prune(&self, now: i64) -> Result<usize> {
+        self.conn.execute(
+            "DELETE FROM activity WHERE received_at < ?1",
+            [now - RETENTION_MS],
+        )?;
         Ok(self.conn.execute(
             "DELETE FROM events WHERE ended_at < ?1",
             [now - RETENTION_MS],
@@ -181,8 +219,9 @@ impl Store {
     /// from these.
     pub fn events_between(&self, from: i64, to: i64) -> Result<Vec<RecordedSpan>> {
         let mut statement = self.conn.prepare_cached(
-            "SELECT id, app_category, mode, started_at, ended_at, acked_at IS NOT NULL FROM events
-             WHERE ended_at > ?1 AND started_at < ?2 ORDER BY started_at",
+            "SELECT id, app_category, mode, started_at, ended_at, acked_at IS NOT NULL,
+                bundle_id, app_name
+             FROM events WHERE ended_at > ?1 AND started_at < ?2 ORDER BY started_at",
         )?;
         let rows = statement.query_map([from, to], |row| {
             Ok((
@@ -192,10 +231,12 @@ impl Store {
                 row.get::<_, i64>(3)?,
                 row.get::<_, i64>(4)?,
                 row.get::<_, bool>(5)?,
+                row.get::<_, Option<String>>(6)?,
+                row.get::<_, Option<String>>(7)?,
             ))
         })?;
         rows.map(|row| {
-            let (id, category, mode, started_at, ended_at, acked) = row?;
+            let (id, category, mode, started_at, ended_at, acked, bundle_id, name) = row?;
             Ok(RecordedSpan {
                 event: DesktopAppEvent {
                     event_type: EventType::App,
@@ -204,8 +245,12 @@ impl Store {
                     mode: parse(&mode, "mode")?,
                     started_at,
                     ended_at,
+                    app: None,
                 },
                 acked,
+                app: bundle_id
+                    .zip(name)
+                    .map(|(bundle_id, name)| App { bundle_id, name }),
             })
         })
         .collect()
@@ -227,7 +272,7 @@ impl Store {
         let tx = self.conn.transaction()?;
         tx.execute_batch(
             "DELETE FROM events; DELETE FROM rollups; DELETE FROM summaries;
-             DELETE FROM browser_config; DELETE FROM notifications;
+             DELETE FROM activity; DELETE FROM browser_config; DELETE FROM notifications;
              DELETE FROM meta WHERE key = 'extension_seen_at';
              INSERT OR REPLACE INTO meta (key, value) VALUES ('wipe_requested', '1');",
         )?;
@@ -276,7 +321,7 @@ impl Store {
         let events: Vec<serde_json::Value> = self
             .events_between(i64::MIN, i64::MAX)?
             .into_iter()
-            .map(|span| serde_json::to_value(span.event))
+            .map(serde_json::to_value)
             .collect::<serde_json::Result<_>>()?;
         let mut statement = self
             .conn
@@ -295,18 +340,28 @@ impl Store {
             "events": events,
             "rollups": self.rollups_between("0000-00-00", "9999-99-99")?,
             "summaries": summaries,
+            "activity": self.activity_between("0000-00-00", "9999-99-99")?,
             "browserConfig": config,
         }))
     }
 }
 
-/// A span the app recorded, and whether the extension has it.
+/// A span the app recorded, whether the extension has it, and the app in front, when known.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordedSpan {
     #[serde(flatten)]
     pub event: DesktopAppEvent,
     pub acked: bool,
+    pub app: Option<App>,
+}
+
+impl RecordedSpan {
+    /// A span with its app moved out of the event, where serialising would drop it.
+    pub fn new(mut event: DesktopAppEvent, acked: bool) -> Self {
+        let app = event.app.take();
+        Self { event, acked, app }
+    }
 }
 
 /// One day's rollup for one scope, as the extension computes it. The app keeps `data` as sent
@@ -358,7 +413,7 @@ const SCOPES: [&str; 8] = [
     "desktop",
 ];
 
-fn valid_day(day: &str) -> bool {
+pub(crate) fn valid_day(day: &str) -> bool {
     let bytes = day.as_bytes();
     bytes.len() == 10
         && bytes.iter().enumerate().all(|(i, b)| {
@@ -564,8 +619,8 @@ impl Store {
         let store_id = random_id();
         let tx = self.conn.transaction()?;
         tx.execute_batch(
-            "DELETE FROM rollups; DELETE FROM summaries; DELETE FROM browser_config;
-             DELETE FROM meta WHERE key = 'wipe_requested';
+            "DELETE FROM rollups; DELETE FROM summaries; DELETE FROM activity;
+             DELETE FROM browser_config; DELETE FROM meta WHERE key = 'wipe_requested';
              UPDATE events SET acked_at = NULL;",
         )?;
         tx.execute(
@@ -575,6 +630,35 @@ impl Store {
         tx.commit()?;
         self.store_id = store_id;
         Ok(())
+    }
+
+    /// Keeps each day's sites and feed sessions as the extension last sent them. A day is
+    /// replaced whole, closed or not, so a site the user excluded since goes from here too.
+    pub fn put_activity(&mut self, days: &[DayActivity], now: i64) -> Result<usize> {
+        for day in days {
+            day.validate()?;
+        }
+        let tx = self.conn.transaction()?;
+        {
+            let mut statement = tx.prepare_cached(
+                "INSERT INTO activity (day, data, received_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (day) DO UPDATE SET data = excluded.data, received_at = excluded.received_at",
+            )?;
+            for day in days {
+                statement.execute(params![day.day, serde_json::to_string(day)?, now])?;
+            }
+        }
+        tx.commit()?;
+        Ok(days.len())
+    }
+
+    /// The sites and feed sessions of days `from` to `to` (day keys, both included).
+    pub fn activity_between(&self, from: &str, to: &str) -> Result<Vec<DayActivity>> {
+        let mut statement = self
+            .conn
+            .prepare_cached("SELECT data FROM activity WHERE day BETWEEN ?1 AND ?2 ORDER BY day")?;
+        let rows = statement.query_map([from, to], |row| row.get::<_, String>(0))?;
+        rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
     }
 
     /// The browser config and its revision, if the app has set one.
@@ -922,6 +1006,79 @@ mod tests {
         assert!(q.pending(10).unwrap().is_empty());
         q.wipe_browser().unwrap();
         assert_eq!(q.pending(10).unwrap(), vec![event(0, 1_000, Mode::Create)]);
+    }
+
+    #[test]
+    fn spans_keep_their_app_and_old_rows_stay_category_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("store.sqlite3");
+        // A store from before apps were kept.
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE events (id TEXT PRIMARY KEY, app_category TEXT NOT NULL,
+                    mode TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL,
+                    acked_at INTEGER);
+                 INSERT INTO events VALUES ('desktop-0', 'work', 'create', 0, 1000, NULL);",
+            )
+            .unwrap();
+        let q = Store::open(&path).unwrap();
+        let code = App {
+            bundle_id: "com.microsoft.VSCode".into(),
+            name: "Visual Studio Code".into(),
+        };
+        let mut with_app = event(1_000, 2_000, Mode::Create);
+        with_app.app = Some(code.clone());
+        q.push(&with_app).unwrap();
+        let spans = q.events_between(0, 9_000).unwrap();
+        assert_eq!(spans[0].app, None);
+        assert_eq!(spans[1].app, Some(code));
+        assert_eq!(spans[1].event.app, None);
+        // The app is for the window: the extension's copy has no app.
+        assert!(
+            !serde_json::to_string(&q.pending(10).unwrap())
+                .unwrap()
+                .contains("VSCode")
+        );
+        // Opening again finds the columns there.
+        drop(q);
+        assert_eq!(
+            Store::open(&path)
+                .unwrap()
+                .events_between(0, 9_000)
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn activity_is_replaced_by_day_pruned_and_wiped() {
+        let mut q = Store::open_in_memory().unwrap();
+        let day = |day: &str| DayActivity {
+            day: day.into(),
+            sites: vec![],
+            sessions: vec![],
+        };
+        q.put_activity(&[day("2026-11-01")], 0).unwrap();
+        q.put_activity(&[day("2026-12-19"), day("2026-12-19")], RETENTION_MS)
+            .unwrap();
+        assert!(q.put_activity(&[day("today")], 0).is_err());
+        q.prune(RETENTION_MS + 1).unwrap();
+        let days: Vec<String> = q
+            .activity_between("0000-00-00", "9999-99-99")
+            .unwrap()
+            .into_iter()
+            .map(|d| d.day)
+            .collect();
+        assert_eq!(days, ["2026-12-19"]);
+        assert_eq!(q.export().unwrap()["activity"][0]["day"], "2026-12-19");
+        q.wipe_browser().unwrap();
+        assert!(
+            q.activity_between("0000-00-00", "9999-99-99")
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
