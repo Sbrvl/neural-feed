@@ -139,6 +139,7 @@ export function openPage(options: PageOptions): Page {
     },
     scrollTo(y) {
       scrollY = y;
+      document.dispatchEvent(new Event('wheel'));
       document.dispatchEvent(new Event('scroll'));
     },
     setPageHeight(height) {

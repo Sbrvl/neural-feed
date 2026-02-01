@@ -361,6 +361,17 @@ describe('attention tracker modes', () => {
     expect(p.modeTotals().scroll).toBeGreaterThan(0);
   });
 
+  it('does not take a page scrolling itself for input', () => {
+    page = openPage({ url: 'https://news.example.com/', adapter: null });
+    page.tracker.start();
+    for (let i = 0; i < 10; i++) {
+      document.dispatchEvent(new Event('scroll'));
+      page.advance(10_000);
+    }
+    page.tracker.stop();
+    expect(page.modeTotals()).toEqual({});
+  });
+
   it('reports nothing for hosts without a registrable domain', () => {
     page = openPage({ url: 'https://192.168.1.1/', adapter: null });
     page.tracker.start();
