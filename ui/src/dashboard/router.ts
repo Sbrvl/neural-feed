@@ -21,7 +21,11 @@ function snapshot(): Route {
 }
 
 function subscribe(listener: () => void): () => void {
-  if (listeners.size === 0) window.addEventListener('hashchange', onHashChange);
+  if (listeners.size === 0) {
+    // The hash may have changed while nothing listened.
+    current = read();
+    window.addEventListener('hashchange', onHashChange);
+  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
