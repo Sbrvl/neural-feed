@@ -1,0 +1,147 @@
+//! The menu-bar icon and its panel.
+
+use std::sync::Arc;
+
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_positioner::{Position, WindowExt};
+
+use crate::commands;
+use crate::error::AppResult;
+use crate::recorder::Recorder;
+
+const PANEL: &str = "panel";
+
+pub fn run() -> AppResult<()> {
+    let recorder = Arc::new(Recorder::open()?);
+    let app = tauri::Builder::default()
+        // Two recorders would count every second twice.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            show_panel(app)
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(tauri_plugin_positioner::init())
+        .manage(Arc::clone(&recorder))
+        .invoke_handler(tauri::generate_handler![
+            commands::today,
+            commands::pause,
+            commands::resume,
+            commands::get_settings,
+            commands::set_launch_at_login,
+            commands::set_excluded_apps,
+            commands::list_apps,
+            commands::connect_chrome,
+            commands::open_dashboard,
+            commands::quit,
+        ])
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            launch_at_login_by_default(app.handle())?;
+            build_tray(app.handle())?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == PANEL && matches!(event, WindowEvent::Focused(false)) {
+                if let Err(error) = window.hide() {
+                    tracing::warn!(%error, "could not hide the panel");
+                }
+            }
+        })
+        .build(tauri::generate_context!())?;
+
+    let sampler = Arc::clone(&recorder);
+    std::thread::Builder::new()
+        .name("recorder".into())
+        .spawn(move || sampler.run())
+        .map_err(neuralfeed_desktop_core::Error::from)?;
+
+    app.run(move |_, event| {
+        if let RunEvent::Exit = event {
+            if let Err(error) = recorder.flush() {
+                tracing::error!(%error, "could not save the last span on quit");
+            }
+        }
+    });
+    Ok(())
+}
+
+/// D43: the companion starts at login unless the user turned that off. Release builds only, so
+/// development builds never register themselves.
+fn launch_at_login_by_default(app: &AppHandle) -> AppResult<()> {
+    if cfg!(debug_assertions) {
+        return Ok(());
+    }
+    let recorder = app.state::<Arc<Recorder>>();
+    if recorder.settings.lock()?.launch_at_login_initialised {
+        return Ok(());
+    }
+    app.autolaunch().enable()?;
+    recorder.update_settings(|s| s.launch_at_login_initialised = true)?;
+    tracing::info!("launch at login switched on at first run");
+    Ok(())
+}
+
+fn build_tray(app: &AppHandle) -> AppResult<()> {
+    let open = MenuItem::with_id(app, "open", "Open NeuralFeed", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit NeuralFeed", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    TrayIconBuilder::with_id("main")
+        .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+        .icon_as_template(true)
+        .tooltip("NeuralFeed")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_panel(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            tauri_plugin_positioner::on_tray_event(tray.app_handle(), &event);
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                toggle_panel(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+fn toggle_panel(app: &AppHandle) {
+    let Some(panel) = app.get_webview_window(PANEL) else {
+        return;
+    };
+    if panel.is_visible().unwrap_or(false) {
+        if let Err(error) = panel.hide() {
+            tracing::warn!(%error, "could not hide the panel");
+        }
+    } else {
+        show_panel(app);
+    }
+}
+
+fn show_panel(app: &AppHandle) {
+    let Some(panel) = app.get_webview_window(PANEL) else {
+        return;
+    };
+    // Falls back to the top right when the tray position is not known yet.
+    if panel.move_window(Position::TrayBottomCenter).is_err() {
+        if let Err(error) = panel.move_window(Position::TopRight) {
+            tracing::warn!(%error, "could not place the panel");
+        }
+    }
+    if let Err(error) = panel.show().and_then(|()| panel.set_focus()) {
+        tracing::warn!(%error, "could not show the panel");
+    }
+}
