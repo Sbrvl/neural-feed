@@ -43,6 +43,7 @@ pub fn run() -> AppResult<()> {
             commands::list_apps,
             commands::app_icon,
             commands::connect_chrome,
+            commands::disconnect_chrome,
             commands::open_extension_help,
             commands::start_focus,
             commands::stop_focus,
