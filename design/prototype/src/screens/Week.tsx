@@ -104,6 +104,7 @@ function Readout({ monthMark = false, asOf, notice }: { monthMark?: boolean; asO
           delta={countDelta(dayweek.switchesPerHour, dayweek.lastSwitchesPerHour, 'switch', 'switches')}
           days={dayweek.switchesByDay}
           format={(v) => v + ' an hour'}
+          to="/week/focus"
         />
         <Tile
           label="Chosen for you"
@@ -368,8 +369,9 @@ function FocusDrill() {
   );
   return (
     <div className="drill">
-      <div className="tiles tiles-3">
+      <div className="tiles tiles-4">
         <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(DAYWEEK.focusBlocks)} delta={countDelta(DAYWEEK.focusBlocks, DAYWEEK.lastFocusBlocks, 'block', 'blocks')} />
+        <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(DAYWEEK.switchesPerHour)} delta={countDelta(DAYWEEK.switchesPerHour, DAYWEEK.lastSwitchesPerHour, 'switch', 'switches')} />
         <Tile label="Time in focus blocks" def="Total length of all focus blocks that week." value={minutes(DAYWEEK.focusMinutes)} />
         <Tile label="Longest" def="Your longest focus block that week." value={minutes(DAYWEEK.longestFocus)} note={DAYWEEK.longestFocusNote} />
       </div>
