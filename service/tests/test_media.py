@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from neuralfeed.media import ClipTooLongError, MediaError, is_webm, prepare, workspace
+
+pytestmark = pytest.mark.anyio
+
+
+async def test_audiovisual_clip_is_reencoded_and_probed(clips: dict[str, Path]) -> None:
+    async with workspace() as workdir:
+        prepared = await prepare(clips["av"].read_bytes(), workdir, max_duration_s=10)
+        assert prepared.path.exists()
+        assert prepared.path.suffix == ".mp4"
+    assert prepared.modality == "audiovisual"
+    assert prepared.duration_s == pytest.approx(2.0, abs=0.2)
+
+
+async def test_audio_only_clip(clips: dict[str, Path]) -> None:
+    async with workspace() as workdir:
+        prepared = await prepare(clips["audio"].read_bytes(), workdir, max_duration_s=10)
+    assert prepared.modality == "audio"
+
+
+async def test_long_clip_is_rejected(clips: dict[str, Path]) -> None:
+    async with workspace() as workdir:
+        with pytest.raises(ClipTooLongError):
+            await prepare(clips["av_long"].read_bytes(), workdir, max_duration_s=3)
+
+
+async def test_undecodable_clip_is_rejected() -> None:
+    async with workspace() as workdir:
+        with pytest.raises(MediaError):
+            await prepare(b"\x1a\x45\xdf\xa3" + b"\x00" * 2048, workdir, max_duration_s=10)
+
+
+async def test_workspace_is_removed_even_on_error() -> None:
+    used: list[Path] = []
+
+    async def fail_inside() -> None:
+        async with workspace() as workdir:
+            used.append(workdir)
+            (workdir / "clip.webm").write_bytes(b"x")
+            raise RuntimeError
+
+    with pytest.raises(RuntimeError):
+        await fail_inside()
+    assert not used[0].exists()
+
+
+def test_magic_bytes() -> None:
+    assert is_webm(b"\x1a\x45\xdf\xa3rest")
+    assert not is_webm(b"\x00\x00\x00\x18ftypmp42")
+    assert not is_webm(b"")
