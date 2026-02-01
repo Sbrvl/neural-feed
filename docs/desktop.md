@@ -18,7 +18,11 @@ start and an end. Only these spans are stored.
 | Daily rollups the extension sends (sums and lists, no raw events) | Which app it was: spans carry the category, not the app |
 
 - **Idle time does not count.** After 60 s with no input, nothing is recorded until you touch the
-  keyboard or mouse again.
+  keyboard or mouse again, and the span ends at your last input.
+- **Watching is the exception.** A video player in front (VLC, IINA, TV and others in the Watch
+  group) keeps counting without input for up to 3 hours, but only while macOS reports that
+  something is keeping the display awake, as players do during playback. A paused video gets
+  the normal 60 s.
 - **Browsers are skipped.** Chrome, Safari, Firefox, Arc and other browsers are left to the
   extension, so browser time is never counted twice.
 - **Excluded apps** (Settings) are never recorded.

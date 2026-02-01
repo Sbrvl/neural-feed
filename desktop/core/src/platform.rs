@@ -3,8 +3,10 @@
 
 #[cfg(target_os = "macos")]
 mod imp {
+    use objc2::rc::Retained;
     use objc2::rc::autoreleasepool;
     use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+    use objc2_foundation::{NSDictionary, NSNumber, NSString};
 
     use crate::focus::RunningApp;
 
@@ -58,6 +60,37 @@ mod imp {
         })
     }
 
+    #[link(name = "IOKit", kind = "framework")]
+    unsafe extern "C" {
+        fn IOPMCopyAssertionsStatus(status: *mut *mut NSDictionary<NSString, NSNumber>) -> i32;
+    }
+
+    /// Whether any process holds a power assertion that keeps the display awake, as video
+    /// players do while playing. Counts only, no process names.
+    pub fn display_sleep_prevented() -> bool {
+        autoreleasepool(|_| {
+            let mut raw = std::ptr::null_mut();
+            // SAFETY: the out pointer is valid for one write; the function has no other inputs.
+            let code = unsafe { IOPMCopyAssertionsStatus(&mut raw) };
+            if code != 0 {
+                tracing::debug!(code, "IOPMCopyAssertionsStatus failed");
+                return false;
+            }
+            // SAFETY: a Copy function returns an owned +1 CFDictionary, toll-free bridged to
+            // NSDictionary; Retained takes that ownership and releases it once.
+            let Some(status) = (unsafe { Retained::from_raw(raw) }) else {
+                return false;
+            };
+            ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"]
+                .iter()
+                .any(|key| {
+                    status
+                        .objectForKey(&NSString::from_str(key))
+                        .is_some_and(|count| count.integerValue() > 0)
+                })
+        })
+    }
+
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
         fn CGEventSourceSecondsSinceLastEventType(state_id: i32, event_type: u32) -> f64;
@@ -90,6 +123,10 @@ mod imp {
         false
     }
 
+    pub fn display_sleep_prevented() -> bool {
+        false
+    }
+
     pub fn running_apps() -> Vec<RunningApp> {
         Vec::new()
     }
@@ -103,4 +140,21 @@ mod imp {
     }
 }
 
-pub use imp::{frontmost_bundle_id, frontmost_is_this_app, hide_apps, idle_seconds, running_apps};
+pub use imp::{
+    display_sleep_prevented, frontmost_bundle_id, frontmost_is_this_app, hide_apps, idle_seconds,
+    running_apps,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Smoke test: the system calls run and return without crashing; values depend on the machine.
+    #[test]
+    fn system_queries_run() {
+        let _ = frontmost_bundle_id();
+        assert!(idle_seconds() >= 0.0);
+        let _ = display_sleep_prevented();
+        let _ = running_apps();
+    }
+}
