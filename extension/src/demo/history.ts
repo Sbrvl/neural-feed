@@ -34,6 +34,7 @@ export function sampleHistory(now: number): StoredClip[] {
       const clipId = `sample-${s}-${n}`;
       return {
         clipId,
+        source: 'demo' as const,
         sessionId: `sample-session-${s}`,
         platform: session.platform,
         recordedAt: start.getTime() + n * CLIP_GAP_MS,
