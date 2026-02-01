@@ -8,7 +8,7 @@ import {
 } from '../../extension/src/classifier/model.ts';
 import { MODEL_DIR, MODEL_FILE, TOKENIZER_FILE } from './build-model.ts';
 
-export const CENTROIDS_FILE = 'topic-centroids.json';
+export const HEAD_FILE = 'topic-head.json';
 
 const readBuffer = async (file: string) => {
   const bytes = await readFile(join(MODEL_DIR, file));
@@ -25,11 +25,11 @@ export async function loadShippedEmbedder(): Promise<StaticEmbedder> {
   );
 }
 
-/** The embedder and centroids exactly as the extension ships them. */
+/** The embedder and head exactly as the extension ships them. */
 export async function loadShippedClassifier() {
   return parseClassifierAssets({
     model: await readBuffer(MODEL_FILE),
     tokenizer: await readJson(TOKENIZER_FILE),
-    centroids: await readJson(CENTROIDS_FILE),
+    head: await readJson(HEAD_FILE),
   });
 }

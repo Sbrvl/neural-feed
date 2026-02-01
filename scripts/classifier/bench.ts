@@ -1,6 +1,8 @@
 /**
- * Benchmarks candidate topic models on docs/evals/topics.jsonl: centroids from train, threshold
- * from dev, scores on test, plus size, load time and per-text latency in Node.
+ * Benchmarks candidate topic models on docs/evals/topics.jsonl: a softmax head (and the centroid
+ * baseline) trained on train, tuned and scored on dev, plus size, load time and per-text latency
+ * in Node. The model is chosen from these dev scores; the test split is scored once, for the
+ * shipped model only, by pnpm eval.
  *
  *   pnpm bench        prints a markdown table and writes docs/evals/topic-benchmark.json
  *
@@ -19,7 +21,7 @@ import {
 import { CACHE_DIR, REPO_ROOT, writeOutput } from '../lib/files.ts';
 import { buildStaticModel } from './build-model.ts';
 import { loadDataset, type Example } from './dataset.ts';
-import { fitAndScore, type Embedded } from './evaluate.ts';
+import { fitCentroidBaseline, fitHead, type Embedded } from './evaluate.ts';
 import type { StaticModelName } from './models.ts';
 
 interface Measured {
@@ -187,32 +189,34 @@ async function main(): Promise<void> {
       ...example,
       vector: measured.vectors[i] ?? null,
     }));
-    const fitted = fitAndScore(embedded, measured.dim, candidate.name);
+    const fitted = fitHead(embedded, measured.dim, candidate.name);
+    const baseline = fitCentroidBaseline(embedded, measured.dim);
     rows.push({
       name: candidate.name,
       runtime: measured.runtime,
       dim: measured.dim,
-      accuracy: fitted.test.accuracy,
-      macroF1: fitted.test.macroF1,
-      topicalTop1: fitted.topicalTop1,
-      threshold: fitted.centroids.threshold,
+      devAccuracy: fitted.dev.accuracy,
+      devMacroF1: fitted.dev.macroF1,
+      centroidDevMacroF1: baseline.dev.macroF1,
+      l2: fitted.config.l2,
+      threshold: fitted.head.threshold,
       bytes: measured.bytes,
       gzipBytes: measured.gzipBytes,
       loadMs: measured.loadMs,
       latencyMs: measured.latencyMs,
     });
-    process.stderr.write(`${candidate.name}: accuracy ${pct(fitted.test.accuracy)}%\n`);
+    process.stderr.write(`${candidate.name}: dev accuracy ${pct(fitted.dev.accuracy)}%\n`);
   }
   await writeOutput(
     join(REPO_ROOT, 'docs', 'evals', 'topic-benchmark.json'),
     JSON.stringify({ dataset: hash, node: process.version, rows }, null, 2) + '\n',
   );
   const lines = [
-    '| Model | Runtime | Dims | Test accuracy | Macro-F1 | Top-1 on topical items | Size | Gzipped | Load (ms) | Per text (ms) |',
+    '| Model | Runtime | Dims | Dev accuracy | Dev macro-F1 | Centroid dev macro-F1 | Size | Gzipped | Load (ms) | Per text (ms) |',
     '|---|---|--:|--:|--:|--:|--:|--:|--:|--:|',
     ...rows.map(
       (r) =>
-        `| ${r.name} | ${r.runtime} | ${r.dim} | ${pct(r.accuracy)}% | ${r.macroF1.toFixed(3)} | ${pct(r.topicalTop1)}% | ${mb(r.bytes)} | ${mb(r.gzipBytes)} | ${ms(r.loadMs, 0)} | ${ms(r.latencyMs, 3)} |`,
+        `| ${r.name} | ${r.runtime} | ${r.dim} | ${pct(r.devAccuracy)}% | ${r.devMacroF1.toFixed(3)} | ${r.centroidDevMacroF1.toFixed(3)} | ${mb(r.bytes)} | ${mb(r.gzipBytes)} | ${ms(r.loadMs, 0)} | ${ms(r.latencyMs, 3)} |`,
     ),
   ];
   process.stdout.write(lines.join('\n') + '\n');
