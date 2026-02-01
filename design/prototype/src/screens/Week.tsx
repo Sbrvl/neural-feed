@@ -21,13 +21,15 @@ const countDelta = (now: number, before: number, unit: string, units: string): D
   const d = now - before;
   if (d === 0) return { direction: 'flat', amount: 'same', spoken: 'Same as last week' };
   const abs = Math.abs(d);
-  return { direction: d > 0 ? 'up' : 'down', amount: abs + ' ' + (abs === 1 ? unit : units), spoken: `${abs} ${abs === 1 ? unit : units} ${d > 0 ? 'more' : 'fewer'} than last week` };
+  return { direction: d > 0 ? 'up' : 'down', amount: abs + ' ' + (abs === 1 ? unit : units), spoken: `${abs} ${abs === 1 ? unit : units} ${d > 0 ? 'more' : 'fewer'} than the week before` };
 };
 
 const maxIndex = (xs: number[]) => xs.indexOf(Math.max(...xs));
 
-export function WeekView({ drill, state }: { drill: WeekDrill | null; state: ViewState }) {
+/** `past`: Week 50, last week's full readout. Without it the week in progress is shown, the default. */
+export function WeekView({ drill, state, past = false }: { drill: WeekDrill | null; state: ViewState; past?: boolean }) {
   if (drill) return <Drill id={drill} />;
+  if (state === 'normal' && !past) return <WeekSoFar />;
   if (state === 'empty') return <EmptyWeek />;
   if (state === 'loading') return <LoadingWeek />;
   if (state === 'error') return <ErrorWeek />;
@@ -44,7 +46,7 @@ function Readout({ monthMark = false, asOf }: { monthMark?: boolean; asOf?: stri
   const effect = FOCUS_EFFECTS[0]!;
   return (
     <div className="page">
-      <PageHeader eyebrow={`Week ${WEEK.number} · compared with ${WEEK.previousLabel}`} title={WEEK.label} badge={asOf} actions={<WeekActions />} />
+      <PageHeader eyebrow={`Last week · Week ${WEEK.number} · compared with ${WEEK.previousLabel}`} title={WEEK.label} badge={asOf} actions={<WeekActions next="/week" />} />
 
       {monthMark && <ThenVsNow dayweek={dayweek} />}
 
@@ -199,7 +201,7 @@ function Readout({ monthMark = false, asOf }: { monthMark?: boolean; asOf?: stri
               <Icon name="arrowRight" size={14} />
             </a>
             <p className="feeds-focus-line">
-              {FOCUS_WEEK.blockedVisits} visits met a rule this week; you opened {FOCUS_WEEK.overrides} for 5 minutes.
+              {FOCUS_WEEK.blockedVisits} visits met a rule last week; you opened {FOCUS_WEEK.overrides} for 5 minutes.
             </p>
           </div>
         </section>
@@ -419,6 +421,64 @@ function TopicsDrill() {
           <strong className="em">Other</strong> groups {OTHER_TOPICS.length} topics: {OTHER_TOPICS.join(', ').toLowerCase()}.
         </p>
       </div>
+    </div>
+  );
+}
+
+/* ---------- This week, so far ---------- */
+
+/** The default: Week 51 from Monday to now, against the same days last week. The full readout waits for Sunday. */
+function WeekSoFar() {
+  const { thisWeek: w, dayweek } = useScopeData();
+  const days = [...w.days, ...Array.from({ length: 7 - w.days.length }, () => [])];
+  const vs = 'vs Mon to Sat last week';
+  return (
+    <div className="page">
+      <PageHeader eyebrow={`This week · Week ${w.number} · Monday to today`} title={w.label} actions={<WeekActions prev="/week/50" />} />
+      <section className="hero" aria-labelledby="sofar-sentence">
+        <div className="hero-figure">
+          <p className="metric-label">
+            <span>Active share so far</span>
+            <Definition term="Active share">{DEFINITIONS.active}</Definition>
+            <ScopeTag />
+          </p>
+          <Figure value={percent(w.active)} size="display" />
+          <DeltaTag delta={shareDelta(w.active, w.lastActive)} context={vs} />
+        </div>
+        <div className="hero-side">
+          <p id="sofar-sentence" className="hero-sentence">
+            {w.sentence}
+          </p>
+        </div>
+      </section>
+      <section className="panel" aria-label="Time by mode so far">
+        <ModeBar minutesByMode={w.modes} />
+      </section>
+      <section className="tiles tiles-4" aria-label="More numbers so far">
+        <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(w.focusBlocks)} note={`${w.lastFocusBlocks} on Mon to Sat last week`} />
+        <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(w.switchesPerHour)} note={`${w.lastSwitchesPerHour} on Mon to Sat last week`} />
+        <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(w.chosen)} note={`${percent(w.lastChosen)} on Mon to Sat last week`} />
+        <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(w.afterBedtime)} note={`${minutes(w.lastAfterBedtime)} on Mon to Sat last week`} />
+      </section>
+      <section className="section" aria-labelledby="days-sofar">
+        <SectionHead id="days-sofar" title="Day by day" sub="08:00 to 04:00. Sunday is still to come." />
+        <div className="panel">
+          <WeekStrips days={days} />
+          <ModeLegend />
+        </div>
+      </section>
+      <section className="panel goal-suggest week-last" aria-labelledby="last-week-title">
+        <div>
+          <p className="goal-suggest-eyebrow">Last week · Week {WEEK.number} · {WEEK.label}</p>
+          <h2 id="last-week-title" className="goal-suggest-title">
+            {percent(dayweek.active)} active, {dayweek.focusBlocks} focus blocks
+          </h2>
+          <p className="goal-suggest-why">{dayweek.sentence}</p>
+        </div>
+        <LinkButton href={href('/week/50')} icon="arrowRight">
+          Last week’s readout
+        </LinkButton>
+      </section>
     </div>
   );
 }

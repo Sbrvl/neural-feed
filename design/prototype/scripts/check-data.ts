@@ -71,6 +71,21 @@ for (const r of d.SITE_RULES) {
   if (r.kind === 'limit' && madeBefore) days.forEach((spans, i) => check(sum(spans.map(len)) <= r.minutes!, `${r.domain} is limited to ${r.minutes} min but had more on ${d.DAYS[i]}`));
   if (r.kind === 'limit') check(r.usedToday === sum(d.TODAY_SPANS.filter((s) => s.site === r.domain).map(len)), `${r.domain}: used today differs from today's log`);
 }
+// This week so far obeys every rule, all of them set by 14 Dec.
+for (const r of d.SITE_RULES) {
+  d.CURRENT_WEEK_DAYS.forEach((day, i) => {
+    const spans = day.filter((s) => s.site === r.domain);
+    if (r.kind === 'block') check(spans.length === 0, `${r.domain} is always blocked but has time this week`);
+    if (r.kind === 'limit') check(sum(spans.map(len)) <= r.minutes!, `${r.domain} is limited to ${r.minutes} min but had more on ${d.DAYS[i]} this week`);
+    if (r.kind === 'schedule' && i < 5) {
+      const [from, to] = [r.from!, r.to!].map((x) => { const [h = 0, m = 0] = x.split(':').map(Number); return (h - 4) * 60 + m; });
+      spans.forEach((s) => check(s.end <= from! || s.start >= to!, `${r.domain} is blocked ${r.from}–${r.to} on weekdays but has time on ${d.DAYS[i]} this week`));
+    }
+  });
+}
+check(d.CURRENT_WEEK_DAYS.at(-1) === d.TODAY_SPANS, 'This week: Saturday is not today');
+check(d.MAC_CURRENT_WEEK_DAYS.at(-1) === d.MAC_TODAY_SPANS, 'This week on the Mac: Saturday is not today');
+
 for (const p of d.PLATFORMS.filter((p) => p.permission === 'needs-permission')) {
   // Paused on Friday 11 Dec: nothing from that day on.
   const after = [...d.WEEK_DAYS.slice(4), d.TODAY_SPANS].flat().filter((s) => s.site === p.host);
@@ -99,7 +114,8 @@ for (const [scope, w] of [['browser', d.DAYWEEK], ['mac', d.MAC_DAYWEEK]] as con
   check(n.weekly.body.includes(d.SCOPE_LABEL[scope]) && n.evening.body.includes(d.SCOPE_LABEL[scope]), `${scope}: a notification does not say its scope`);
   const today = d.summarise(scope === 'mac' ? d.MAC_TODAY_SPANS : d.TODAY_SPANS);
   check(n.evening.body.includes(`${pct(today.active)} active, ${today.focusBlocks} focus blocks`), `${scope}: the evening notification differs from Today`);
-  if (n.goal.body.includes('reached 40%')) check(w.active >= 0.4, `${scope}: the goal-met notification is not true`);
+  // Sent today, so "this week" is the week in progress.
+  if (n.goal.body.includes('reached 40% this week')) check((scope === 'mac' ? d.MAC_THIS_WEEK : d.THIS_WEEK).active >= 0.4, `${scope}: the goal-met notification is not true`);
 }
 check(d.MAC_DAYWEEK.switchesByDay.join() !== d.DAYWEEK.switchesByDay.join(), 'Mac: the switches sparkline is the browser one');
 check(sum(d.DESKTOP_APPS.map((a) => a.minutes)) === d.MAC_DAYWEEK.attended - d.DAYWEEK.attended, 'Mac: app minutes do not add up to the Mac week less Chrome');
@@ -140,6 +156,9 @@ for (const [scope, days, w, today] of [['browser', d.WEEK_DAYS, d.DAYWEEK, d.TOD
   for (const [m, site] of quoted) check(inRun(site) === m, `${scope}: the timer notification says ${m} min on ${site}, the log has ${inRun(site)}`);
   check(sum(quoted.map(([m]) => m)) === run.length || quoted.length === 1, `${scope}: the timer notification's minutes do not add up to the run`);
 }
+
+for (const [scope, w] of [['browser', d.THIS_WEEK], ['mac', d.MAC_THIS_WEEK]] as const)
+  check(w.focusBlocks === sum(w.days.map((x) => blocksOf(x).length)), `${scope}: this week's focus blocks differ from the merged timeline`);
 
 // Before-and-after figures are never said as a cause.
 for (const e of d.FOCUS_EFFECTS) check(!/\b(since|because|thanks to|led to|caused)\b/i.test(e.sentence), `Effect says a cause: "${e.sentence}"`);

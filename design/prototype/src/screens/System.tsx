@@ -71,7 +71,7 @@ export function SystemBoard() {
 
       <Spec title="Number tile with delta">
         <div className="tiles tiles-4">
-          <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(DAYWEEK.focusBlocks)} delta={{ direction: 'up', amount: `${DAYWEEK.focusBlocks - DAYWEEK.lastFocusBlocks} blocks`, spoken: `${DAYWEEK.focusBlocks - DAYWEEK.lastFocusBlocks} blocks more than last week` }} days={WEEK_DAYS.map((d) => summarise(d).focusBlocks)} format={(v) => String(v)} />
+          <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(DAYWEEK.focusBlocks)} delta={{ direction: 'up', amount: `${DAYWEEK.focusBlocks - DAYWEEK.lastFocusBlocks} blocks`, spoken: `${DAYWEEK.focusBlocks - DAYWEEK.lastFocusBlocks} blocks more than the week before` }} days={WEEK_DAYS.map((d) => summarise(d).focusBlocks)} format={(v) => String(v)} />
           <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(WEEK.afterBedtime)} delta={minutesDelta(WEEK.afterBedtime, WEEK.lastWeekAfterBedtime)} />
           <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(WEEK.chosen)} delta={shareDelta(WEEK.chosen, WEEK.lastWeekChosen)} />
           <Tile label="Active share" def={DEFINITIONS.active} value={percent(DAYWEEK.active)} delta={null} />

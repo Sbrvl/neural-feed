@@ -55,12 +55,21 @@ export function PageHeader({
   );
 }
 
-export function WeekActions({ first }: { first?: boolean }) {
+/** Week stepper and Share. `prev` and `next` are routes; a missing one is a disabled arrow. */
+export function WeekActions({ first, prev, next }: { first?: boolean; prev?: string; next?: string }) {
+  const step = (to: string | undefined, icon: 'chevronLeft' | 'chevronRight', label: string) =>
+    to ? (
+      <a className="icon-btn" href={href(to)} aria-label={label} title={label}>
+        <Icon name={icon} />
+      </a>
+    ) : (
+      <IconButton icon={icon} label={label} disabled />
+    );
   return (
     <>
       <div className="stepper" role="group" aria-label="Choose week">
-        <IconButton icon="chevronLeft" label="Previous week" disabled={first} />
-        <IconButton icon="chevronRight" label="Next week" disabled />
+        {step(first ? undefined : prev, 'chevronLeft', 'Previous week')}
+        {step(next, 'chevronRight', 'Next week')}
       </div>
       {!first && (
         <LinkButton href={href('/share')} icon="share">
