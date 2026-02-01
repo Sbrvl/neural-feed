@@ -84,9 +84,23 @@ await Promise.all([
   tx.done,
 ]);
 
+/** Separate connections, so each cold rebuild starts without the items an earlier one kept. */
+const connections = await Promise.all(
+  Array.from({ length: 64 }, () => openDatabase('rollup-bench')),
+);
+let next = 0;
+
 test('a 20k-impression day rebuilds within budget', BENCH_OPTIONS, async ({ bench }) => {
   const { latency } = await bench('rebuild a 20k-impression day', async () => {
-    await rebuildDay(db, DAY, SETTINGS);
+    await rebuildDay(connections[next++ % connections.length] ?? db, DAY, SETTINGS);
   }).run({ retainSamples: true, iterations: 20 });
   expectWithinBudget('rollup-rebuild-20k-day', latency, { ms: BUDGET_MS, on: 'median' });
+});
+
+// The current day is rebuilt every ROLLUP_THROTTLE_MS while the user scrolls.
+test('the same day rebuilds again within budget', BENCH_OPTIONS, async ({ bench }) => {
+  const { latency } = await bench('rebuild the same 20k-impression day again', async () => {
+    await rebuildDay(db, DAY, SETTINGS);
+  }).run({ retainSamples: true, iterations: 20 });
+  expectWithinBudget('rollup-rebuild-20k-day-again', latency, { ms: BUDGET_MS, on: 'median' });
 });

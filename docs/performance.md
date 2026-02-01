@@ -31,7 +31,7 @@ record only; the budget is what fails.
 | Content script while scrolling | no task ≥ 50 ms; ≤ 2 ms per scroll or mutation burst | perf.e2e.ts | longest 31.0 ms (Readability, idle); worst burst 1.8 ms | not run yet |
 | Readability | only when idle, never on feeds, skipped above 15,000 elements | unit tests in `tracking/` | | |
 | Ingest | p95 ≤ 20 ms per 50-event batch, no model load | ingest.bench.ts | p95 4.5 ms, median 3.9 ms | p95 7.0 ms, median 3.9 ms |
-| Rollup rebuild | ≤ 150 ms for a 20k-impression day (median) | rollup.bench.ts | median 92 ms, p95 130 ms | median 179 ms, p95 243 ms (before the creator-hash fix) |
+| Rollup rebuild | ≤ 150 ms for a 20k-impression day (median) | rollup.bench.ts (fake-indexeddb); idb.e2e.ts (Chrome reads, not gated) | first rebuild median 94 ms, again 64 ms; in Chrome the reads alone take 351 ms, and 219 ms again: **over budget** | median 179 ms, p95 243 ms (before the creator-hash fix) |
 | Classifier | ≤ 1 ms per text once loaded (median) | classifier.bench.ts | median 0.020 ms, p95 0.072 ms | median 0.031 ms, p95 0.100 ms |
 | Extension pages (dashboard, block page) | ≤ 150 kB JS gzipped per page | size.mjs | block page 147.7 kB | 147.7 kB |
 | Popup | ≤ 80 kB gzipped | size.mjs, once `popup.html` exists | no popup yet | |
@@ -56,7 +56,12 @@ not counted. The zip is measured as built by `wxt zip`. kB is 1,000 bytes.
 - *Ingest:* `createIngest` with a stub classifier (no model load), each run a new batch of a page
   event, 24 items with their impressions and one activity event, 200 runs.
 - *Rollup rebuild:* `rebuildDay` over a day of 20,000 impressions of 12,000 items from 400
-  creators, in 200 sessions and visits, 20 runs.
+  creators, in 200 sessions and visits, 20 runs. The first rebuild runs each time on a new
+  connection; the second bench rebuilds the same day again, as the current day is every 30 s.
+
+**IndexedDB in Chrome.** `extension/e2e/idb.e2e.ts` writes the same day into Chrome's own
+IndexedDB, with the extension's stores and indexes, and times the two reads a rebuild makes
+(median of 11), and the same impressions stored as one record per session.
 - *Classifier:* the packaged model, loaded once before timing, classifying the evaluation texts in
   turn, 1,000 runs.
 
@@ -90,16 +95,23 @@ cap, into SQLite on disk, 200 times.
   day. Items first seen that day now come in one ranged read of the `byFirstSeen` index, and only
   older items one by one. Hashing every impression's creator was then two thirds of the fold;
   each creator is now hashed once per build.
+- **Items kept between rebuilds of a day.** The current day is rebuilt every 30 s while the user
+  scrolls, and items never change once stored, so the last rebuilt day's items stay in memory and
+  only items not seen yet are read. That saves the 132 ms items read in Chrome, and 94 to 64 ms in
+  the bench, on every rebuild but the first.
 - **Mac sampler.** The recorder slept on a default-QoS thread, so macOS could not coalesce its
   wake-ups. It now runs at utility QoS, which gives its timers a tolerance.
 
 ## Close to budget
 
-- **Rollup rebuild on CI.** Before the creator-hash fix CI measured a 179 ms median, 1.9 times the
-  local figure; the fix saves about 12% locally, which may not be enough on CI. Most of what is
-  left is fake-indexeddb reading 32,000 records through indexes (about 75 ms locally), which real
-  IndexedDB also pays in part. If CI stays over, record the reason here or move the bench to a
-  real browser.
+- **Rollup rebuild in Chrome: over budget.** fake-indexeddb costs about 2.5 µs a record; Chrome's
+  IndexedDB costs about 11. In Chrome, reading a 20,000-impression day through the `byDay` index
+  takes 219 ms and its 12,000 items 132 ms, so a first rebuild is about 360 ms and a later one
+  about 230 ms, against 150. The fold itself is 7 ms. The cost is per record, not per byte: the same
+  impressions stored as 200 records, one per session, read in 11 ms. Meeting the budget needs
+  fewer records per day, which changes the storage layout (and D29's raw records), so it is left
+  to a decision rather than this change. The bench numbers above are a regression check for the
+  code, not a measure of the budget.
 - **Block page, 147.7 of 150 kB.** It bundles zod, React DOM and the Public Suffix List through
   `focus/rules.ts` and `focus/store.ts`. Parsing its query with hand checks and checking domains
   in the background would free about 60 kB.

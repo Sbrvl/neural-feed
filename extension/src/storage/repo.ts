@@ -42,6 +42,22 @@ export type IngestTransaction = IDBPTransaction<
 const ROLLUP_STORES = ['impressions', 'sessions', 'visits', 'items', 'daily'] as const;
 
 /**
+ * The items behind the last rebuilt day's impressions, kept for its next rebuild: the current day
+ * is rebuilt every ROLLUP_THROTTLE_MS while the user scrolls, and reading its items was over a
+ * third of a heavy day's rebuild in Chrome (docs/performance.md). It can't go stale: items are
+ * only ever added, and retention deletes only items no impression refers to.
+ */
+let lastItems:
+  | {
+      db: Database;
+      day: DayKey;
+      items: Map<FeedItem['key'], FeedItem>;
+      /** Keys looked up and not found. Their item may still arrive, so they are looked up again, one by one. */
+      absent: Set<FeedItem['key']>;
+    }
+  | undefined;
+
+/**
  * Rebuilds every rollup of one feed day from all that day's raw records, never patching (D29):
  * a day's switches and focus blocks span every scope, so its scopes are rebuilt together. Runs in
  * its own transaction, so ingest never waits on it.
@@ -58,26 +74,36 @@ export async function rebuildDay(
     tx.objectStore('visits').index('byDay').getAll(day),
     tx.objectStore('daily').index('byDay').getAllKeys(day),
   ]);
-  const items = new Map<FeedItem['key'], FeedItem>();
-  if (impressions.length > 0) {
-    let from = Infinity;
-    let to = -Infinity;
-    for (const { startedAt } of impressions) {
-      from = Math.min(from, startedAt);
-      to = Math.max(to, startedAt);
-    }
-    // Most of a day's items were first seen that day: one ranged read instead of a request per
-    // item, which dominated a heavy day's rebuild (docs/performance.md).
-    const range = IDBKeyRange.bound(from, to);
-    for (const item of await tx.objectStore('items').index('byFirstSeen').getAll(range))
-      items.set(item.key, item);
+  const cached = lastItems?.db === db && lastItems.day === day ? lastItems : undefined;
+  const items = cached?.items ?? new Map<FeedItem['key'], FeedItem>();
+  const missing = new Set<FeedItem['key']>();
+  // The span of the impressions whose items were never looked up.
+  let from = Infinity;
+  let to = -Infinity;
+  for (const { itemKey, startedAt } of impressions) {
+    if (items.has(itemKey)) continue;
+    missing.add(itemKey);
+    if (cached?.absent.has(itemKey) === true) continue;
+    from = Math.min(from, startedAt);
+    to = Math.max(to, startedAt);
   }
-  const missing = [...new Set(impressions.map((impression) => impression.itemKey))].filter(
-    (key) => !items.has(key),
-  );
+  if (from <= to) {
+    // Most items are first seen with their first impression: one ranged read instead of a
+    // request per item, which dominated a heavy day's rebuild (docs/performance.md).
+    const range = IDBKeyRange.bound(from, to);
+    for (const item of await tx.objectStore('items').index('byFirstSeen').getAll(range)) {
+      items.set(item.key, item);
+      missing.delete(item.key);
+    }
+  }
   // The rest at once: the transaction queues them without a round trip each.
-  const found = await Promise.all(missing.map((key) => tx.objectStore('items').get(key)));
-  for (const item of found) if (item !== undefined) items.set(item.key, item);
+  const found = await Promise.all([...missing].map((key) => tx.objectStore('items').get(key)));
+  for (const item of found) {
+    if (item === undefined) continue;
+    items.set(item.key, item);
+    missing.delete(item.key);
+  }
+  lastItems = { db, day, items, absent: missing };
   const rollups = buildDailyRollups(day, { impressions, items, sessions, visits }, settings);
   await Promise.all([
     ...stale.map((key) => tx.objectStore('daily').delete(key)),

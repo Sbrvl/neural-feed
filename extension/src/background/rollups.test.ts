@@ -164,6 +164,28 @@ describe('rollup scheduler', () => {
     expect(byScope(await rollups.read(DAY))).toEqual(expected);
   });
 
+  it('keeps the items between rebuilds of a day, yet sees items stored since', async () => {
+    await seedHeavyDay();
+    const [late] = await db.getAll('items', undefined, 1);
+    if (late === undefined) throw new Error('the synthetic day has no items');
+    await db.delete('items', late.key);
+    const rollups = scheduler();
+    await rollups.touched([DAY], false);
+    expect(byScope(await rollups.read(DAY))).toEqual(await fullRebuild(DAY));
+
+    // Its item event came in a later batch, with a new item and impression.
+    const [impression] = await db.getAllFromIndex('impressions', 'byDay', DAY, 1);
+    if (impression === undefined) throw new Error('the synthetic day has no impressions');
+    const fresh = { ...late, key: `${late.platform}:fresh` as const, topic: 'music' as const };
+    await db.put('items', late);
+    await db.put('items', fresh);
+    await db.put('impressions', { ...impression, id: 'imp-fresh', itemKey: fresh.key });
+    await rollups.touched([DAY], false);
+    const expected = await fullRebuild(DAY);
+    expect(byScope(await rollups.read(DAY))).toEqual(expected);
+    expect(builds).toHaveBeenCalledTimes(2);
+  });
+
   it('logs a rebuild that failed, and keeps the day marked', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     builds.mockImplementationOnce(() => {
