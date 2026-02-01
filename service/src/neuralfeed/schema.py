@@ -30,6 +30,8 @@ ErrorCode = Literal[
     "queue_full",
     "internal_error",
     "not_ready",
+    "not_found",
+    "method_not_allowed",
 ]
 
 
