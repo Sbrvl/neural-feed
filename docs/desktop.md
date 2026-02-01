@@ -118,7 +118,8 @@ builds do not register for launch at login.
 3. This writes `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`,
    which tells Chrome where the app is and which extensions may start it. The same file goes into
    Chrome Beta, Chrome Canary, Chromium, Brave and Edge when they are installed (their support
-   folder exists), and Settings lists the browsers it went into. Each id you connect is added to
+   folder exists). Each browser is tried on its own: Settings lists the browsers it went into and
+   any that failed, with why, and the id is saved once at least one browser has it. Each id you connect is added to
    the file's `allowed_origins` and the ones already there stay, so a store build and an unpacked
    development build can both connect. A file that is not valid JSON is left alone and Settings
    says to delete it.
