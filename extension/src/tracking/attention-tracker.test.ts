@@ -184,11 +184,26 @@ describe('attention tracker on a feed', () => {
   it('re-extracts a virtualised node reused for another item', () => {
     const p = feed();
     p.advance(2_000);
-    p.$('[data-item="a"]').setAttribute('data-item', 'z');
+    const reused = p.$('[data-item="a"]');
+    reused.setAttribute('data-item', 'z');
+    reused.textContent = 'Post Z';
     p.advance(2_000);
     expect(ofType(p.events, 'impression').map((e) => e.itemKey)).toEqual(['youtube:a']);
     expect(p.tracker.focal).toBe('youtube:z');
     expect(ofType(p.events, 'item').map((e) => e.key)).toContain('youtube:z');
+  });
+
+  it('ignores attribute churn inside items, and finds a feed that replaced the old one', () => {
+    const p = feed();
+    p.advance(1_000);
+    p.$('[data-item="a"]').setAttribute('data-progress', '42');
+    p.advance(1_000);
+    expect(ofType(p.events, 'impression')).toEqual([]);
+
+    document.body.innerHTML = '<section><div data-item="n">New</div></section>';
+    p.place(p.$('[data-item="n"]'), 0, 900);
+    p.advance(1_000);
+    expect(p.tracker.focal).toBe('youtube:n');
   });
 
   it('attributes nothing to an element the adapter cannot identify yet', () => {
