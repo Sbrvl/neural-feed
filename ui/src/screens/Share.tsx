@@ -37,14 +37,14 @@ function cardData(data: WeekData, topics: boolean): CardData {
   return {
     week: `Week ${String(isoWeek(data.start))} · ${rangeLabel(data.start, data.end)}, ${year}`,
     scope: COVERAGE_LABEL[data.settings.coverage],
-    active: share(m.active_share ?? 0),
+    active: m.active_share === null ? '–' : share(m.active_share),
     sub: 'of time on screen went to creating, deep reading and learning.',
     byMode: t.msByMode,
     stats: [
-      { label: 'Focus blocks', value: String(m.focus_blocks ?? 0) },
+      { label: 'Focus blocks', value: m.focus_blocks === null ? '–' : String(m.focus_blocks) },
       {
         label: 'Switches per hour',
-        value: String(Math.round(m.switches_per_hour ?? 0)),
+        value: m.switches_per_hour === null ? '–' : String(Math.round(m.switches_per_hour)),
         gloss: 'Changes of activity of 30 s or more',
       },
       { label: 'Chosen for you', value: chosen === null ? '–' : share(chosen) },
