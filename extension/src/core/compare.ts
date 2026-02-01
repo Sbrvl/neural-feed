@@ -24,9 +24,12 @@ const clamp = (score: number) => Math.max(-SCORE_CAP, Math.min(SCORE_CAP, score)
 export function median(values: readonly number[]): number {
   if (values.length === 0) throw new RangeError('The median of nothing');
   const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  const upper = sorted[middle] ?? 0;
-  return sorted.length % 2 === 1 ? upper : ((sorted[middle - 1] ?? 0) + upper) / 2;
+  // One middle value for an odd count, the two middle values for an even one.
+  const middle = sorted.slice(
+    Math.floor((sorted.length - 1) / 2),
+    Math.floor(sorted.length / 2) + 1,
+  );
+  return middle.reduce((sum, value) => sum + value, 0) / middle.length;
 }
 
 /**

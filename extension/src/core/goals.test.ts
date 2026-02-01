@@ -9,8 +9,8 @@ import {
   type Goal,
   type GoalProgress,
 } from './goals';
-import { modeRecord } from './rollup/build';
 import { emptyRollup } from './rollup/merge';
+import { modes as modeRecord } from './testing/arbitraries';
 import { addDays, type DayKey } from './time';
 
 const MINUTE = 60_000;

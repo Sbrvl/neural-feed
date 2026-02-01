@@ -22,6 +22,7 @@ export function emptyTotals(): RollupTotals {
   return {
     attendedMs: 0,
     impressions: 0,
+    itemsSeen: 0,
     dwellHistogram: zeros(DWELL_BUCKET_EDGES_MS.length),
     msBySource: zeroRecord(SOURCES),
     msByTopic: {},
@@ -91,6 +92,7 @@ export function mergeTotals(a: RollupTotals, b: RollupTotals): RollupTotals {
   return {
     attendedMs: a.attendedMs + b.attendedMs,
     impressions: a.impressions + b.impressions,
+    itemsSeen: a.itemsSeen + b.itemsSeen,
     dwellHistogram: addArrays(a.dwellHistogram, b.dwellHistogram),
     msBySource: addFull(SOURCES, a.msBySource, b.msBySource),
     msByTopic: addPartial(a.msByTopic, b.msByTopic),
@@ -104,24 +106,6 @@ export function mergeTotals(a: RollupTotals, b: RollupTotals): RollupTotals {
     msByCategory: addPartial(a.msByCategory, b.msByCategory),
     switches: a.switches + b.switches,
     focusBlocks: mergeDescending(a.focusBlocks, b.focusBlocks),
-  };
-}
-
-/**
- * Merges two rollups for the same day and scope, at the same scoring version. Exact for every
- * field but `switches` and `focusBlocks`, which depend on order across the two halves; rebuild a
- * day from raw events when they matter.
- */
-export function mergeRollups(a: DailyRollup, b: DailyRollup): DailyRollup {
-  if (a.day !== b.day || a.scope !== b.scope)
-    throw new RangeError(`Cannot merge ${a.day}/${a.scope} with ${b.day}/${b.scope}`);
-  if (a.scoringVersion !== b.scoringVersion)
-    throw new RangeError(`Cannot merge scoring ${a.scoringVersion} with ${b.scoringVersion}`);
-  return {
-    day: a.day,
-    scope: a.scope,
-    scoringVersion: a.scoringVersion,
-    ...mergeTotals(a, b),
   };
 }
 
