@@ -6,6 +6,7 @@ import { loadTrackingSettings } from '../background/scopes';
 import type { RollupScheduler } from '../background/rollups';
 import type { Nudge } from '../nudges/notifier';
 import type { Database } from '../storage/db';
+import { deleteAllData } from '../storage/forget';
 import { CONFIG_ITEMS, createConfigSync } from './config';
 import { Connection, Disconnected, HostError, type NativePort } from './connection';
 import { ingestAppEvents } from './ingest';
@@ -64,8 +65,6 @@ export interface BridgeDeps {
   extensionVersion: string;
   now(): number;
   timeZone(): Promise<string>;
-  /** Deletes everything stored here, as Settings' delete everything does, except the app's copy. */
-  forgetLocal(): Promise<void>;
 }
 
 export interface DesktopBridge {
@@ -191,10 +190,11 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
       );
       return;
     }
-    // The user deleted everything in the app: this browser's copy goes too, then the wipe tells
-    // the app it went. A failure leaves the request standing for the next session.
+    // The user deleted everything in the app: this browser's records go too, then the wipe tells
+    // the app they went. Settings, rules and switches stay, as the app's dialog says. A failure
+    // leaves the request standing for the next session.
     if (hello.wipeRequested === true) {
-      await deps.forgetLocal();
+      await deleteAllData(await deps.db);
       await sendWipe(connection);
     }
     // The next session; a failure from here on replaces it with a retry.
