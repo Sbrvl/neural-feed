@@ -27,3 +27,11 @@ export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
 export const trackingSettings = storage.defineItem<TrackingSettings>('local:trackingSettings', {
   fallback: DEFAULT_TRACKING_SETTINGS,
 });
+
+/** The stored settings over the defaults, unchecked: for pages that only show them. */
+export async function readTrackingSettings(): Promise<TrackingSettings> {
+  return { ...DEFAULT_TRACKING_SETTINGS, ...(await trackingSettings.getValue()) };
+}
+
+/** The optional host permission behind the Whole browser scope (D35); tracking covers https pages only. */
+export const WHOLE_BROWSER_ORIGIN = 'https://*/*';

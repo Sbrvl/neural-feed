@@ -1,5 +1,4 @@
 import type { BlockTarget } from '../../focus/block-page';
-import { recordOverride } from '../../focus/store';
 import type { BlockedActions } from './Blocked';
 
 const ALLOW_WAIT_MS = 3_000;
@@ -23,6 +22,8 @@ async function waitForAllowRule(target: BlockTarget): Promise<void> {
 export const browserActions: BlockedActions = {
   async openForFiveMinutes(target: BlockTarget) {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // Its checks need zod, loaded only when the user asks for the 5 minutes.
+    const { recordOverride } = await import('../../focus/store');
     await recordOverride(
       target.type === 'feature' ? { feature: target.feature } : { domain: target.domain },
       Date.now(),
