@@ -729,17 +729,30 @@ export function PlatformRow({ items, names }: { items: [PlatformId, number][]; n
 /* ---------- Goal progress: a 4px ink track with the goal as a tick ---------- */
 
 /** `warn`: a limit's earlier step, where a nudge comes before the block; drawn as a shorter tick. */
-export function GoalMeter({ current, target, unit, direction = 'under', warn }: { current: number; target: number; unit: 'min' | '%' | 'blocks'; direction?: 'under' | 'over'; warn?: number }) {
+export function GoalMeter({
+  current, target, unit, direction = 'under', warn, labels = false,
+}: { current: number; target: number; unit: 'min' | '%' | 'blocks'; direction?: 'under' | 'over'; warn?: number; labels?: boolean }) {
   const scaleMax = unit === '%' ? 100 : Math.max(target, current) * 1.15;
   const fill = Math.min(100, (current / scaleMax) * 100);
   const tick = (target / scaleMax) * 100;
   const met = direction === 'over' ? current >= target : current <= target;
   return (
-    <span className={`meter meter-${direction}${met ? ' is-met' : ''}`} aria-hidden="true">
+    <span className={`meter meter-${direction}${met ? ' is-met' : ''}${labels ? ' meter-labelled' : ''}`} aria-hidden="true">
       <span className="meter-track" />
       <span className="meter-fill" style={{ width: `${fill}%` }} />
       {warn !== undefined && <span className="meter-warn" style={{ left: `${(warn / scaleMax) * 100}%` }} />}
       <span className="meter-target" style={{ left: `${tick}%` }} />
+      {/* Named ticks, above the track: which line is the limit and which the nudge. */}
+      {labels && warn !== undefined && (
+        <span className="meter-tick-label" style={{ left: `${(warn / scaleMax) * 100}%` }}>
+          Nudge
+        </span>
+      )}
+      {labels && (
+        <span className="meter-tick-label meter-tick-label-target" style={{ left: `${tick}%` }}>
+          Limit
+        </span>
+      )}
     </span>
   );
 }
