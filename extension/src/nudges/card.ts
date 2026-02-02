@@ -18,7 +18,15 @@ export const CardAnswerMessageSchema = z.object({
  * allows motion. The answer goes back to the background by message, with the nonce, so it
  * survives a service worker restart; it returns true once shown.
  */
-export function showNudgeCard(header: string, title: string, body: string, nonce: string): boolean {
+export function showNudgeCard(
+  header: string,
+  title: string,
+  body: string,
+  nonce: string,
+  allowedHosts: readonly string[],
+): boolean {
+  // The tab may have moved on since the background checked it: show nothing on another site.
+  if (!allowedHosts.includes(location.hostname)) return false;
   const HOST_ID = 'neuralfeed-nudge-card';
   document.getElementById(HOST_ID)?.remove();
   const host = document.createElement('div');
@@ -106,16 +114,24 @@ export function showNudgeCard(header: string, title: string, body: string, nonce
   return true;
 }
 
-/** Shows the card in a tab; resolves once it is on the page and rejects when it can't be. */
+/** Where a card goes: the document the background checked, and the hosts it may be shown on. */
+export interface CardTarget {
+  tabId: number;
+  documentId: string;
+  allowedHosts: readonly string[];
+}
+
+/** Shows the card in a document; resolves once it is on the page and rejects when it can't be. */
 export async function showCardInTab(
-  tabId: number,
+  target: CardTarget,
   copy: { header: string; title: string; body: string },
   nonce: string,
 ): Promise<void> {
   const [injection] = await browser.scripting.executeScript({
-    target: { tabId },
+    // A document id, not only the tab: a navigation since the check makes injection fail.
+    target: { tabId: target.tabId, documentIds: [target.documentId] },
     func: showNudgeCard,
-    args: [copy.header, copy.title, copy.body, nonce],
+    args: [copy.header, copy.title, copy.body, nonce, [...target.allowedHosts]],
   });
   if (injection?.result !== true) throw new Error('The reminder card was not shown');
 }

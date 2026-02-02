@@ -62,8 +62,8 @@ describe('startTracking', () => {
       { domain: 'x.com', day, startedAt: now - 120_000, endedAt: now, mode: 'scroll' as const },
     ];
     // Attended time reaches the daily limits and the reminders.
-    await deps.attended.addAttended('b1', spans);
-    expect(nudges.attended).toHaveBeenCalledWith(spans);
+    await deps.attended.addAttended('b1', spans, { tabId: 3, documentId: 'd' });
+    expect(nudges.attended).toHaveBeenCalledWith(spans, { tabId: 3, documentId: 'd' });
     expect(
       await liveUsage.attendedMinutesToday(
         'x.com',
