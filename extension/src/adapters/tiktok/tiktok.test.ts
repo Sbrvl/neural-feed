@@ -79,6 +79,30 @@ describe('tiktok feed adapter', () => {
     });
   });
 
+  it('reads the on-screen menu from the shared chrome, and a card with its own menu from itself', () => {
+    const { doc, items } = load('foryou');
+    doc.body.insertAdjacentHTML(
+      'afterbegin',
+      '<div data-more-menu-item-id="7100000000000000002"></div>',
+    );
+    expect(tiktok.extract(items[0] as Element)?.author).toBe('@pottery.daily');
+    const card = items[1] as Element;
+    card.insertAdjacentHTML(
+      'beforeend',
+      '<button data-more-menu-item-id="7100000000000000002"></button>',
+    );
+    expect(tiktok.extract(card)?.author).toBe('@brand.synthetic');
+  });
+
+  it('gives unknown for a language the label tables lack', () => {
+    const [url, html] = PAGES.following;
+    const doc = pageAt(url, html.replace('lang="en"', 'lang="ja"'));
+    expect(tiktok.items(doc).map((el) => tiktok.extract(el)?.source)).toEqual([
+      'unknown',
+      'unknown',
+    ]);
+  });
+
   it('marks Following cards as followed unless they offer a Follow button', () => {
     const { items } = load('following');
     expect(items.map((el) => tiktok.extract(el)?.source)).toEqual(['followed', 'suggested']);
