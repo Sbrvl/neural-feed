@@ -44,7 +44,9 @@ UT1 web categorisation lists (extension/src/categories/lists/)
   Universite Toulouse Capitole, Fabrice Prigent and contributors.
   https://dsi.ut-capitole.fr/blacklists/ (mirror: https://github.com/olbat/ut1-blacklists)
   Licensed under Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0).
-  The derived files domains.json and sensitive.json are shared under the same licence.
+  Filtered and ranked by the CrUX top-million list, subdomain entries removed. The derived
+  files domains.json and sensitive.json are shared under the same licence. The packaged
+  extension carries these notices in NOTICE.txt (extension/public/NOTICE.txt).
 
 Chrome UX Report (CrUX) top-million list, used to rank and select the UT1 domains
   Google LLC, via https://github.com/zakird/crux-top-lists. CC BY 4.0.
