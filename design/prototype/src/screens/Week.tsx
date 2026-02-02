@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   DAYWEEK, WEEK, WEEK_DAYS, MODES, LAST_WEEK_MODES, SUGGESTED_GOAL, FIRST_WEEK, SITES, TOPICS, LAST_WEEK_TOPICS,
   UNCLASSIFIED_SHARE, OTHER_TOPICS, DAYS, modeColor, summarise, FOCUS_EFFECTS, FOCUS_WEEK, DAILY, TREND_LABELS, EFFECT_NOTE,
-  FIRST_WEEK_DAYS, FIRST_WEEK_OFFSET,
+  FIRST_WEEK_DAYS, FIRST_WEEK_OFFSET, busiestDay,
 } from '../data';
 import { SiteIcon, PlatformMark } from '../logos';
 import { minutes, minutesSpoken, percent, minutesDelta, shareDelta, type Delta } from '../format';
@@ -93,6 +93,7 @@ function Readout({ monthMark = false, asOf }: { monthMark?: boolean; asOf?: stri
           delta={countDelta(dayweek.focusBlocks, dayweek.lastFocusBlocks, 'block', 'blocks')}
           days={daily.map((d) => d.focusBlocks)}
           format={(v) => v + ' blocks'}
+          highlight={dayweek.bestDay}
           to="/week/focus"
         />
         <Tile
@@ -490,7 +491,7 @@ function FirstWeek() {
   const days = FIRST_WEEK_DAYS;
   const s = summarise(days.flat());
   const daily = days.map(summarise);
-  const best = maxIndex(daily.map((d) => d.focusMinutes));
+  const best = busiestDay(daily);
   const dayNames = ['Thursday', 'Friday', 'Today'];
   return (
     <div className="page">

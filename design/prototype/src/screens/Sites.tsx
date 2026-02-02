@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { SITES, EXCLUDED, MODES, modeColor, modeLabel, type Mode, type SiteCategory } from '../data';
+import { SITES, SITE_TOTALS, EXCLUDED, MODES, modeColor, modeLabel, type Mode, type SiteCategory } from '../data';
 import { minutes, percent } from '../format';
 import { Button, Segmented, Dialog, useToast, Definition, MoreMenu } from '../ui';
 import { Icon } from '../icons';
@@ -117,7 +117,7 @@ export function SitesView() {
             </tbody>
           </table>
           <p className="panel-foot panel-foot-pad">
-            {SITES.length} of 214 sites shown. The rest add up to {minutes(3169 - total)}.
+            {SITES.length} of {SITE_TOTALS.count} sites shown. The rest add up to {minutes(SITE_TOTALS.restMinutes)}, so the table and the rest make the week’s {minutes(SITE_TOTALS.restMinutes + total)}.
           </p>
         </section>
 
