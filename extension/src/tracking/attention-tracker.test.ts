@@ -125,6 +125,23 @@ describe('attention tracker on a feed', () => {
     expect(p.dwellTotal()).toBe(IDLE_AFTER_MS * 2);
   });
 
+  it.each([
+    ['muted', '<video muted></video>', 900, 1_000],
+    ['looping', '<video loop></video>', 900, 1_000],
+    ['small', '<video></video>', 200, 300],
+  ])('lets idle lapse under a %s video', (_, video, height, width) => {
+    page = openPage({ url: 'https://www.youtube.com/', html: `<div data-item="a">${video}</div>` });
+    const p = page;
+    p.place(p.$('[data-item="a"]'), 0, 900);
+    p.place(p.$('video'), 0, height, width);
+    setPlaying(p.$('video'), true);
+    p.tracker.start();
+    p.poke();
+    p.advance(IDLE_AFTER_MS * 2);
+    p.tracker.stop();
+    expect(p.modeTotals()).toEqual({ scroll: IDLE_AFTER_MS - TICK_MS });
+  });
+
   it('ends the impression and flushes activity when the tab hides', () => {
     const p = feed();
     p.advance(ACTIVITY_EVERY_MS - TICK_MS * 4);
