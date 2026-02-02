@@ -49,7 +49,9 @@ import {
   remindersItem,
 } from './store';
 
-const PREFIX = 'nudges:';
+/** Every nudge and snooze alarm's name starts with this. */
+export const NUDGE_ALARM_PREFIX = 'nudges:';
+const PREFIX = NUDGE_ALARM_PREFIX;
 const TIME_ALARM = `${PREFIX}time:`;
 const SNOOZE_ALARM = `${PREFIX}snooze:`;
 const WRAP_UP_ALARM = `${PREFIX}wrapup`;

@@ -11,6 +11,8 @@ function fakeSource(): DataSource & { emit: () => void } {
     getSpans: vi.fn(() => Promise.resolve(new Map())),
     getTodayLive: vi.fn(),
     getSettings: vi.fn(),
+    getSessions: vi.fn(() => Promise.resolve([])),
+    getCreators: vi.fn(() => Promise.resolve({ top: [], others: 0, totalMs: 0 })),
     subscribe: (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);

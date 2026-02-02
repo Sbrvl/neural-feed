@@ -32,8 +32,12 @@ export {
   useData,
   useDataSource,
   type DataSource,
+  type CreatorTime,
+  type Creators,
   type DataState,
   type DayRange,
+  type FeedSession,
+  type PlatformAccess,
   type TodayLive,
   type UiSettings,
 } from './data';

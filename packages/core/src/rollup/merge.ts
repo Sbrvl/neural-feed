@@ -4,9 +4,9 @@ import {
   MODES,
   SCORING_VERSION,
   SOURCES,
-  type DailyRollup,
   type Scope,
-} from '../domain';
+} from '../constants';
+import type { DailyRollup } from '../domain';
 import type { DayKey } from '../time';
 
 /** A rollup's additive fields without its key. Totals over any days and scopes have this shape. */

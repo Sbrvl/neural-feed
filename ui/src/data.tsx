@@ -7,8 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { DailyRollup, Scope } from '@neuralfeed/core/domain';
-import type { Goal } from '@neuralfeed/core/goals';
+import type { Category, DailyRollup, Intention, Platform, Scope } from '@neuralfeed/core/domain';
 import type { DayKey } from '@neuralfeed/core/time';
 import type { DaySpan } from './modes';
 import type { ThemePreference } from './theme';
@@ -22,20 +21,58 @@ export interface DayRange {
 /** The current feed day as it stands, recomputed by the host before it answers. */
 export interface TodayLive {
   day: DayKey;
-  /** Minutes after the 04:00 rollover. */
+  /** Epoch ms. */
   now: number;
   /** One rollup per scope with data today. */
   rollups: readonly DailyRollup[];
   spans: readonly DaySpan[];
 }
 
+/** Whether a platform is read: switched on and granted, off, or on with access removed. */
+export type PlatformAccess = 'on' | 'off' | 'needs-permission';
+
 /** What the screens need from the user's settings. */
 export interface UiSettings {
   timeZone: string;
   /** Local minute bedtime starts (23:00 is 1380). */
   bedtimeMinute: number;
-  goals: readonly Goal[];
   theme: ThemePreference;
+  /** The first feed day with data, which drives the first-week states; null before any. */
+  firstDay: DayKey | null;
+  /** The extension counts Chrome; the Mac app, or the extension with it connected, every app. */
+  coverage: 'browser' | 'mac';
+  platforms: Readonly<Record<Platform, PlatformAccess>>;
+  excludedDomains: readonly string[];
+  excludedCategories: readonly Category[];
+}
+
+/** One continuous run in one feed (gaps under SESSION_GAP_MS), with what it showed. */
+export interface FeedSession {
+  id: string;
+  platform: Platform;
+  day: DayKey;
+  startedAt: number;
+  endedAt: number;
+  attendedMs: number;
+  posts: number;
+  /** Share of its posts' time that was suggested or sponsored; null without posts. */
+  chosenShare: number | null;
+  intention?: Intention;
+}
+
+/** Time with one creator's posts; handles are raw records, kept 30 days. */
+export interface CreatorTime {
+  handle: string;
+  platform: Platform;
+  ms: number;
+}
+
+export interface Creators {
+  top: readonly CreatorTime[];
+  /** How many other creators shared the rest. */
+  others: number;
+  /** Feed time with a known creator, the denominator of the top share. */
+  totalMs: number;
 }
 
 /**
@@ -49,6 +86,10 @@ export interface DataSource {
   getSpans(range: DayRange): Promise<ReadonlyMap<DayKey, readonly DaySpan[]>>;
   getTodayLive(): Promise<TodayLive>;
   getSettings(): Promise<UiSettings>;
+  /** Feed sessions that started in the range, raw records (kept 30 days). */
+  getSessions(range: DayRange): Promise<FeedSession[]>;
+  /** The creators with the most time in the range, from raw records (kept 30 days). */
+  getCreators(range: DayRange, limit: number, platform?: Platform): Promise<Creators>;
   /** Calls back when stored data or settings change; returns the unsubscribe. */
   subscribe(onChange: () => void): () => void;
 }
@@ -82,7 +123,7 @@ export type DataState<T> =
 export function useData<T>(
   key: string,
   load: (source: DataSource) => Promise<T>,
-): DataState<T> & { retry: () => void } {
+): DataState<T> & { retry: () => void; reload: () => void } {
   const source = useDataSource();
   // Tagged with the key it was loaded for, so one key's data never shows under another key.
   const [state, setState] = useState<{ key: string; value: DataState<T> }>({
@@ -122,5 +163,9 @@ export function useData<T>(
     setState({ key, value: { status: 'loading' } });
     setAttempt((n) => n + 1);
   }, [key]);
-  return { ...(state.key === key ? state.value : { status: 'loading' }), retry };
+  // Reads again behind the shown data, after the screen itself changed what is stored.
+  const reload = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
+  return { ...(state.key === key ? state.value : { status: 'loading' }), retry, reload };
 }

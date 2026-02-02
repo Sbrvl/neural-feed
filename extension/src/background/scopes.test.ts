@@ -5,6 +5,7 @@ import {
   isExcluded,
   isPaused,
   loadTrackingSettings,
+  saveTrackingSettings,
   syncTimeZone,
   trackingSettings,
   type TrackingSettings,
@@ -27,6 +28,17 @@ describe('tracking settings', () => {
     await trackingSettings.setValue({ scope: 'everything' } as unknown as TrackingSettings);
     await expect(loadTrackingSettings()).resolves.toEqual(DEFAULT_TRACKING_SETTINGS);
     expect(warn).toHaveBeenCalled();
+  });
+
+  it('saves a valid change and refuses an invalid one without writing', async () => {
+    await saveTrackingSettings({ excludedDomains: ['news.example'] });
+    expect((await trackingSettings.getValue()).excludedDomains).toEqual(['news.example']);
+    await expect(saveTrackingSettings({ excludedDomains: ['not a domain'] })).rejects.toThrow();
+    await expect(
+      saveTrackingSettings({ scope: 'everything' as TrackingSettings['scope'] }),
+    ).rejects.toThrow();
+    expect((await trackingSettings.getValue()).excludedDomains).toEqual(['news.example']);
+    expect((await trackingSettings.getValue()).scope).toBe('feeds');
   });
 
   it('pauses until the given time', () => {
