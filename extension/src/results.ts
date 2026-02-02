@@ -1,4 +1,4 @@
-import type { Database, StoredClip } from './db';
+import type { Database, ResultSource, StoredClip } from './db';
 
 export class ResultsRepository {
   constructor(private readonly db: Database) {}
@@ -12,15 +12,15 @@ export class ResultsRepository {
     return clips.sort((a, b) => a.recordedAt - b.recordedAt);
   }
 
-  /** Newest first. */
-  async listRecent(limit: number): Promise<StoredClip[]> {
+  /** The newest clips from one source, newest first. */
+  async listRecent(limit: number, source: ResultSource): Promise<StoredClip[]> {
     const recent: StoredClip[] = [];
     let cursor = await this.db
       .transaction('clips')
       .store.index('byRecordedAt')
       .openCursor(null, 'prev');
     while (cursor && recent.length < limit) {
-      recent.push(cursor.value);
+      if (cursor.value.source === source) recent.push(cursor.value);
       cursor = await cursor.continue();
     }
     return recent;
