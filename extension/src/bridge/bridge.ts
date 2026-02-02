@@ -24,7 +24,9 @@ const unsentDays = storage.defineItem<Record<string, number>>('local:desktopUnse
   fallback: {},
 });
 /** Failed connections in a row, for the backoff, and the last failure logged. */
-const attemptsItem = storage.defineItem<number>('session:desktopAttempts', { fallback: 0 });
+export const attemptsItem = storage.defineItem<number>('session:desktopAttempts', {
+  fallback: 0,
+});
 const loggedItem = storage.defineItem<string>('session:desktopLogged', { fallback: '' });
 
 export const BRIDGE_ALARM = 'neuralfeed-desktop';
@@ -135,12 +137,7 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
       );
       return;
     }
-    await Promise.all([
-      attemptsItem.setValue(0),
-      loggedItem.setValue(''),
-      desktopConnected.setValue(true),
-      browser.alarms.clear(BRIDGE_ALARM),
-    ]);
+    await Promise.all([desktopConnected.setValue(true), browser.alarms.clear(BRIDGE_ALARM)]);
     // The first sync sends every day already rolled up, so the app gets the history.
     if ((await desktopLastSyncAt.getValue()) === null) {
       const keys = await (await deps.db).getAllKeys('daily');
@@ -236,6 +233,8 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
         await configSync.check(connection);
         await pushRollups(connection);
         await desktopLastSyncAt.setValue(deps.now());
+        // Only a full sync proves the app works: a host that says hello and then fails backs off.
+        await Promise.all([attemptsItem.setValue(0), loggedItem.setValue('')]);
       } catch (error) {
         report(error);
       } finally {
