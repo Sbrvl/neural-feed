@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { sendMessage } from '../../protocol';
 import type { SessionError, SessionState } from '../../session';
 import { PROFILE_LABEL, formatElapsed, formatPercent, formatRelative } from '../../ui/format';
@@ -22,12 +23,21 @@ export function Popup() {
   const state = useSessionState();
   const summary = useSessionSummary(state ? sessionIdOf(state) : null);
   const now = useNow(state?.status === 'recording');
+  const [busy, setBusy] = useState(false);
   if (!state) return <main className="popup" aria-busy="true" />;
 
   const recording = state.status === 'recording';
   const last = summary?.clips.at(-1);
-  const toggle = () =>
-    void (recording ? sendMessage('stopSession', { reason: 'user' }) : sendMessage('startSession'));
+  // Disabled until the background answers, so a double click cannot send a second start.
+  const toggle = () => {
+    setBusy(true);
+    const sent = recording
+      ? sendMessage('stopSession', { reason: 'user' })
+      : sendMessage('startSession');
+    void sent.finally(() => {
+      setBusy(false);
+    });
+  };
 
   return (
     <main className="popup">
@@ -51,7 +61,7 @@ export function Popup() {
           <FixAction error={state.error} />
         </div>
       )}
-      <button className="primary" onClick={toggle}>
+      <button className="primary" onClick={toggle} disabled={busy}>
         {recording ? 'Stop session' : 'Start session'}
       </button>
       <button className="link" onClick={() => void browser.runtime.openOptionsPage()}>
