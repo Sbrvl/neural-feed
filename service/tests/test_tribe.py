@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -197,3 +198,16 @@ def test_real_model(clips: dict[str, Path], tmp_path: Path) -> None:
     prediction = TribeBackend(tmp_path, transcribe=False).predict(clip, "audiovisual")
     assert prediction.values.shape[1] == FSAVERAGE5_VERTICES
     assert np.isfinite(prediction.values).all()
+
+
+def test_mock_app_starts_without_the_tribe_dependencies() -> None:
+    check = (
+        "import sys; from neuralfeed.main import build_app; build_app(); "
+        "loaded = {'pandas', 'tribev2', 'torch', 'neuralfeed.tribe'} & set(sys.modules); "
+        "assert not loaded, loaded"
+    )
+    env = {**os.environ, "BACKEND": "mock"}
+    result = subprocess.run(  # noqa: S603 - fixed arguments
+        [sys.executable, "-c", check], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
