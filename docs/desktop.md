@@ -165,8 +165,12 @@ permission is granted, and stops when it is revoked.
   permissions. On connect the extension asks with `sinceRevision`. An edit on either side wins
   by revision: the app keeps the revision, an extension edit goes out as the agreed revision
   plus one, and the app stores it only if that is higher than its own, so an app edit made
-  meanwhile wins the tie. A config from the app is applied through the focus store, so effect
-  reporting sees its changes. An empty app takes the extension's config as revision 1. Each app
+  meanwhile wins the tie. A tie keeps both edits: the extension applies the app's copy, puts its
+  own edits to other rules (by id), switches and settings on top and sends that as the next
+  revision. Where both sides changed the same rule, switch or setting, the app's copy stays and
+  `local:desktopConfigConflict` (`{at, subjects}`) is set for a "Changed on your Mac" notice; the
+  same happens when the app is two or more revisions ahead. A config from the app is applied
+  through the focus store, one write per store, so effect reporting sees its changes. An empty app takes the extension's config as revision 1. Each app
   database has a random store id, sent with every config: when it differs from the one the
   extension last synced with (the app was reset or reinstalled), the app wins and the extension
   adopts its config, whatever the revisions.
