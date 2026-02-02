@@ -39,10 +39,11 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm -r lint
-      - run: pnpm -r typecheck
-      - run: pnpm -r coverage
+      # The extension and the core only; scripts/ and the desktop app have their own needs.
+      - run: pnpm install --frozen-lockfile --filter neuralfeed-extension...
+      - run: pnpm --filter neuralfeed-extension... lint
+      - run: pnpm --filter neuralfeed-extension... typecheck
+      - run: pnpm --filter neuralfeed-extension... coverage
       - run: pnpm zip
         working-directory: extension
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -70,7 +71,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install ffmpeg (the service transcodes every clip)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - run: pnpm install --frozen-lockfile
+      # The extension and the core only; scripts/ and the desktop app have their own needs.
+      - run: pnpm install --frozen-lockfile --filter neuralfeed-extension...
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: extension
       - run: uv sync --frozen

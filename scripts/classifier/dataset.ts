@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { TOPIC_IDS, UNCLASSIFIED } from '../../packages/core/src/taxonomy.ts';
-import type { TopicId } from '../../packages/core/src/domain.ts';
+import { TOPIC_IDS, UNCLASSIFIED } from '@neuralfeed/core/taxonomy';
+import type { TopicId } from '@neuralfeed/core/domain';
 import { REPO_ROOT, sha256 } from '../lib/files.ts';
 
 export const DATASET_PATH = join(REPO_ROOT, 'docs', 'evals', 'topics.jsonl');
