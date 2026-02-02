@@ -1,4 +1,5 @@
 import { defineConfig } from 'wxt';
+import { PLATFORM_ORIGINS } from './src/core/hosts';
 
 export default defineConfig({
   srcDir: 'src',
@@ -21,18 +22,12 @@ export default defineConfig({
     incognito: 'not_allowed',
     // For the desktop companion (D36), requested only when the user installs it.
     optional_permissions: ['nativeMessaging'],
-    // The six platforms are each opted into separately (D23). https://*/* is requested only for the
-    // "Whole browser" scope (D35), and also reaches the v2 lens server, as do the local hosts.
+    // The six platforms are each opted into separately (D23). https://*/* and http://*/* are
+    // requested only for the "Whole browser" scope (D35); they also cover the v2 lens server.
     optional_host_permissions: [
-      'https://www.youtube.com/*',
-      'https://www.tiktok.com/*',
-      'https://www.instagram.com/*',
-      'https://www.linkedin.com/*',
-      'https://x.com/*',
-      'https://www.reddit.com/*',
+      ...Object.values(PLATFORM_ORIGINS).flat(),
       'https://*/*',
-      'http://localhost/*',
-      'http://127.0.0.1/*',
+      'http://*/*',
     ],
     commands: {
       'toggle-session': {
