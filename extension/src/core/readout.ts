@@ -2,8 +2,11 @@ import {
   rankByChange,
   rankByRobustZ,
   MIN_DAYS_FOR_Z,
+  MIN_DAILY_POINTS_FOR_Z,
   HISTORY_WEEKS,
-  perDay,
+  meanValues,
+  weekDays,
+  weekStart,
   type Ranked,
 } from './compare';
 import { ACTIVE_MODES, FORMATS, type DailyRollup, type Mode } from './domain';
@@ -11,6 +14,7 @@ import { FORMAT_LABELS, formatDuration, formatShare, listPhrase, MODE_LABELS } f
 import { computeMetrics, METRICS, type MetricValues } from './metrics/registry';
 import type { MetricId, MetricUnit } from './metrics/types';
 import { sumRollups, type RollupTotals } from './rollup/merge';
+import type { DayKey } from './time';
 
 export type ReadoutState = 'empty' | 'first_week' | 'steady' | 'moved';
 export type Direction = 'up' | 'down';
@@ -116,7 +120,7 @@ function formatDetail(totals: RollupTotals): string {
 function details(
   movers: readonly Mover[],
   totals: RollupTotals,
-  perDayFeedMs: number | null,
+  period: Period,
 ): Partial<Record<MetricId, string>> {
   const lead = movers[0];
   if (lead?.id === 'active_share')
@@ -124,8 +128,9 @@ function details(
       active_share: modeDetail(totals, lead.direction === 'up' ? ACTIVE_MODES : PASSIVE_MODES),
     };
   if (lead?.id === 'chosen_for_you') return { chosen_for_you: formatDetail(totals) };
-  if (lead?.id === 'feed_time' && perDayFeedMs !== null)
-    return { feed_time: `: ${formatDuration(perDayFeedMs)} a day` };
+  // A week's feed time is already a mean per day.
+  if (lead?.id === 'feed_time' && period === 'this week')
+    return { feed_time: `: ${formatDuration(lead.current)} a day` };
   return {};
 }
 
@@ -164,39 +169,32 @@ interface Picked {
   comparedWith: ComparedWith;
 }
 
-function finish(
-  period: Period,
+/** A readout with no comparison: what the period holds so far, and when comparisons start. */
+function uncompared(
+  lead: string,
   current: readonly DailyRollup[],
-  values: MetricValues,
-  picked: Picked | null,
+  state: 'first_week' | 'steady',
+  next: string,
 ): Readout {
   const totals = sumRollups(current);
-  if (picked === null) {
-    const next =
-      period === 'that day'
-        ? 'Comparisons start after a week of data.'
-        : 'Comparisons start next week.';
-    const lead = period === 'that day' ? 'That day' : 'This week so far';
-    return {
-      state: 'first_week',
-      sentence: `${lead}: ${summary(totals, values)}. ${next}`,
-      movers: [],
-      method: null,
-    };
-  }
+  const sentence = `${lead}: ${summary(totals, computeMetrics({ rollups: current }))}. ${next}`;
+  return { state, sentence, movers: [], method: null };
+}
+
+function finish(period: Period, current: readonly DailyRollup[], picked: Picked): Readout {
+  const totals = sumRollups(current);
   const { movers, method, comparedWith } = picked;
   if (movers.length === 0)
     return {
       state: 'steady',
-      sentence: `Much like ${comparedWith}: ${summary(totals, values)}.`,
+      sentence: `Much like ${comparedWith}: ${summary(totals, computeMetrics({ rollups: current }))}.`,
       movers,
       method,
     };
-  const perDayFeed = period === 'this week' ? values.feed_time : null;
   const sentence = composeSentence(movers, {
     period,
     comparedWith,
-    details: details(movers, totals, perDayFeed),
+    details: details(movers, totals, period),
   });
   return { state: 'moved', sentence, movers, method };
 }
@@ -224,15 +222,14 @@ export interface TodayInput {
 export function todayReadout({ today, hasHistory }: TodayInput): Readout {
   if (!today.some(hasData))
     return { state: 'empty', sentence: EMPTY.today, movers: [], method: null };
-  const next = hasHistory
-    ? 'It is compared with your usual once the day ends.'
-    : 'Comparisons start after a week of data.';
-  return {
-    state: hasHistory ? 'steady' : 'first_week',
-    sentence: `Today so far: ${summary(sumRollups(today), computeMetrics({ rollups: today }))}. ${next}`,
-    movers: [],
-    method: null,
-  };
+  return hasHistory
+    ? uncompared(
+        'Today so far',
+        today,
+        'steady',
+        'It is compared with your usual once the day ends.',
+      )
+    : uncompared('Today so far', today, 'first_week', 'Comparisons start after a week of data.');
 }
 
 export interface DayInput {
@@ -251,12 +248,13 @@ export function dayReadout({ day, previousDays }: DayInput): Readout {
   if (!day.some(hasData)) return { state: 'empty', sentence: EMPTY.day, movers: [], method: null };
   const values = computeMetrics({ rollups: day });
   const history = previousDays.filter((rollups) => rollups.some(hasData));
-  if (daysWithData(history.flat()) < MIN_DAYS_FOR_Z) return finish('that day', day, values, null);
+  if (daysWithData(history.flat()) < MIN_DAYS_FOR_Z)
+    return uncompared('That day', day, 'first_week', 'Comparisons start after a week of data.');
   const ranked = rankByRobustZ(
     values,
     history.map((rollups) => computeMetrics({ rollups })),
   );
-  return finish('that day', day, values, {
+  return finish('that day', day, {
     movers: toMovers(ranked, values, MIN_MOVER_Z),
     method: 'robust_z',
     comparedWith: 'usual',
@@ -268,36 +266,59 @@ export interface WeekInput {
   week: readonly DailyRollup[];
   /** Earlier weeks, newest first: `previousWeeks[0]` is last week. Only HISTORY_WEEKS are used. */
   previousWeeks: readonly (readonly DailyRollup[])[];
+  /** The day still running. It and later days are left out of comparisons. */
+  today: DayKey;
 }
 
-/** A week's metrics with cumulative ones per day of data. */
-function weekValues(rollups: readonly DailyRollup[]): MetricValues {
-  return perDay(computeMetrics({ rollups }), Math.max(1, daysWithData(rollups)));
+/** 0 for Monday to 6 for Sunday. */
+const weekdayIndex = (day: DayKey) => weekDays(weekStart(day)).indexOf(day);
+
+/** The metrics of each day with data that falls in the first `weekdays` days of its week. */
+function dailyValues(rollups: readonly DailyRollup[], weekdays: number): MetricValues[] {
+  const days = new Map<DayKey, DailyRollup[]>();
+  for (const rollup of rollups)
+    if (hasData(rollup) && weekdayIndex(rollup.day) < weekdays)
+      days.set(rollup.day, [...(days.get(rollup.day) ?? []), rollup]);
+  return [...days.values()].map((day) => computeMetrics({ rollups: day }));
 }
 
 /**
- * The Week readout (D20). With MIN_DAYS_FOR_Z days of earlier data it ranks numbers by robust
- * z-score against the last HISTORY_WEEKS weeks; before that, by plain change against last week;
- * with no earlier week at all, it shows totals. Cumulative numbers compare per day with data.
+ * The Week readout (D20). Like is compared with like: only this week's closed days count (today
+ * is left out until it ends), each number is the mean of its daily values, and earlier weeks
+ * contribute the same weekdays only (Monday to yesterday). With MIN_DAILY_POINTS_FOR_Z such days
+ * over at least two earlier weeks it ranks numbers by robust z-score against those daily values;
+ * otherwise by plain change against the same days last week; with neither it shows totals.
  */
-export function weekReadout({ week, previousWeeks }: WeekInput): Readout {
+export function weekReadout({ week, previousWeeks, today }: WeekInput): Readout {
   if (!week.some(hasData))
     return { state: 'empty', sentence: EMPTY['this week'], movers: [], method: null };
-  const values = weekValues(week);
-  const recent = previousWeeks.slice(0, HISTORY_WEEKS);
-  const lastWeek = recent[0];
-  if (daysWithData(recent.flat()) >= MIN_DAYS_FOR_Z) {
-    const history = recent.filter((rollups) => rollups.some(hasData)).map(weekValues);
-    return finish('this week', week, values, {
-      movers: toMovers(rankByRobustZ(values, history), values, MIN_MOVER_Z),
+  const start = weekStart(week.find(hasData)?.day ?? today);
+  // Days of this week before today: Monday to yesterday, or all seven once the week is over.
+  const elapsed = weekDays(start).filter((day) => day < today).length;
+  const closed = dailyValues(week, elapsed);
+  const history = previousWeeks
+    .slice(0, HISTORY_WEEKS)
+    .map((rollups) => dailyValues(rollups, elapsed));
+  if (closed.length === 0)
+    return previousWeeks.slice(0, HISTORY_WEEKS).some((rollups) => rollups.some(hasData))
+      ? uncompared('This week so far', week, 'steady', 'Comparisons start once today ends.')
+      : uncompared('This week so far', week, 'first_week', 'Comparisons start next week.');
+  const values = meanValues(closed);
+  const points = history.flat();
+  if (
+    points.length >= MIN_DAILY_POINTS_FOR_Z &&
+    history.filter((days) => days.length > 0).length >= 2
+  )
+    return finish('this week', week, {
+      movers: toMovers(rankByRobustZ(values, points), values, MIN_MOVER_Z),
       method: 'robust_z',
       comparedWith: 'usual',
     });
-  }
-  if (lastWeek === undefined || !lastWeek.some(hasData))
-    return finish('this week', week, values, null);
-  return finish('this week', week, values, {
-    movers: toMovers(rankByChange(values, weekValues(lastWeek)), values, MIN_MOVER_CHANGE),
+  const lastWeek = history[0] ?? [];
+  if (lastWeek.length === 0)
+    return uncompared('This week so far', week, 'first_week', 'Comparisons start next week.');
+  return finish('this week', week, {
+    movers: toMovers(rankByChange(values, meanValues(lastWeek)), values, MIN_MOVER_CHANGE),
     method: 'week_over_week',
     comparedWith: 'last week',
   });

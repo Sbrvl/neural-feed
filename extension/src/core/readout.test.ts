@@ -228,27 +228,59 @@ describe('dayReadout', () => {
 });
 
 describe('weekReadout', () => {
-  const week = (first: number, modes: Partial<Record<Mode, number>>, chosen = 0.5) =>
-    Array.from({ length: 7 }, (_, offset) => day(first + offset, modes, chosen)).flat();
+  /** `days` days of a week starting on day offset `first` (a Monday when first is a multiple of 7). */
+  const week = (first: number, modes: Partial<Record<Mode, number>>, chosen = 0.5, days = 7) =>
+    Array.from({ length: days }, (_, offset) => day(first + offset, modes, chosen)).flat();
   const base = { create: 2, deep_read: 1, scroll: 1, communicate: 1 };
+  /** The Monday of the week starting at day offset `first`, plus `weekday` days. */
+  const on = (first: number, weekday: number) => addDays(START, first + weekday);
+  const nextMonday = (first: number) => on(first, 7);
 
   it('says when nothing is recorded', () => {
-    expect(weekReadout({ week: [], previousWeeks: [] }).sentence).toBe(
+    expect(weekReadout({ week: [], previousWeeks: [], today: on(0, 3) }).sentence).toBe(
       'Nothing recorded yet this week.',
     );
   });
 
   it('shows totals with no earlier week', () => {
-    expect(weekReadout({ week: week(0, base), previousWeeks: [[]] }).sentence).toBe(
-      'This week so far: 35 h on screen, 60% of it active. Comparisons start next week.',
-    );
+    expect(
+      weekReadout({ week: week(0, base), previousWeeks: [[]], today: nextMonday(0) }).sentence,
+    ).toBe('This week so far: 35 h on screen, 60% of it active. Comparisons start next week.');
   });
 
-  it('compares with last week before seven days of data exist', () => {
-    const lastWeek = Array.from({ length: 3 }, (_, offset) => day(4 + offset, base)).flat();
+  it('makes no comparison until a day of the week has closed', () => {
+    const monday = week(7, { ...base, scroll: 6 }, 0.5, 1);
+    const readout = weekReadout({ week: monday, previousWeeks: [week(0, base)], today: on(7, 0) });
+    expect(readout).toEqual({
+      state: 'steady',
+      sentence:
+        'This week so far: 10 h on screen, 30% of it active. Comparisons start once today ends.',
+      movers: [],
+      method: null,
+    });
+  });
+
+  it('leaves today out and compares the same weekdays of last week (partial week)', () => {
+    // Last week: quiet Monday to Wednesday, heavy feeds from Thursday on.
+    const lateLastWeek = Array.from({ length: 4 }, (_, offset) =>
+      day(3 + offset, { ...base, scroll: 6 }),
+    ).flat();
+    // This week so far: Monday to Wednesday like last week's, and a heavy Thursday still running.
+    const thisWeek = [...week(7, base, 0.5, 3), ...day(10, { ...base, scroll: 9 })];
+    const readout = weekReadout({
+      week: thisWeek,
+      previousWeeks: [[...week(0, base, 0.5, 3), ...lateLastWeek]],
+      today: on(7, 3),
+    });
+    expect(readout).toMatchObject({ state: 'steady', method: 'week_over_week' });
+    expect(readout.sentence).toMatch(/^Much like last week/);
+  });
+
+  it('compares with last week when only one earlier week exists (one-week history)', () => {
     const readout = weekReadout({
       week: week(7, { ...base, scroll: 3 }),
-      previousWeeks: [lastWeek],
+      previousWeeks: [week(0, base)],
+      today: nextMonday(7),
     });
     expect(readout.method).toBe('week_over_week');
     expect(readout.sentence).toBe(
@@ -257,23 +289,57 @@ describe('weekReadout', () => {
   });
 
   it('says much like last week when the change is small', () => {
-    const lastWeek = day(6, base);
-    expect(weekReadout({ week: week(7, base), previousWeeks: [lastWeek] }).sentence).toBe(
-      'Much like last week: 35 h on screen, 60% of it active.',
-    );
+    expect(
+      weekReadout({ week: week(7, base), previousWeeks: [week(0, base)], today: nextMonday(7) })
+        .sentence,
+    ).toBe('Much like last week: 35 h on screen, 60% of it active.');
   });
 
-  it('uses robust z-scores over up to four weeks once seven days exist', () => {
+  it('never says "than usual" with fewer than two earlier weeks, however many days', () => {
+    const readout = weekReadout({
+      week: week(7, base, 0.9),
+      previousWeeks: [week(0, base)],
+      today: nextMonday(7),
+    });
+    expect(readout.method).toBe('week_over_week');
+    expect(readout.sentence).toContain('than last week');
+  });
+
+  it('uses robust z-scores over daily values once 14 comparable days exist', () => {
     const previousWeeks = [21, 14, 7, 0, -7].map((first) => week(first, base));
-    const readout = weekReadout({ week: week(28, base, 0.9), previousWeeks });
+    const readout = weekReadout({
+      week: week(28, base, 0.9),
+      previousWeeks,
+      today: nextMonday(28),
+    });
     expect(readout.method).toBe('robust_z');
     expect(readout.sentence).toBe(
       'More of your feed time was chosen for you than usual, mostly short video.',
     );
   });
 
+  it('falls back to last week while fewer than 14 comparable days exist', () => {
+    // Wednesday: two closed days a week over four weeks is only 8 comparable days.
+    const previousWeeks = [21, 14, 7, 0].map((first) => week(first, base));
+    const readout = weekReadout({ week: week(28, base, 0.9, 3), previousWeeks, today: on(28, 2) });
+    expect(readout.method).toBe('week_over_week');
+  });
+
   it('skips empty weeks in the history', () => {
-    const readout = weekReadout({ week: week(28, base), previousWeeks: [[], week(14, base)] });
+    const readout = weekReadout({
+      week: week(28, base),
+      previousWeeks: [[], week(14, base), week(7, base)],
+      today: nextMonday(28),
+    });
     expect(readout).toMatchObject({ state: 'steady', method: 'robust_z' });
+  });
+
+  it('shows totals when last week has none of the same weekdays', () => {
+    const readout = weekReadout({
+      week: week(7, base, 0.5, 2),
+      previousWeeks: [Array.from({ length: 3 }, (_, offset) => day(4 + offset, base)).flat()],
+      today: on(7, 2),
+    });
+    expect(readout.state).toBe('first_week');
   });
 });
