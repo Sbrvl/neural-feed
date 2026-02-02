@@ -1,12 +1,12 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { scaleLinear } from 'd3-scale';
 import { duration } from '../format';
+import { scaleLinear } from './scale';
 import { clipSpans, MODE_INFO, modeColor, msByMode, spanMs, type DaySpan } from '../modes';
 import { clockAt, hourTicks, localInstant, type FeedDay } from './daytime';
 import { grow, useWidth, WEEKDAYS } from './useWidth';
 
 /*
- * Day strips: hand-built SVG on d3-scale (D37). A day runs from 04:00 to the next 04:00 in
+ * Day strips: hand-built SVG on small linear scales (D37). A day runs from 04:00 to the next 04:00 in
  * absolute time, so daylight-saving days draw their true 23 or 25 hours. Rules:
  * docs/design/system.md, "Data visualisation".
  */
@@ -126,7 +126,7 @@ export function DayStrip({
     drag.current = null;
     pointerDown.current = false;
   };
-  const x = scaleLinear().domain([from, to]).range([0, w]);
+  const x = scaleLinear([from, to], [0, w]);
   const tz = day.timeZone;
   const bedtime = localInstant(day, bedtimeMinute);
   const ticks = [
@@ -394,7 +394,7 @@ export function WeekStrips({
   const labelW = 40;
   const starts = days.map((d) => windowStart(d.day));
   const longest = Math.max(1, ...days.map((d, i) => d.day.end - (starts[i] ?? d.day.start)));
-  const x = scaleLinear().domain([0, longest]).range([labelW, w]);
+  const x = scaleLinear([0, longest], [labelW, w]);
   /** x of an instant on row `d`: time since that row's 08:00. */
   const xAt = (d: number, t: number) => x(t - (starts[d] ?? 0));
   // Ticks and the bedtime line come from a 24-hour row when there is one.
