@@ -1,152 +1,158 @@
 # Scoring methodology
 
-Scoring version: **2.0.0** (`neuralfeed.scoring.SCORING_VERSION`). Source: [`service/src/neuralfeed/scoring.py`](../service/src/neuralfeed/scoring.py).
+Scoring version: **3.0.0** (`SCORING_VERSION` in [`extension/src/core/domain.ts`](../extension/src/core/domain.ts)). Every number is computed by pure functions in [`extension/src/core/`](../extension/src/core/), with no browser APIs, and each has unit and property tests.
 
-This document says what NeuralFeed computes, from what, and what the numbers can and cannot support. Every result in the product carries the line "Model estimate, not a measurement." This page explains why.
+This page says exactly what NeuralFeed counts, how each number is defined, which thresholds it uses and why, and what the numbers cannot tell you.
 
-## 1. What the model predicts
+## 1. What NeuralFeed measures, and what it does not
 
-NeuralFeed runs clips through [TRIBE v2](https://github.com/facebookresearch/tribev2) (d'Ascoli et al. 2026, [arXiv 2605.04326](https://arxiv.org/abs/2605.04326)), a multimodal encoding model trained to predict fMRI responses to naturalistic video, audio and speech.
+NeuralFeed measures **behaviour on your own device**: which sites and apps were in front of you while you were active, what you were doing there (writing, reading, scrolling, watching), and, in six feeds, who chose the posts you saw. It never measures your brain, your attention span, your mood or your health, and it makes no claim about them (D17, D31).
 
-- **Output.** A predicted BOLD response for an *average* participant, as an array `preds[t, v]` of shape `(n_timesteps, 20484)`: one value per time step and per vertex of the fsaverage5 cortical surface (10,242 vertices per hemisphere, left then right). The prediction is shifted by about 5 s to account for hemodynamic lag.
-- **Group average, not you.** Nothing about the viewer enters the model. Two people watching the same clip get the same prediction. NeuralFeed never measures anyone's brain.
-- **Cortex only.** The released checkpoint predicts the cortical surface. There are no subcortical structures in the output (no striatum, nucleus accumbens, amygdala or brainstem), so nothing here can speak to subcortical systems. A separate subcortical checkpoint exists upstream; NeuralFeed does not use it.
-- **Transcription.** TRIBE v2 transcribes speech with WhisperX, hard-coded to English (`tribev2/eventstransforms.py`); clips in other languages are outside what the model was validated on. By default the service turns transcription off (`TRIBE_TRANSCRIBE=false`, see `service/src/neuralfeed/tribe_compat.py`), so the model's text pathway receives no words and predictions come from the audio and video streams only. Turning it on requires `uvx` and network access at request time.
-- **Inputs.** `audiovisual` uses the video and audio streams; `audio` uses the soundtrack only. The modality is returned with every result because it changes the sensory composite (section 4.2).
+That restraint follows the evidence:
 
-## 2. What it does not show
+- The link between heavy media multitasking and attention is **correlational and replicates poorly**. Ophir et al. (2009) reported that heavy media multitaskers did worse on task switching; the Wiradhany and Nieuwenstein (2017) meta-analysis found a small pooled effect (d ≈ 0.17) with signs of publication bias, and a field study by Lin et al. (2024) found no effect. None of this supports a per-person score of cognitive harm.
+- NeuralFeed 2 predicted an _average_ brain response to clips with TRIBE v2. That model did no better than simple motion and loudness baselines at tracking viewer behaviour, so it is no longer part of the product (D17, D30). Its documented research service remains in [`service/`](../service/); the 2.0.0 methodology is in this file's git history.
 
-### Reverse inference
+Wording follows from this (D31): numbers describe what you did ("you scrolled", "on screen"), never states ("addicted", "healthy"). Comparisons are against your own past only, with no norms, ranks or percentiles, and up or down is never shown as good or bad (D20).
 
-A brain region being active during a task does not tell you which mental process is running: most regions take part in many processes (Poldrack 2006). Reading "salience network up, therefore the clip grabbed attention" is reverse inference, and here it is doubly indirect, because the activity itself is a model prediction. NeuralFeed therefore names networks by their atlas labels and reports magnitudes and ratios. It does not translate them into feelings, cravings, focus or wellbeing.
+## 2. From events to daily rollups
 
-### Behaviour
+### Raw records
 
-The best available test of whether TRIBE's predicted signal tracks viewer behaviour is negative. [arXiv 2607.01400](https://arxiv.org/abs/2607.01400) correlated TRIBE predictions with YouTube "most replayed" moments and found no relationship (partial r = +0.058, p = 0.23, BF01 = 3.2), and TRIBE did no better than simple loudness or motion baselines. A pre-registered pilot ([tribe-social](https://github.com/rippere/tribe-social)) also failed its own gate (r = 0.26, p = 0.23, n = 24).
+| Record     | Holds                                                                                                                             | Kept    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Visit      | A registrable domain (or a desktop app category), the site category, ordered **mode segments**, a word-count bucket and a topic   | 30 days |
+| Impression | A focal visit of at least 1 s to one feed item: its dwell, platform, **source** for that visit, and whether "see more" was opened | 30 days |
+| Session    | Contiguous feed activity on one platform, with its length, impressions and **fast passes** (focal visits under 1 s)               | 30 days |
+| Item       | A post's platform, format, source when first seen, topic and author handle; never its text                                        | 30 days |
 
-### The motion and loudness confound
+Every attended second belongs to exactly one mode segment and, on a feed, to at most one focal item (D21, D33). A second is _attended_ when the tab is visible, the window focused, and there was input in the last 60 s or a video is playing. Segment lengths are therefore attended time, and the sum of mode time can never exceed wall-clock time.
 
-Visual cortex responds to visual change and auditory-adjacent cortex to sound energy, so a clip with fast cuts and loud audio will drive the sensory networks in the prediction almost by construction. **Sensory share may largely be a proxy for on-screen motion and audio loudness.** [`docs/evals.md`](evals.md) defines a baseline eval that reports how much of sensory share those two simple features explain. Until it has run on a real clip set, treat sensory share as "how sensory-driven the model's prediction is", not as anything beyond that.
+### Days
 
-### What NeuralFeed deliberately avoids
+A feed day runs from **04:00 to 04:00 local time** (`dayKey`), so a late night counts with the evening before. Day boundaries are computed on the local wall clock, so daylight-saving changes never move them: a spring-forward day is 23 hours long and a fall-back day 25. The background splits sessions and visits at `dayStart`, so every record belongs to one day.
 
-Earlier versions of this project reported a "brain rot" score, a "reward" channel and a health score. Those were removed in scoring 2.0.0 because:
+### Rollups
 
-- reward, dopamine and addiction are subcortical or neurochemical constructs the cortical output cannot see;
-- a single good/bad score is reverse inference stacked on a signal that does not predict behaviour;
-- absolute TRIBE values are not calibrated across clips, so a fixed 0-10 scale implied precision that does not exist.
+`buildDailyRollups(day, records, settings)` folds one day's raw records into one rollup per **scope**: each of the six feed platforms, `web` (every other site) and `desktop` (the companion app). Rollups hold sums, histograms and lists only, never medians or finished metrics (D29), so totals over any days and scopes are a sum (`sumRollups`). The sum is commutative, and associative as long as the creators involved fit under the 50-creator cap; property tests check both laws. The current day is rebuilt from raw data; closed days are frozen.
 
-## 3. From vertices to networks
+| Field                     | Definition                                                                                                                                                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attendedMs`              | Total length of the scope's mode segments. Equals the sum of `msByMode`, of `msByHour` and of `msByCategory`.                                                                                                                                                                          |
+| `msByMode`                | Attended time per mode: create, deep read, learn, scroll, watch, communicate, other.                                                                                                                                                                                                   |
+| `msByCategory`            | Attended time per site or app category.                                                                                                                                                                                                                                                |
+| `msByHour`                | Attended time per local hour, cut on the local clock (DST-safe).                                                                                                                                                                                                                       |
+| `afterBedtimeMs`          | Attended time between your bedtime (default 23:00) and the 04:00 rollover. A bedtime after midnight, such as 01:00, gives 01:00–04:00. Bedtimes must fall between 18:00 and 03:59; anything from 04:00 to 17:59 is refused, because the window would cover the working day or nothing. |
+| `itemsSeen`               | Impressions plus fast passes: every item that held focus.                                                                                                                                                                                                                              |
+| `impressions`             | Focal visits of at least 1 s.                                                                                                                                                                                                                                                          |
+| `quickSkips`              | Items seen for less than 3 s, fast passes included.                                                                                                                                                                                                                                    |
+| `dwellHistogram`          | Items seen per dwell bucket, edges 0, 1, 2, 3, 5, 10, 20, 30, 60, 120 and 300 s. Sums to `itemsSeen`.                                                                                                                                                                                  |
+| `msBySource`              | Impression dwell by who put the post there that time: followed, suggested, sponsored, searched or unknown.                                                                                                                                                                             |
+| `msByTopic`, `msByFormat` | Impression dwell by topic (24 topics plus unclassified) and by format.                                                                                                                                                                                                                 |
+| `creatorMs`               | Impression dwell per creator, keyed by a 53-bit hash of platform and handle, top 50 per day. Raw handles are never in rollups.                                                                                                                                                         |
+| `sessionMs`               | Length of each session that started this day, longest first.                                                                                                                                                                                                                           |
+| `switches`                | Changes of site or mode between neighbouring segments less than 5 minutes apart, counted in the scope switched to.                                                                                                                                                                     |
+| `focusBlocks`             | Length of each focus block (below), in the scope where it started.                                                                                                                                                                                                                     |
 
-Vertices are grouped with the Schaefer 2018 atlas, 200 parcels in the 7-network solution (Schaefer et al. 2018). The labels come from the native fsaverage5 annotation files published by the CBIG lab, so every vertex carries the parcel the authors assigned to it on that mesh, with no volume-to-surface projection. They ship with the package (`service/src/neuralfeed/data/`, 10 KB) and tests check them against the published parcel counts. The 8.5% of vertices on the medial wall carry no parcel and are ignored.
+**No instant counts twice.** When two tabs report the same moment, the earlier segment keeps it. Desktop time shown while a browser visit idled is kept as attended time but never counts as a switch.
 
-| Network (API name) | Schaefer label |
-|---|---|
-| `visual` | Vis |
-| `somatomotor` | SomMot |
-| `dorsal_attention` | DorsAttn |
-| `salience` | SalVentAttn (salience / ventral attention) |
-| `limbic` | Limbic |
-| `control` | Cont (frontoparietal control) |
-| `default_mode` | Default |
+**Desktop time.** The companion reports the frontmost app's category and mode. Where the browser reports attended time, desktop time is trimmed, because the browser knows that time in more detail. The companion sees only which app is in front, so a desktop mode is the default for that app (an IDE is creating, a PDF reader is deep reading), not a measurement of what you did in it.
 
-The 7-network solution has no separate auditory or language network; auditory cortex falls mostly in the somatomotor network.
+### Sessions
 
-For each network *N*, its timeseries is the mean prediction over its vertices:
+`sessionise` groups focal visits per platform: a visit continues a session when it starts less than **5 minutes** after the session's last activity, on the same feed day. Five minutes bridges a short look elsewhere without merging a morning and a lunchtime scroll. A session's length is the sum of its focal dwell, capped at its wall-clock span, so time between posts is not counted.
 
-```text
-N(t) = mean over v in N of preds[t, v]
-```
+### Focus blocks
 
-## 4. Quantities
+A focus block is **25 minutes or more of one active mode** (creating, deep reading or learning), in which every break from that mode, idle or elsewhere, is **shorter than 60 seconds** (D39). Twenty-five minutes is the familiar work interval and long enough to exclude ordinary bursts; 60 seconds lets you glance at a message without ending the block. A long video is not a focus block. Blocks are found left to right and the scan resumes after each block, so blocks never overlap. Only the time in the block's own mode counts towards its length.
 
-Notation: `rms(x) = sqrt(mean(x²))`, `std(x)` is the population standard deviation over time, and
+### Switches
 
-```text
-share(a, b) = max(a, 0) / (max(a, 0) + max(b, 0))      ∈ [0, 1], and 0 when both are 0
-```
+A switch is a change of site or mode that holds. Neighbouring attended time on one site in one mode forms a stretch, and a stretch counts as a switch when it lasts at least **30 seconds** (`SWITCH_MIN_DWELL_MS`) and differs from the last stretch that did. A glance at a message and straight back is therefore no switch at all, and a burst of flicker cannot inflate the count. A change after a pause of 5 minutes or more is a fresh start, not a switch. Tab changes within one site in the same mode are not visible and are not counted.
 
-Before anything but the reported magnitudes is computed, all seven network series are divided by one common scale (their largest absolute value). Every ratio below is therefore exactly scale-free: multiplying the whole prediction by any positive factor changes `networks` by that factor and nothing else, and very large inputs cannot overflow. A test checks this from 1e-9 to 1e150.
+## 3. The numbers
 
-### 4.1 Network magnitudes and sensory share
+Each metric returns `null` when its window does not hold the data it needs, and the UI then shows no number rather than zero.
 
-`networks[N] = rms(N(t))` for each of the seven networks.
+### Headline
 
-```text
-sensory_share = (rms(visual) + rms(somatomotor)) / Σ over the seven networks of rms(N)
-```
+| Number            | Definition shown in the UI                                                                                | Formula                                                                 | Null when                                        |
+| ----------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------ |
+| Active share      | Share of your time on screen spent writing, deep reading or learning.                                     | (create + deep read + learn) / all mode time                            | no attended time                                 |
+| Focus blocks      | Stretches of 25 minutes or more of writing, deep reading or learning, with no break longer than a minute. | count of focus blocks                                                   | no attended time                                 |
+| Switches per hour | Changes of site or activity per hour on screen.                                                           | switches / attended hours                                               | under 15 min attended, where a rate is too noisy |
+| Chosen for you    | Share of your feed time spent on posts you didn't follow or search for (suggested or sponsored).          | (suggested + sponsored) / (followed + suggested + sponsored + searched) | no feed time with a known source                 |
+| After bedtime     | Minutes on feed sites after the bedtime you set, until 04:00.                                             | sum of `afterBedtimeMs` over feed scopes                                | no data at all                                   |
 
-Sensory share is the headline number. It is the most literal quantity available: the fraction of predicted network magnitude that sits in the two sensory networks. It needs no reverse inference, and section 2 states its main confound.
+Unknown sources are **left out of the chosen-for-you denominator**, not counted as either side: a page the adapter could not read says nothing about who chose it.
 
-### 4.2 Composites
+### Feeds drill-down
 
-```text
-control(t) = 0.65 · control_net(t) + 0.35 · dorsal_attention(t)
-sensory(t) = 0.70 · visual(t) + 0.30 · somatomotor(t)      (audiovisual)
-sensory(t) = 0.20 · visual(t) + 0.80 · somatomotor(t)      (audio)
-cognitive_var = std(control) + 0.5 · std(default_mode)
-```
+| Number               | Definition shown in the UI                               | Formula                              | Null when                                 |
+| -------------------- | -------------------------------------------------------- | ------------------------------------ | ----------------------------------------- |
+| Feed time            | Minutes a feed post was on screen while you were active. | sum of `msBySource` over feed scopes | no data at all (a day with no feeds is 0) |
+| Quick skips          | Share of posts you moved past within 3 seconds.          | quickSkips / itemsSeen               | no items seen                             |
+| Longest feed session | Your longest continuous time in one feed.                | max of `sessionMs` over feed scopes  | no sessions                               |
 
-The weights are design choices carried over from scoring 1.x, not fitted coefficients. Audio-only input leans on somatomotor cortex because the visual stream is absent.
+Three seconds is about the time needed to take in a short post; moving on sooner is a skip. Fast passes under 1 s are in both the count and the denominator, so the share is not inflated by leaving them out.
 
-### 4.3 The five metrics
+## 4. Comparisons
 
-All five lie in [0, 1]. Their names describe the arithmetic, not a mental state.
+- **Week over week** (`weekOverWeek`): change and relative change for each number. Relative change is undefined when last week was 0.
+- **Weeks compare like with like.** Only this week's closed days count: today is left out until it ends, and until one day of the week has closed the Week readout shows totals and no comparison. Each number is the mean of its daily values, so feed time, focus blocks and after-bedtime time are per day and the longest feed session is the mean of each day's longest. Earlier weeks contribute the same weekdays only: on a Thursday, Monday to Wednesday of each earlier week.
+- **Today is not compared while it runs.** Every number builds up through the day in its own rhythm (work in the morning, feeds in the evening), and rollups keep only attended time per hour, not modes or sources per hour, so a morning cannot be compared fairly with whole days. `todayReadout` gives a live summary instead; once the day closes, `dayReadout` compares it with earlier whole days on every number.
+- **Which numbers moved most.** Each number gets a robust z-score against its own history: for a closed day, the earlier days once at least **7** have data; for Week, the matching weekdays of up to the last **4 weeks**, as daily values, once at least **14** such days exist across at least two earlier weeks (a z-score over four weekly values would rest on too little).
 
-| Metric | Formula | What it compares |
-|---|---|---|
-| `dmn_control_correlation` | `|corr(default_mode, control)|` (0 if either signal is flat or shorter than 2 steps) | how tightly the default-mode and control composites move together, in either direction |
-| `control_vs_sensory` | `share(rms(control), rms(sensory))` | control composite magnitude against the sensory composite |
-| `dmn_control_balance` | `1 − |rms(default_mode) − rms(control)| / (rms(default_mode) + rms(control))` | whether default-mode and control magnitudes are similar |
-| `cognitive_variability_share` | `share(cognitive_var, std(sensory))` | how much of the variability over time sits in control and default-mode rather than sensory networks |
-| `salience_vs_control` | `share(rms(salience) + 0.5·std(salience), rms(control) + 0.5·std(control))` | salience/ventral-attention network against the control composite |
+  `z = (value − median) / max(1.4826 × MAD, 0.05 × |median|)`, clamped to ±10.
 
-Scoring 1.x also reported `sensory_dominance` and `fragmentation`; they were exact complements of `control_vs_sensory` and `cognitive_variability_share` (they summed to 1) and carried no extra information, so 2.0.0 drops them. `coordination`, `dynamism`, `balance` and `salience_capture` were renamed because those words describe a viewer, which the method cannot support.
+  The median and MAD resist the odd unusual day. 1.4826 × MAD estimates a standard deviation for normal data. The 5% floor keeps a flat history from turning tiny changes into huge scores. The score is scale-free, so changing units (minutes or milliseconds) never changes the ranking; a property test checks this. Before its 14 days exist, the week readout ranks by plain relative change against the same days of last week and says "than last week", never "than usual". The z-score is used **only to choose what the sentence mentions**; it is never shown as a number.
 
-### 4.4 Profile
+- A number is mentioned only if |z| ≥ 1 (or a relative change of at least 10% before z-scores apply), **and** it changed by a material amount: 5 minutes, 5 percentage points, half a focus block, or 1 switch per hour. At most two numbers are mentioned.
 
-The three composite magnitudes `rms(sensory)`, `rms(control)` and `rms(default_mode)` are ranked. If the largest is at least 1.15 times the second, the profile is `sensory_led`, `control_led` or `default_mode_led`; otherwise (including an all-zero prediction) it is `balanced`. The 1.15 margin is a heuristic chosen so that near-ties are not given a label.
+## 5. The readout
 
-### 4.5 Timeseries
+`todayReadout`, `dayReadout` and `weekReadout` return one deterministic sentence and the movers behind it:
 
-`timeseries.series[N]` is `N(t)` z-scored over the clip and clipped to ±10; a flat series becomes zeros. `timeseries.step_s` is the spacing between predictions in seconds, as reported by the backend.
+| State      | When                          | Example                                                                                        |
+| ---------- | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| Empty      | nothing recorded              | "Nothing recorded yet today."                                                                  |
+| First week | not enough history            | "This week so far: 34 h 6 min on screen, 44% of it active. Comparisons start next week."       |
+| Steady     | nothing passed the thresholds | "Much like usual: 5 h on screen, 60% of it active."                                            |
+| Moved      | one or two movers             | "More of that day was active than usual: 3 h of writing and deep reading, and fewer switches." |
 
-### 4.6 Input validation
+The lead number may carry a detail: the active or passive modes behind an active-share change, the format that holds at least half of the feed time behind a chosen-for-you change, or feed time per day. Every pairing of numbers and directions is tested to read as one sentence with no judgement words.
 
-Scoring rejects, with a clear error, predictions that are not 2-D, have no time steps, have a vertex count different from the atlas, or contain NaN or infinite values. It never pads or truncates.
+## 6. Goals
 
-## 5. Why the interface is relative to your own baseline
+Goals are opt-in and evaluated on one day's rollups (`evaluateGoal`):
 
-Absolute TRIBE outputs are not calibrated across clips or content types: there is no population norm that says a sensory share of 0.4 is "high". What is meaningful, if anything, is change against a stable reference. The extension therefore shows a clip's sensory share as a percentage difference from the median of the user's last 50 clips ("+18% vs your usual") and shows "Calibrating" until 10 clips exist. The comparison is between clips the user chose to watch, scored by the same model; it says nothing about the user.
+| Goal                 | Value                                                 | Met when                              |
+| -------------------- | ----------------------------------------------------- | ------------------------------------- |
+| Budget               | attended minutes on a platform, or in a site category | at or under the daily limit           |
+| Chosen-for-you cap   | chosen-for-you share                                  | at or under the cap                   |
+| Scroll-share cap     | scroll time / attended time                           | at or under the cap                   |
+| Active-share minimum | active share                                          | at or above the minimum               |
+| Bedtime              | feed minutes after bedtime                            | at or under the allowance (default 0) |
 
-## 6. Versioning policy
+Share goals wait until their denominator holds **10 minutes**, so the first few posts of a day cannot trip a cap. `goalCrossings` reports a goal the moment it goes over or is reached, at most once per goal per day however often progress crosses back and forth (the caller passes back what it already announced today), which is what nudges use; nudges ask rather than scold (D32).
 
-`SCORING_VERSION` follows semantic versioning and ships in every response.
+`suggestGoal` proposes at most one goal from a week with at least 3 days of data, first match wins:
 
-- **Patch:** refactors and fixes that change no output beyond floating-point noise (≤ 1e-6).
-- **Minor:** new output fields; existing fields keep their meaning and values.
-- **Major:** any change to an existing number or its meaning (a weight, a formula, the atlas, the profile rule).
+1. Chosen for you at 60% or more, with 20 min of feed time a day: a cap 5 points lower, on a 5% step.
+2. 15 min or more a day after bedtime: an allowance of half that, on a 5-minute step.
+3. A platform at 45 min or more a day: a budget of 80% of it, on a 15-minute step (at least 15 min).
+4. An active share under 30%, with an hour a day on screen: a floor 5 points higher.
 
-Regression tests pin the full output of five seeded inputs at tolerance 1e-6 together with the version they were recorded under; changing an output without bumping the version fails CI (see [`docs/evals.md`](evals.md)). Results with different major versions must not be compared; the extension stores the version with each result.
+Each suggestion comes with a neutral reason about last week, never a judgement.
 
-## 7. Known limitations
+## 7. Limits
 
-- Group-average cortical prediction only; no individual differences and no subcortex.
-- The signal has not been shown to predict viewing behaviour, and sensory share is likely confounded by motion and loudness.
-- Composite weights and the profile margin are heuristic, not fitted.
-- Schaefer-7 has no auditory or language network; the volume-to-surface projection blurs parcel borders.
-- Non-English speech is outside the model's validated range.
-- TRIBE v2 is licensed CC BY-NC 4.0, so deployments that run it must be non-commercial.
-
-## References
-
-- d'Ascoli S. et al. 2026. TRIBE v2. [arXiv 2605.04326](https://arxiv.org/abs/2605.04326); model card: https://huggingface.co/facebook/tribev2
-- [arXiv 2607.01400](https://arxiv.org/abs/2607.01400). TRIBE predictions versus YouTube "most replayed" moments, with loudness and motion baselines.
-- tribe-social pre-registered pilot: https://github.com/rippere/tribe-social
-- Schaefer A. et al. 2018. Local-global parcellation of the human cerebral cortex from intrinsic functional connectivity MRI. *Cerebral Cortex*. https://pubmed.ncbi.nlm.nih.gov/28981612/
-- Yeo B.T.T. et al. 2011. The organization of the human cerebral cortex estimated by intrinsic functional connectivity. *J Neurophysiol*. https://pubmed.ncbi.nlm.nih.gov/21653723/
-- Poldrack R.A. 2006. Can cognitive processes be inferred from neuroimaging data? *Trends Cogn Sci*. https://pubmed.ncbi.nlm.nih.gov/16406760/
-- Fox M.D. et al. 2005. The human brain is intrinsically organized into dynamic, anticorrelated functional networks. *PNAS*. https://pubmed.ncbi.nlm.nih.gov/15976020/
-- Menon V. 2023. 20 years of the default mode network. *Neuron*. https://pubmed.ncbi.nlm.nih.gov/37167968/
-- Seeley W.W. et al. 2007. Dissociable intrinsic connectivity networks for salience processing and executive control. *J Neurosci*. https://pubmed.ncbi.nlm.nih.gov/17329432/
-- Schaefer 2018 fsaverage5 annotation files (CBIG, MIT License): https://github.com/ThomasYeoLab/CBIG/tree/master/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/FreeSurfer5.3/fsaverage5/label
+- **On screen, not seen.** Attended time means a visible, focused tab with recent input or playing video. It cannot tell whether you were looking.
+- **Modes are inferred.** Writing is keystrokes in an editable field; deep reading is a long page read at a reading pace; learning is a site category. A long chat in a doc editor counts as writing, and a skimmed article that holds focus may count as reading.
+- **Categories come from lists.** Site and app categories come from bundled lists and page signals, and some sites do several things.
+- **Sources come from the page.** If a platform changes its labels, more time becomes `unknown` and drops out of chosen for you until the adapter is updated.
+- **Creator mix is approximate over weeks,** because each day keeps its top 50 creators only.
+- **Switches miss tab changes within a site** in the same mode.
+- **Desktop modes are defaults per app.**
+- **Your own baseline only.** There are no population norms, so a number says how this week compares with your recent weeks, not whether it is typical.
+- **Behaviour, not outcomes.** None of these numbers measures learning, wellbeing or attention. They describe how time was spent.
