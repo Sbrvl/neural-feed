@@ -4,7 +4,12 @@ updates:
     directory: /
     schedule: { interval: weekly }
     groups: { actions: { patterns: ["*"] } }
+  # One pnpm workspace and lockfile at the root covers every TypeScript package.
   - package-ecosystem: npm
-    directory: /extension
+    directory: /
     schedule: { interval: weekly }
     groups: { npm: { patterns: ["*"] } }
+  - package-ecosystem: cargo
+    directory: /desktop
+    schedule: { interval: weekly }
+    groups: { cargo: { patterns: ["*"] } }

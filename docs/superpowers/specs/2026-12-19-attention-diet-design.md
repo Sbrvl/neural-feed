@@ -125,7 +125,7 @@ extension/src/
   background/  ingest, platforms (permissions + registerContentScripts), goals, nudges, report, alarms
   classifier/  embed, classify, model assets, centroids
   entrypoints/ wiring only: background, content, popup, dashboard, onboarding
-service/       TRIBE v2 FastAPI service, a standalone research tool (D30)
+service/       TRIBE v2 FastAPI service, a standalone research tool (D30; removed in D48)
 site/          one static landing page
 ```
 

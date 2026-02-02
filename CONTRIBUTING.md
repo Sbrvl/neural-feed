@@ -6,24 +6,39 @@ Thanks for helping. Please open an issue to discuss anything larger than a small
 
 | Path | What | Toolchain |
 |---|---|---|
-| `extension/` | Chrome MV3 extension (WXT, TypeScript, React) | Node 22, pnpm workspace; checks from the root: `pnpm install && pnpm lint && pnpm typecheck && pnpm test` |
-| `packages/core/` | `@neuralfeed/core`: the pure scoring core, shared by the extension and the Mac app | Same as `extension/` |
+| `extension/` | Chrome MV3 extension (WXT, TypeScript, React) | Node 22 or later, pnpm 11 workspace |
+| `packages/core/` | `@neuralfeed/core`: the pure scoring core, shared by the extension and the Mac app | Same |
+| `ui/` | `@neuralfeed/ui`: design system and screens used by both apps | Same |
+| `desktop/` | The Mac app: Rust core (`desktop/core`) and Tauri 2 shell (`desktop/app`) | Rust 1.85 or later, Xcode Command Line Tools |
+| `scripts/` | Build-time tools for the topic model and the category lists | Same as `extension/` |
 | `docs/` | Architecture, methodology, decisions | Markdown |
+
+## Checks
+
+GitHub Actions runs these checks on every pull request. Run them locally before you open one, so CI passes the first time.
+
+```sh
+pnpm install
+pnpm lint && pnpm typecheck && pnpm test
+```
+
+If you touched `desktop/`, also run the Rust checks, and if you touched the bridge or `desktop/core/src/native.rs`, the contract test. Both commands are in the README under [Checks](README.md#checks). For UI changes, run the end-to-end tests (`cd extension && pnpm e2e`).
 
 ## Workflow
 
-1. Branch from `main`: `feat/…`, `fix/…`, `docs/…`, `chore/…`.
+1. Branch from `main`: `feat/…`, `fix/…`, `docs/…`, `chore/…`. `main` is protected and changes land through pull requests.
 2. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat(extension): add a feature block`).
-3. Keep pull requests small and focused. Describe the why, include a test plan, and add screenshots for UI changes.
-4. CI must be green.
+3. Keep pull requests small and focused. Describe the why, include a test plan, and add screenshots for UI changes (synthetic data only).
 
 ## Quality bar
 
-- Types everywhere: TypeScript `strict`.
+- Types everywhere: TypeScript `strict`; Rust passes `clippy -D warnings`.
 - No dead or commented-out code, no TODO without a linked issue, no silently swallowed errors.
 - New logic comes with a test. A change to scoring output must update `docs/methodology.md` and the scoring tests.
-- Never commit secrets. Local values go in `.env`, which git ignores.
+- A product or technical decision with real alternatives gets an entry in `docs/decisions.md`.
+- No network calls. NeuralFeed keeps everything on the device (see `docs/privacy.md`).
+- Never commit secrets. Local values go in `.env`, which git ignores; the pre-commit config runs gitleaks.
 
-## Science
+## Wording
 
-NeuralFeed reports model estimates, not measurements. Wording in the UI and docs must not claim to read an individual's brain, diagnose anything, or infer mental states such as "reward" from cortical activity. See `docs/decisions.md` (D1, D15).
+NeuralFeed measures behaviour on screen, never the brain, and compares you only with your own past. Wording in the UI and docs must not diagnose anything or claim to know a person's mental state. See `docs/decisions.md` (D17) and the wording rules in `docs/design/system.md`.
