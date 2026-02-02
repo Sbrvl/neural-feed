@@ -203,3 +203,31 @@ Screens: `design/prototype/screenshots/round-12` (local, 168 shots). The committ
 15. **Today's Focus tile** (see 1).
 
 Also: in Day by hour, empty hours after bedtime are filled cells in the chart's band tint; reminders wrap at 390; no axis labels overlap on any 390 route (checked on 15 routes).
+
+## Round 13 (sixth independent critique: 4 screens failed, plus ranked extras)
+
+Screens: `design/prototype/screenshots/round-13` (local). The committed set is 46 lossless WebP files in `design/prototype/screenshots/key` (the 42 re-shot, plus Sites and Then and now at 390, the dark menu bar panel and the portrait share card).
+
+**Fails**
+
+1. **Menu bar panel.** 16 px inside on both sides in every state and theme, measured: nothing in any of the three panels comes nearer the edge than 16 px (menu rows highlight 8 px in, their text sits at 16). The one-line split had pushed past the edge; the panel now has a `minmax(0, 1fr)` column. Every `#/mac` board takes the Mac layer, so Start timer is system blue in the focus and paused panels too.
+2. **Hours.** The peak reads "132 min" and a dashed 60 min line gives the bars a scale.
+3. **Sessions at 390** are stacked rows: feed and length, then chosen for you and the intention, then the day and time.
+4. **Sites at 390.** The bar under each domain is scaled to its time against the longest site and coloured by mode mix. On wide screens the fixed-width column is headed "Mode mix", beside its own Time column.
+
+**The 390 check.** `scripts/screenshots.mjs` now checks every 390 px screen after its shot: the page scrolling sideways, a box past the viewport, a strip that scrolls sideways, and text wider than its box. It lists what it finds and exits 1. Its first run found the first-week "Comparisons start Monday" spilling out of four tiles (now wraps), and Settings' section links scrolling off the edge (now wrap onto two lines); Then and now is stacked, one measure per row with each week labelled. The final run: nothing overflows.
+
+**Ranked extras**
+
+- **Light palette.** Watch is a violet (#5f279e), not a near-black hole; Other is a neutral grey (#595854), not a red-brown beside Scroll. `palette-check` still passes: 3:1 on the surface and paper fill, minimum CIEDE2000 12.7 in all four visions.
+- **Mac past weeks** are the Mac's own, derived from Chrome's by this week's difference. *Rule:* `check:data` fails if any Mac week-before, trend or first-week figure equals Chrome's.
+- **Merged focus block** (Xcode then figma.com) is badged once, on its latest row: "Focus block · 1 h 55 min". Badges come from the merged timeline, so there are as many as the tile counts.
+- **Tile footer.** One convention on web and Mac: the change under the figure with what it compares with on its own line, then the days or a note at the foot. This week's tiles use deltas ("vs Mon to Sat last week") instead of grey notes.
+- **Tile titles.** All four Week tiles link to a drill-down (Switches per hour to Focus blocks, which gains a Switches tile). Inside the Mac window those links stay in the window.
+- **Formats** round by largest remainder; both weeks total 100%. *Rule:* `check:data` fails otherwise.
+- **Limits track** names its ticks, Nudge and Limit.
+- **Today's key** reads "Grey: typical day · Dotted: bedtime 23:00"; what the grey is and how to drag out a stretch sit behind the info button. At the Mac's 1100 px window the key is now one line, not two columns.
+- **Block page** says "Your choice in 5 s", then "Your choice."; the board shows the pause and the open state.
+- **Share card.** The longest block has an outlined key beside its label, not a leader line through four rows.
+- **Mac sidebar** shows the menu bar glyph (solid segments and a dot), not a thin ring that read as a spinner.
+- **Mac icon at 16 px** is the feed mark alone on whole pixels; 32 px keeps the simplified ring.
