@@ -344,6 +344,37 @@ describe('ingest pipeline', () => {
     expect(await db.count('visits')).toBe(0);
   });
 
+  it('classifies item text and page samples in memory, storing only the topic and model', async () => {
+    grant('https://*/*', 'https://www.youtube.com/*');
+    await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, scope: 'browser' });
+    const ingest = createIngest(deps);
+    const t = NOW - 60_000;
+    await ingest(batch('youtube', [page(t), item('a', t, 'zebra-item-text')]), sender(YOUTUBE));
+    await ingest(
+      batch('web', [
+        activity('example.org', [seg('deep_read', t, 1_000)], {
+          textSample: 'zebra-page-sample',
+          categoryHint: 'longform',
+          wordCount: 900,
+        }),
+      ]),
+      sender('https://blog.example.org/'),
+    );
+    expect(deps.classifier.classify).toHaveBeenCalledWith('zebra-item-text');
+    expect(deps.classifier.classify).toHaveBeenCalledWith('zebra-page-sample');
+    const stores = ['items', 'impressions', 'sessions', 'visits', 'daily', 'batches'] as const;
+    const dump = JSON.stringify(await Promise.all(stores.map((s) => db.getAll(s))));
+    expect(dump).not.toContain('zebra');
+    expect(await db.get('items', 'youtube:a')).toMatchObject({
+      topic: 'technology',
+      topicModel: 'm1',
+    });
+    expect((await db.getAll('visits'))[0]).toMatchObject({
+      domain: 'example.org',
+      topic: 'technology',
+    });
+  });
+
   it('never stores a banking site the bundled lists name, and stores other web visits', async () => {
     grant('https://*/*');
     await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, scope: 'browser' });

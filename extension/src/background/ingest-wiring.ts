@@ -1,15 +1,10 @@
-import { UNCLASSIFIED } from '../core/taxonomy';
+import { createPackagedTopicClassifier } from '../classifier';
 import { onMessage } from '../protocol';
 import type { Database } from '../storage/db';
 import type { RollupRefresher } from '../storage/repo';
 import { bundledCategories } from './categories';
-import { createIngest, type TopicClassifier } from './ingest';
+import { createIngest } from './ingest';
 import { watchPlatforms } from './platforms';
-
-/** Until the classifier lands (D26), every text is unclassified. */
-const unclassified: TopicClassifier = {
-  classify: () => Promise.resolve({ topic: UNCLASSIFIED, model: 'none' }),
-};
 
 /**
  * Until the rollup maths lands in core (#26), raw events are stored and rollups wait for a
@@ -24,7 +19,8 @@ const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function startTracking(db: Promise<Database>): void {
   const ingest = createIngest({
     db,
-    classifier: unclassified,
+    // Loads the bundled model on the first text; text is classified in memory and dropped.
+    classifier: createPackagedTopicClassifier(),
     categories: bundledCategories,
     refreshRollups: rollupsPending,
     newId: () => crypto.randomUUID(),
