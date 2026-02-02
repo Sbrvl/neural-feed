@@ -211,6 +211,7 @@ pub fn set_browser_config(
     recorder: State<'_, Arc<Recorder>>,
     config: BrowserConfig,
 ) -> AppResult<i64> {
+    config.validate()?;
     Ok(recorder.store.lock()?.set_browser_config(&config)?)
 }
 
