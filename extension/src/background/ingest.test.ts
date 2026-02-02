@@ -5,7 +5,7 @@ import { ingest } from './ingest';
 describe('ingest', () => {
   it('accepts a valid batch and counts its events', () => {
     const batch = {
-      platform: 'youtube',
+      scope: 'youtube',
       sentAt: 2_000,
       events: [
         { type: 'page', state: 'feed', surfaceSource: 'suggested', at: 1_000 },
@@ -16,7 +16,7 @@ describe('ingest', () => {
   });
 
   it('rejects anything else', () => {
-    expect(() => ingest({ platform: 'youtube', sentAt: 0, events: [] })).toThrow(ZodError);
+    expect(() => ingest({ scope: 'youtube', sentAt: 0, events: [] })).toThrow(ZodError);
     expect(() => ingest('not a batch')).toThrow(ZodError);
   });
 });
