@@ -1,22 +1,18 @@
 import { useEffect } from 'react';
 import { useMediaQuery } from './media';
+import { applyTheme, THEME_CACHE_KEY, type ThemePreference } from './theme-boot';
 
-/** "system" follows prefers-color-scheme; light and dark override it. */
-export type ThemePreference = 'system' | 'light' | 'dark';
+export { applyTheme, type ThemePreference };
 
-/**
- * Sets the theme on the root element. Tokens use light-dark(), so this only sets data-theme
- * (and color-scheme follows from tokens.css).
- */
-export function applyTheme(preference: ThemePreference, root: HTMLElement): void {
-  if (preference === 'system') root.removeAttribute('data-theme');
-  else root.dataset.theme = preference;
-}
-
-/** Applies the preference to <html> while mounted. */
+/** Applies the preference to <html> while mounted, and caches it for the next page's boot. */
 export function useTheme(preference: ThemePreference): void {
   useEffect(() => {
     applyTheme(preference, document.documentElement);
+    try {
+      window.localStorage.setItem(THEME_CACHE_KEY, preference);
+    } catch (error) {
+      console.warn('NeuralFeed could not cache the theme', error);
+    }
   }, [preference]);
 }
 
