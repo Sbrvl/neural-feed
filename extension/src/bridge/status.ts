@@ -5,7 +5,7 @@ import { storage } from '@wxt-dev/storage';
  * read it without loading the connection code.
  */
 
-/** True while a connection to the Mac app is open and past `hello`. */
+/** True while the Mac app answers: set when a session gets past `hello`, cleared when one fails. */
 export const desktopConnected = storage.defineItem<boolean>('local:desktopConnected', {
   fallback: false,
 });
