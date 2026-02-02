@@ -40,7 +40,7 @@ const GROUPS: { title: string; items: [string, string, string][] }[] = [
       ['/mac/menubar', 'Menu bar panel', 'The ring, today, focus and pause from the menu bar'],
       ['/mac/notifications', 'Native notifications', 'Sent by NeuralFeed, even with Chrome closed'],
       ['/mac/icon', 'App icon', 'Concept on the macOS grid, light and dark, sizes, Dock'],
-      ['/mac/welcome/1', 'First run', 'Welcome, extension, connect, feeds, desktop, notifications'],
+      ['/mac/welcome/1', 'First run', 'Three steps: welcome and Chrome, what to record, what to be told'],
     ],
   },
   {
