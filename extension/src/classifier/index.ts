@@ -7,7 +7,7 @@ export type { TopicClassification, TopicClassifier } from './classifier';
 export const MODEL_PATHS = {
   model: '/models/topic-model.bin',
   tokenizer: '/models/topic-tokenizer.json',
-  centroids: '/models/topic-centroids.json',
+  head: '/models/topic-head.json',
 } as const;
 
 async function fetchPackaged(path: PublicPath): Promise<Response> {
@@ -18,12 +18,12 @@ async function fetchPackaged(path: PublicPath): Promise<Response> {
 }
 
 export async function loadPackagedAssets(): Promise<ClassifierAssets> {
-  const [model, tokenizer, centroids] = await Promise.all([
+  const [model, tokenizer, head] = await Promise.all([
     fetchPackaged(MODEL_PATHS.model).then((response) => response.arrayBuffer()),
     fetchPackaged(MODEL_PATHS.tokenizer).then((response) => response.json() as Promise<unknown>),
-    fetchPackaged(MODEL_PATHS.centroids).then((response) => response.json() as Promise<unknown>),
+    fetchPackaged(MODEL_PATHS.head).then((response) => response.json() as Promise<unknown>),
   ]);
-  return { model, tokenizer, centroids };
+  return { model, tokenizer, head };
 }
 
 /** Chrome's CLD language detector, available in the service worker. */
