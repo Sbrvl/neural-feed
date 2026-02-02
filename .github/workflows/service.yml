@@ -46,6 +46,10 @@ jobs:
             echo "::error::service/openapi.json is stale; run 'uv run python -m neuralfeed.openapi'"
             exit 1
           }
+      - name: Mock backend starts with runtime dependencies only
+        run: |
+          uv sync --locked --no-dev
+          BACKEND=mock uv run --no-sync python -c "from neuralfeed.main import build_app; build_app()"
 
   image:
     runs-on: ubuntu-latest

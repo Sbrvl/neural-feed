@@ -12,7 +12,8 @@ from neuralfeed.settings import Settings
 
 def build_backend(settings: Settings) -> InferenceBackend:
     if settings.backend == "tribe":
-        from neuralfeed.tribe import TribeBackend  # noqa: PLC0415 - needs the tribe extra
+        # Imported here so the mock backend runs without the tribe extra installed.
+        from neuralfeed.tribe import TribeBackend  # noqa: PLC0415
 
         return TribeBackend(settings.tribe_cache_dir, transcribe=settings.tribe_transcribe)
     return MockBackend()
