@@ -251,7 +251,8 @@ export function WeekStrips({
   const x = scaleLinear().domain([from, DAY_MINUTES]).range([labelW, w]);
   const step = w < 520 ? 480 : 240;
   const ticks = [];
-  for (let m = Math.ceil(from / step) * step; m <= DAY_MINUTES; m += step) ticks.push(m);
+  // From the first hour shown, so 08:00 keeps its tick on a phone too.
+  for (let m = from; m <= DAY_MINUTES; m += step) ticks.push(m);
   const top = callout ? 30 : 0;
   const h = top + days.length * (rowH + gap) + 16;
   const visible = days.map((spans) => spans.filter((s) => s.end > from));

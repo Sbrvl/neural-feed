@@ -448,6 +448,9 @@ function SessionsDrill() {
                   </td>
                   <td>
                     <PlatformName id={p.id} name={p.name} />
+                    <span className="sessions-meta-inline">
+                      {percent(s.chosen)} chosen for you · {s.intention ? intentionLabel(s.intention) : 'Not asked'}
+                    </span>
                   </td>
                   <td className="num clock col-hide-sm">
                     {s.start}–{s.end}

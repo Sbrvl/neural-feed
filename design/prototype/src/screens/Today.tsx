@@ -76,7 +76,7 @@ export function TodayView({ state }: { state?: string }) {
                       <span className="ghost-key" aria-hidden="true" /> Grey: your typical Saturday, from the last four.{' '}
                     </>
                   )}
-                  Drag across the strip, or Shift and the arrow keys, to read a stretch.
+                  <span className="hero-strip-hint-how">Drag across the strip, or Shift and the arrow keys, to read a stretch.</span>
                 </>
               )}
             </p>
