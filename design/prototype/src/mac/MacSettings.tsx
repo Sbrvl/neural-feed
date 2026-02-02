@@ -150,7 +150,7 @@ const PANE_VIEWS: Record<string, () => ReactNode> = {
         <Toggle label="Sunday readout" note="Your week, with one goal you could try." />
         <Toggle label="When a goal is met" />
       </Group>
-      <Group foot="Reminders and focus-timer alerts are set on the Focus page. Nothing is sent for a missed day.">
+      <Group foot="Reminders and focus-timer alerts are set on the Limits page. Nothing is sent for a missed day.">
         <Toggle label="Focus timer ended" />
       </Group>
     </>
