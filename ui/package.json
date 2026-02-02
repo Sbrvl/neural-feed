@@ -11,7 +11,10 @@
     ".": "./src/index.ts",
     "./theme-boot": "./src/theme-boot.ts",
     "./charts": "./src/charts/index.ts",
-    "./styles.css": "./src/styles/index.css"
+    "./dashboard": "./src/dashboard/index.ts",
+    "./screens/*": "./src/screens/*.tsx",
+    "./styles.css": "./src/styles/index.css",
+    "./dashboard.css": "./src/styles/dashboard.css"
   },
   "scripts": {
     "lint": "eslint . && prettier --check .",
