@@ -19,9 +19,9 @@
 //!   in the extension, stored only when `revision` is higher than the app's (last writer wins by
 //!   revision; on a tie the app's copy stays). The answer is the config that won.
 //! - `notify {id, title, body, route}` -> `notified {shown}`: a nudge for the app to post as a
-//!   native notification. It is queued; the app posts the queue each second, so `shown` says
-//!   whether the app is running. When it isn't, the extension shows the nudge in Chrome, and an
-//!   app starting within a minute posts it too.
+//!   native notification. While the app is running it is queued and the app posts the queue each
+//!   second (`shown: true`). Otherwise nothing is stored (`shown: false`) and the extension shows
+//!   the nudge in Chrome, so it is never shown twice.
 //!
 //! App to extension: after the extension has asked for the config once, any newer revision is
 //! pushed as an extra `config` message after the next response.
@@ -128,8 +128,8 @@ pub enum Response {
         revision: i64,
         store_id: String,
     },
-    /// `shown`: the app is running and posts it now. Otherwise it is queued for an app that is
-    /// starting, and the extension shows it itself.
+    /// `shown`: the app is running and posts it now. Otherwise nothing is stored and the extension
+    /// shows it itself.
     Notified {
         shown: bool,
     },
@@ -353,12 +353,13 @@ impl Session {
             }
             Request::Notify { notification } => {
                 check_notification(&notification)?;
-                // Queued either way: the app takes the queue each second, and one starting up
-                // takes what is under a minute old.
-                store.queue_notification(&notification, now)?;
-                Response::Notified {
-                    shown: (self.app_running)(),
+                // Without the app nothing is stored: the extension shows it in Chrome, and a nudge
+                // is never shown twice.
+                let shown = (self.app_running)();
+                if shown {
+                    store.queue_notification(&notification, now)?;
                 }
+                Response::Notified { shown }
             }
             Request::PutConfig { revision, .. } if revision < 1 => {
                 error(ErrorCode::Invalid, "a config revision starts at 1")
@@ -854,7 +855,7 @@ mod tests {
     }
 
     #[test]
-    fn a_notification_is_queued_and_says_whether_the_app_shows_it() {
+    fn a_notification_is_queued_only_while_the_app_runs() {
         let mut store = Store::open_in_memory().unwrap();
         let notify = json!({"type": "notify", "id": "n1", "title": "Bedtime",
                             "body": "Feeds after 23:00", "route": "today"});
@@ -868,9 +869,11 @@ mod tests {
             app_running: || false,
             ..Session::default()
         };
+        assert_eq!(store.take_notifications(0).unwrap().len(), 1);
+        // Without the app nothing is queued, so a later start can't show it a second time.
         let answer = stopped.handle(&mut store, notify.to_string().as_bytes(), 1_000);
         assert_eq!(answer, Response::Notified { shown: false });
-        assert_eq!(store.take_notifications(0).unwrap().len(), 1);
+        assert_eq!(store.take_notifications(0).unwrap(), vec![]);
 
         for bad in [
             json!({"type": "notify", "id": "", "title": "t", "body": "b", "route": "today"}),

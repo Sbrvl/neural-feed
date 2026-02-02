@@ -195,18 +195,23 @@ describe.skipIf(HOST === undefined)('the bridge with the real native host', () =
     expect(rules('1')).toEqual(['r1', 'r2', 'r3']);
     expect(await configSyncItem.getValue()).toMatchObject({ revision: 1, storeId: newStore });
 
-    // A nudge is queued for the app; without its window running, the caller shows it in Chrome.
+    // A nudge is queued only while the app runs; otherwise nothing is stored and the caller
+    // shows it in Chrome, so it never shows twice.
     const nudge = {
       id: 'n1',
       title: 'Bedtime',
       body: 'Feeds after 23:00',
       route: 'today',
     } as const;
-    await bridge.notify(nudge).catch((error: unknown) => {
-      expect(String(error)).toMatch(/not running/);
-    });
+    const shown = await bridge.notify(nudge).then(
+      () => true,
+      (error: unknown) => {
+        expect(String(error)).toMatch(/not running/);
+        return false;
+      },
+    );
     expect(sql('SELECT id, title, body, route FROM notifications')).toBe(
-      'n1|Bedtime|Feeds after 23:00|today',
+      shown ? 'n1|Bedtime|Feeds after 23:00|today' : '',
     );
 
     // One host process per session, each gone within seconds.

@@ -132,7 +132,7 @@ Version 1, documented in full in `desktop/core/src/native.rs`:
 | `summary {day, data}` | `stored` |
 | `config {sinceRevision?, storeId?}` | `config {revision, storeId, settings, siteRules, featureBlocks}` or `unchanged {revision, storeId}` |
 | `putConfig {revision, settings, siteRules, featureBlocks}` | `config {...}`: the config that won |
-| `notify {id, title, body, route}` | `notified {shown}`: queued for the app, which posts the queue each second; `shown` is false when the app isn't running, and the extension then shows the nudge in Chrome (an app starting within a minute posts it too) |
+| `notify {id, title, body, route}` | `notified {shown}`: while the app runs, queued for it to post within a second; otherwise `shown: false` with nothing stored, and the extension shows the nudge in Chrome, so it never shows twice |
 
 Every response carries `"v": 1`, and `hello` is answered whatever version it carries. A
 response over 1 MB (a large config) arrives as `chunk {index, count, data}` messages; join

@@ -19,7 +19,7 @@ use crate::notify;
 
 const TICK: Duration = Duration::from_secs(1);
 const PRUNE_EVERY_TICKS: u32 = 3_600;
-/// Queued notifications older than this are stale: the extension already showed them in Chrome.
+/// Queued notifications older than this are stale, as after the app hung; they are dropped.
 const NOTIFICATION_FRESH_MS: i64 = 60_000;
 
 /// Everything the recorder and the commands share.
