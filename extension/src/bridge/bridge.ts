@@ -181,9 +181,14 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
         { db: deps.db, rollups: deps.rollups, now: deps.now(), timeZone: await deps.timeZone() },
         events,
       );
-      // Acknowledged only once stored: an event lost on the way comes again.
-      if (ids.length > 0) await connection.request({ type: 'ack', ids });
-      if (events.length < MAX_PULL) return;
+      if (events.length < MAX_PULL || ids.length === 0) {
+        // Acknowledged only once stored: an event lost on the way comes again.
+        if (ids.length > 0) await connection.request({ type: 'ack', ids });
+        return;
+      }
+      const { count } = await connection.request({ type: 'ack', ids });
+      // An ack that didn't take would bring the same page back forever.
+      if (count < ids.length) return;
     }
   }
 

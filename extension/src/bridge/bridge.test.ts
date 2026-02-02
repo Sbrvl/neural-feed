@@ -16,6 +16,7 @@ import {
 } from './bridge';
 import { configSyncItem } from './config';
 import { FakeHost } from './fake-host';
+import { MAX_PULL } from './messages';
 
 const FIXTURE = JSON.parse(
   readFileSync(
@@ -211,6 +212,22 @@ describe('desktop app events', () => {
     expect(desktop?.attendedMs).toBe(
       FIXTURE.reduce((sum, e) => sum + Number(e.endedAt) - Number(e.startedAt), 0),
     );
+  });
+
+  it('stops pulling when a full page of acks does not take', async () => {
+    const host = new FakeHost();
+    const [event] = FIXTURE;
+    host.events = Array.from({ length: MAX_PULL }, (_, i) => ({
+      ...event,
+      id: `desktop-${i}`,
+      startedAt: Number(event?.startedAt) + i * 1_000,
+      endedAt: Number(event?.startedAt) + i * 1_000 + 500,
+    }));
+    host.acked.add = () => host.acked;
+    const { bridge } = setup({ hosts: [host] });
+    await bridge.start();
+    expect(host.requests.filter((r) => r.type === 'pull')).toHaveLength(1);
+    expect(host.requests.filter((r) => r.type === 'ack')).toHaveLength(1);
   });
 
   it('acknowledges only after the events are stored', async () => {
