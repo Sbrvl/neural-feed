@@ -4,7 +4,7 @@ import { linkedinAdapter } from './linkedin/index';
 import { redditAdapter } from './reddit/index';
 import { tiktokAdapter } from './tiktok/index';
 import type { PlatformAdapter } from './types';
-import { platformForHost } from '../core/hosts';
+import { platformForHost } from '@neuralfeed/core/hosts';
 import { xAdapter } from './x/index';
 import { youtubeAdapter } from './youtube/index';
 

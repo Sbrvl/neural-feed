@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import type { ContentEvent, ModeSegment } from '../core/domain';
-import { dayStart } from '../core/time';
+import type { ContentEvent, ModeSegment } from '@neuralfeed/core/domain';
+import { dayStart } from '@neuralfeed/core/time';
 import { openDatabase, type Database } from '../storage/db';
-import { buildDailyRollups } from '../core/rollup/build';
+import { buildDailyRollups } from '@neuralfeed/core/rollup/build';
 import { liveUsage } from '../focus/usage';
 import { SEEN_BATCH_TTL_MS } from '../storage/repo';
 import type { CategoryLookup } from '../tracking/domains';

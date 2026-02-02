@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BATCH_FLUSH_MS, BATCH_MAX_EVENTS, type Batch, type ContentEvent } from '../core/domain';
+import {
+  BATCH_FLUSH_MS,
+  BATCH_MAX_EVENTS,
+  type Batch,
+  type ContentEvent,
+} from '@neuralfeed/core/domain';
 import { createBatcher, MAX_SEND_ATTEMPTS } from './batcher';
 
 const expand = (at: number): ContentEvent => ({

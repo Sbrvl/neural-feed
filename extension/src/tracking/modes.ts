@@ -1,4 +1,4 @@
-import type { Category, Mode, ModeSegment } from '../core/domain';
+import type { Category, Mode, ModeSegment } from '@neuralfeed/core/domain';
 
 /** A long page becomes deep reading once read at a reading pace for this long (D33). */
 export const DEEP_READ_AFTER_MS = 2 * 60_000;

@@ -1,4 +1,4 @@
-import { addDays, dayKey, dayStart } from '../core/time';
+import { addDays, dayKey, dayStart } from '@neuralfeed/core/time';
 import { blockPagePath } from './block-page';
 import { SWITCHES, findFeature, type SwitchId } from './hide';
 import { isBlocked, nextScheduleBoundary } from './rules';

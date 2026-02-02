@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import * as build from '../core/rollup/build';
-import { generateSyntheticData, localInstant } from '../core/fixtures/synthetic';
-import type { DailyRollup } from '../core/domain';
-import type { DayKey } from '../core/time';
+import * as build from '@neuralfeed/core/rollup/build';
+import { generateSyntheticData, localInstant } from '@neuralfeed/core/fixtures/synthetic';
+import type { DailyRollup } from '@neuralfeed/core/domain';
+import type { DayKey } from '@neuralfeed/core/time';
 import { openDatabase, type Database } from '../storage/db';
 import {
   createRollupScheduler,
@@ -13,7 +13,7 @@ import {
   watchRollupAlarm,
 } from './rollups';
 
-vi.mock('../core/rollup/build', async (original) => {
+vi.mock('@neuralfeed/core/rollup/build', async (original) => {
   const actual = await original<typeof build>();
   return { ...actual, buildDailyRollups: vi.fn(actual.buildDailyRollups) };
 });
@@ -57,7 +57,7 @@ async function fullRebuild(day: DayKey) {
     db.getAll('items'),
   ]);
   return byScope(
-    (await vi.importActual<typeof build>('../core/rollup/build')).buildDailyRollups(
+    (await vi.importActual<typeof build>('@neuralfeed/core/rollup/build')).buildDailyRollups(
       day,
       { impressions, sessions, visits, items: new Map(items.map((item) => [item.key, item])) },
       SETTINGS,

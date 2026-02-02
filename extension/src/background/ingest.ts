@@ -10,9 +10,9 @@ import {
   type FeedItem,
   type ImpressionEvent,
   type TopicId,
-} from '../core/domain';
-import { isRegistrableDomain, platformForHost, registrableDomain } from '../core/hosts';
-import { UNCLASSIFIED } from '../core/taxonomy';
+} from '@neuralfeed/core/domain';
+import { isRegistrableDomain, platformForHost, registrableDomain } from '@neuralfeed/core/hosts';
+import { UNCLASSIFIED } from '@neuralfeed/core/taxonomy';
 import type { Database } from '../storage/db';
 import type { AttendedTimeSink } from '../focus/usage';
 import { splitByDay, writeBatch, type PreparedActivity } from '../storage/repo';

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { dayKey } from '../core/time';
+import { dayKey } from '@neuralfeed/core/time';
 import { registerFocusTools } from './background';
 import { rulesItem } from './store';
 import { liveUsage } from './usage';
