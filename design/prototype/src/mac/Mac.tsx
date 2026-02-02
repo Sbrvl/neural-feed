@@ -115,7 +115,8 @@ export function MacWindow({ active, period, children }: { active: string; period
             </ul>
           </nav>
           <div className="macwin-status">
-            <ModeRing spans={MAC_TODAY_SPANS} size={20} stroke={3} now={TODAY_NOW} />
+            {/* The menu bar's own glyph, solid segments and a centre dot, so it never reads as a spinner. */}
+            <MenuBarGlyph share={summarise(MAC_TODAY_SPANS).active} />
             <span>
               Recording
               <small>On this Mac</small>
