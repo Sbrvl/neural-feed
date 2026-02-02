@@ -96,7 +96,7 @@ export function DayStrip({
   const step = w < 420 ? 480 : 240;
   const ticks = [from];
   for (let m = Math.ceil((from + 1) / step) * step; m < to; m += step) ticks.push(m);
-  if (to % 60 === 0) ticks.push(to); // a cropped strip ends at now + 1 h; the now label marks it instead
+  if (to % 60 === 0) ticks.push(to); // a cropped strip ends at now + 1 h; the now label marks it instead
   const shown = spans.filter((s) => s.end > from);
   const minuteAt = (clientX: number) => {
     const box = ref.current?.getBoundingClientRect();
@@ -579,7 +579,7 @@ export function BarList({
   format?: (v: number) => string;
   label: string;
   compare?: string;
-  /** Show the change from previous as its own column, e.g. "+3 pts". */
+  /** Show the change from previous as its own column, e.g. "+3 pts". */
   delta?: (now: number, before: number) => string;
 }) {
   const top = max ?? Math.max(...rows.map((r) => Math.max(r.value, r.previous ?? 0)));
@@ -621,7 +621,7 @@ export function HourStrip({ minutes: mins, bedtimeIndex, height = 112 }: { minut
   return (
     <figure className="hours" ref={ref}>
       {w > 0 && (
-        <svg width={w} height={height + 22} role="img" aria-label={`Feed time by hour. Most at ${hourLabel(peak)}, ${max} minutes over the week.`}>
+        <svg width={w} height={height + 22} role="img" aria-label={`Feed time by hour. Most at ${hourLabel(peak)}, ${max} minutes over the week.`}>
           <rect x={bx} y={0} width={w - bx} height={height} className="hours-late" />
           {/* A narrow band stacks its label inside itself, so it never runs into the peak's figure. */}
           {w - bx >= 96 ? (
@@ -640,11 +640,11 @@ export function HourStrip({ minutes: mins, bedtimeIndex, height = 112 }: { minut
             const h = m ? Math.max(2, y(m)) : 0;
             return (
               <rect key={i} className="hours-bar" style={grow(i)} x={x(i)} y={height - h} width={x.bandwidth()} height={h} rx={1.5}>
-                <title>{`${hourLabel(i)}: ${m} min`}</title>
+                <title>{`${hourLabel(i)}: ${m} min`}</title>
               </rect>
             );
           })}
-          <PeakLabel peak={peak} x={x} height={height} h={y(max)} max={max} />
+          <PeakLabel peak={peak} x={x} height={height} h={y(max)} max={max} />
           <line className="axis-line" x1={0} x2={w} y1={height + 0.5} y2={height + 0.5} />
           <g className="axis" transform={`translate(0,${height + 16})`}>
             {[0, 4, 8, 12, 16, 20].map((i) => (
@@ -696,7 +696,7 @@ export function PlatformRow({ items, names }: { items: [PlatformId, number][]; n
   const total = items.reduce((a, [, m]) => a + m, 0);
   return (
     <figure className="platrow">
-      <div className="platrow-track" role="img" aria-label={items.map(([id, m]) => `${names[id]} ${m} minutes`).join(', ')}>
+      <div className="platrow-track" role="img" aria-label={items.map(([id, m]) => `${names[id]} ${m} minutes`).join(', ')}>
         {items.map(([id, m], i) => (
           <span key={id} className="platrow-seg" style={{ ...grow(i), flexGrow: m / total, background: `var(--platform-${id})` }} />
         ))}
@@ -732,7 +732,7 @@ export function GoalMeter({ current, target, unit, direction = 'under', warn }: 
   );
 }
 
-/** "47% · goal 40%", "93 min · goal 60 min". Never a fraction. */
+/** "47% · goal 40%", "93 min · goal 60 min". Never a fraction. */
 export function goalLabel(g: { current: number; target: number; unit: 'min' | '%' | 'blocks' }): string {
   const f = (v: number) => (g.unit === '%' ? v + '%' : g.unit === 'min' ? minutes(v) : String(v));
   return `${f(g.current)} · goal ${f(g.target)}`;
