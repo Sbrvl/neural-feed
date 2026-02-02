@@ -18,13 +18,21 @@ export function Switch({
   hideLabel?: boolean;
 }) {
   const id = useId();
+  const descriptionId = `${id}-description`;
+  // The description sits outside the label, so it may hold its own control (a time select).
   return (
     <div className={`switch-row${hideLabel ? ' switch-row-bare' : ''}`}>
       {!hideLabel && (
-        <label htmlFor={id} className="switch-text">
-          <span className="switch-label">{label}</span>
-          {description && <span className="switch-description">{description}</span>}
-        </label>
+        <div className="switch-text">
+          <label htmlFor={id} className="switch-label">
+            {label}
+          </label>
+          {description && (
+            <span id={descriptionId} className="switch-description">
+              {description}
+            </span>
+          )}
+        </div>
       )}
       <RadixSwitch.Root
         id={id}
@@ -33,6 +41,7 @@ export function Switch({
         onCheckedChange={onChange}
         disabled={disabled}
         aria-label={hideLabel ? label : undefined}
+        aria-describedby={description && !hideLabel ? descriptionId : undefined}
       >
         <RadixSwitch.Thumb className="switch-thumb" />
       </RadixSwitch.Root>

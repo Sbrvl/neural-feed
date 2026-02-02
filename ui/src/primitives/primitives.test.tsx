@@ -63,6 +63,28 @@ describe('Switch', () => {
     await expectAccessible(container);
   });
 
+  it('describes the switch with a description that may hold its own control', async () => {
+    const onChange = vi.fn();
+    render(
+      <Switch
+        checked={false}
+        onChange={onChange}
+        label="Evening wrap-up"
+        description={
+          <>
+            At <input aria-label="Time" defaultValue="21:00" />
+          </>
+        }
+      />,
+    );
+    const sw = screen.getByRole('switch', { name: 'Evening wrap-up' });
+    expect(sw.getAttribute('aria-describedby')).toBe(
+      screen.getByRole('textbox', { name: 'Time' }).parentElement?.id,
+    );
+    await userEvent.click(screen.getByRole('textbox', { name: 'Time' }));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('keeps an accessible name when the label is hidden', () => {
     render(<Switch checked onChange={vi.fn()} label="YouTube" hideLabel disabled />);
     const sw = screen.getByRole('switch', { name: 'YouTube' });

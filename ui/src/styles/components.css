@@ -162,9 +162,9 @@
 .switch-text {
   display: grid;
   gap: var(--space-0-5);
-  cursor: pointer;
 }
 .switch-label {
+  cursor: pointer;
   font-size: var(--type-body-size);
   font-weight: var(--weight-medium);
 }
