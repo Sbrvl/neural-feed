@@ -138,6 +138,28 @@ async def test_missing_or_wrong_key_is_rejected(headers: dict[str, str]) -> None
     assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong"}])
+async def test_auth_check_rejects_a_missing_or_wrong_key(headers: dict[str, str]) -> None:
+    async with serve() as client:
+        response = await client.get("/v1/auth-check", headers=headers)
+    assert_error(response, 401, "unauthorized")
+
+
+async def test_auth_check_accepts_the_key_without_spending_the_rate_limit() -> None:
+    async with serve(rate_limit="1/minute") as client:
+        for _ in range(3):
+            response = await client.get("/v1/auth-check", headers=AUTH)
+            assert response.status_code == 204
+        first_analyze = await client.post("/v1/analyze", headers=AUTH, **upload(b"x"))
+    assert first_analyze.status_code != 429
+
+
+async def test_auth_check_is_open_when_no_key_is_set() -> None:
+    async with serve(api_key=None) as client:
+        response = await client.get("/v1/auth-check")
+    assert response.status_code == 204
+
+
 async def test_mock_without_key_is_open(clips: dict[str, Path]) -> None:
     async with serve(api_key=None) as client:
         response = await client.post("/v1/analyze", **upload(clips["av"].read_bytes()))
