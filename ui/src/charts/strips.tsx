@@ -33,6 +33,12 @@ function mostly(spans: readonly DaySpan[]): string {
   return ms > 0 ? `, mostly ${MODE_INFO[lead].name}` : '';
 }
 
+/** "Mon: 3 h 20 min, mostly Create": one day of the week, for screen readers. */
+const daySummary = (name: string, spans: readonly DaySpan[]): string => {
+  const total = spans.reduce((sum, s) => sum + spanMs(s), 0);
+  return total > 0 ? `${name}: ${duration(total)}${mostly(spans)}` : `${name}: nothing tracked`;
+};
+
 /** "Selected 14:20 to 15:05: 45 min, mostly Create", for the live region. */
 export const rangeText = (range: Range, spans: readonly DaySpan[], timeZone: string): string =>
   `Selected ${clockAt(range.from, timeZone)} to ${clockAt(range.to, timeZone)}: ${duration(range.to - range.from)}${mostly(clipSpans(spans, range.from, range.to))}`;
@@ -388,8 +394,13 @@ export function WeekStrips({
           ref={svg}
           width={w}
           height={h}
-          role="group"
-          aria-label="Each day of the week from 08:00 to 04:00, coloured by mode. Use the arrow keys to move between stretches."
+          {...(interactive
+            ? {
+                role: 'group',
+                'aria-label':
+                  'Each day of the week from 08:00 to 04:00, coloured by mode. Use the arrow keys to move between stretches.',
+              }
+            : { 'aria-hidden': true })}
         >
           {notInstalled > 0 && (
             <defs>
@@ -540,6 +551,17 @@ export function WeekStrips({
         >
           {spanText(tip, tipDay.day.timeZone, WEEKDAYS[active[0]])}
         </Tip>
+      )}
+      {!interactive && (
+        <ul className="visually-hidden" aria-label="Each day of the week by mode">
+          {days.map((d, i) => (
+            <li key={i}>
+              {i < notInstalled
+                ? `${WEEKDAYS[i] ?? ''}: not installed yet`
+                : daySummary(WEEKDAYS[i] ?? '', d.spans)}
+            </li>
+          ))}
+        </ul>
       )}
     </figure>
   );
