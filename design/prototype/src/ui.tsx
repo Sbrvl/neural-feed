@@ -211,7 +211,7 @@ export function Figure({ value, size = 'figure', label }: { value: string; size?
 /** Up and down drawn the same way, in the same colour. Direction is information, not a verdict. */
 export function DeltaTag({ delta, context = 'vs the week before' }: { delta: Delta | null; context?: string }) {
   if (!delta) {
-    return <span className="delta delta-pending">Compared from Monday</span>;
+    return <span className="delta delta-pending">Comparisons start Monday</span>;
   }
   return (
     <span className="delta" title={delta.spoken}>
