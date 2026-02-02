@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Zod mirror of API contract v1 (docs/plan.md). Field names must match the service's Pydantic models. */
+/** Zod mirror of API contract v1, matching the Pydantic models in service/src/neuralfeed/schema.py. */
 
 export const NETWORKS = [
   'visual',
@@ -14,12 +14,12 @@ export const NETWORKS = [
 export type Network = (typeof NETWORKS)[number];
 
 export const METRICS = [
-  'network_coordination',
+  'coordination',
   'control_share',
-  'cognitive_dynamism',
-  'internal_control_balance',
+  'dynamism',
+  'balance',
   'sensory_dominance',
-  'sensory_fragmentation',
+  'fragmentation',
   'salience_capture',
 ] as const;
 export type Metric = (typeof METRICS)[number];
@@ -35,7 +35,7 @@ export const analysisResultSchema = z.object({
   scoring_version: z.string().min(1),
   backend: z.enum(['tribe', 'mock']),
   modality: z.enum(['audiovisual', 'audio']),
-  duration_s: z.number().positive(),
+  duration_s: z.number().nonnegative(),
   networks: byNetwork(z.number().nonnegative()),
   sensory_share: unit,
   metrics: z.object(
@@ -50,9 +50,13 @@ export const analysisResultSchema = z.object({
 export type AnalysisResult = z.infer<typeof analysisResultSchema>;
 
 export const infoSchema = z.object({
-  api_version: z.literal('v1'),
+  api_version: z.literal('1'),
   scoring_version: z.string().min(1),
   backend: z.enum(['tribe', 'mock']),
+  modalities: z.array(z.enum(['audiovisual', 'audio'])),
+  max_upload_mb: z.number().int().positive(),
+  max_duration_s: z.number().int().positive(),
+  accepted_media_types: z.array(z.string()),
 });
 export type ServerInfo = z.infer<typeof infoSchema>;
 

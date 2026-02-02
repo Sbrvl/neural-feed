@@ -19,6 +19,16 @@ async function failure(promise: Promise<unknown>): Promise<ApiError> {
   return error;
 }
 
+const INFO = {
+  api_version: '1',
+  scoring_version: '2.0.0',
+  backend: 'mock',
+  modalities: ['audiovisual', 'audio'],
+  max_upload_mb: 25,
+  max_duration_s: 90,
+  accepted_media_types: ['video/webm'],
+};
+
 const video = new Blob(['webm'], { type: 'video/webm' });
 const clipId = '0b7a8f0e-3c1d-4a51-9a0e-2f4d6c8b1a2e';
 
@@ -39,11 +49,7 @@ describe('api client', () => {
   });
 
   it('validates /v1/info and sends no credentials to it', async () => {
-    const fetchMock = respond(200, {
-      api_version: 'v1',
-      scoring_version: '1.0.0',
-      backend: 'mock',
-    });
+    const fetchMock = respond(200, INFO);
     const client = createApiClient({ serverUrl: SERVER, apiKey: 'k1', fetch: fetchMock });
     await expect(client.info()).resolves.toMatchObject({ backend: 'mock' });
     expect(fetchMock.mock.calls[0]?.[1]?.headers).toBeUndefined();
@@ -53,7 +59,7 @@ describe('api client', () => {
     const client = createApiClient({
       serverUrl: SERVER,
       apiKey: 'k',
-      fetch: respond(200, { api_version: 'v1', backend: 'gpu' }),
+      fetch: respond(200, { ...INFO, backend: 'gpu' }),
     });
     const error = await failure(client.info());
     expect(error.kind).toBe('invalid_response');

@@ -53,14 +53,12 @@ function series(seed: number, steps: number): Record<Network, number[]> {
 function metricsFor(m: Record<Network, number>, seed: number): Record<Metric, number> {
   const sensory = m.visual + m.somatomotor;
   const values: Record<Metric, number> = {
-    network_coordination: round(0.3 + ((seed * 37) % 50) / 100),
+    coordination: round(0.3 + ((seed * 37) % 50) / 100),
     control_share: share(m.control, m.control + sensory),
-    cognitive_dynamism: share(m.control + m.default_mode, m.control + m.default_mode + sensory),
-    internal_control_balance: round(
-      1 - Math.abs(m.default_mode - m.control) / (m.default_mode + m.control),
-    ),
+    dynamism: share(m.control + m.default_mode, m.control + m.default_mode + sensory),
+    balance: round(1 - Math.abs(m.default_mode - m.control) / (m.default_mode + m.control)),
     sensory_dominance: share(sensory, sensory + m.control + m.default_mode),
-    sensory_fragmentation: round(0.2 + ((seed * 53) % 60) / 100),
+    fragmentation: round(0.2 + ((seed * 53) % 60) / 100),
     salience_capture: share(m.salience, m.salience + m.control),
   };
   return Object.fromEntries(METRICS.map((metric) => [metric, values[metric]])) as Record<
@@ -78,7 +76,7 @@ function build(index: number): AnalysisResult {
   const total = NETWORKS.reduce((sum, network) => sum + networks[network], 0);
   return {
     clip_id: `demo-${index}`,
-    scoring_version: '1.0.0',
+    scoring_version: '2.0.0',
     backend: 'mock',
     modality: 'audiovisual',
     duration_s: sample.duration,
