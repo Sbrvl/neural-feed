@@ -4,6 +4,7 @@ import { registerFocusTools } from '../focus/background';
 import { largestUsage, liveUsage, visitsUsage } from '../focus/usage';
 
 /** Settings of the removed v2 lens, among them a server API key; dropped on update. */
+// shortcut: remove after v3.1, once every install has updated past the lens.
 const LENS_SETTINGS = [
   'mode',
   'serverUrl',
