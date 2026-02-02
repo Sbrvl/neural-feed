@@ -116,7 +116,9 @@ Version 1, documented in full in `desktop/core/src/native.rs`:
 | `summary {day, data}` | `stored` |
 | `config {sinceRevision?}` | `config {revision, settings, siteRules, featureBlocks}` or `unchanged {revision}` |
 
-Every response carries `"v": 1`. After the extension has asked for config once, a newer
+Every response carries `"v": 1`, and `hello` is answered whatever version it carries. A
+response over 1 MB (a large config) arrives as `chunk {index, count, data}` messages; join
+`data` in order and parse it. An inbound message over 1 MB is skipped with a `too_large` error. After the extension has asked for config once, a newer
 revision is pushed as an extra `config` message. Errors are `error {code, message}` and the
 connection stays open. Events come again until acknowledged, so ingest is idempotent by id. A
 shared example is in `desktop/fixtures/desktop-app-events.json`.
