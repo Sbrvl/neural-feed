@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { MODES, TODAY_SPANS, TODAY_NOW, TOPICS, PLATFORMS, GOALS, modeColor } from '../data';
-import { minutesDelta, shareDelta } from '../format';
+import { MODES, TODAY_SPANS, TODAY_NOW, TOPICS, PLATFORMS, GOALS, NOTIFICATIONS, DAYWEEK, WEEK, WEEK_DAYS, SITES, summarise, modeColor } from '../data';
+import { minutes, minutesDelta, percent, shareDelta } from '../format';
 import { Button, IconButton, Switch, Segmented, DeltaTag, Figure, Definition, EmptyState, Skeleton, Notice, Dialog, useToast, PermissionBadge, PlatformName, Kbd } from '../ui';
 import { DayStrip, ModeBar, ShareBar, StackedBar, HourStrip, GoalMeter, Trend, ModeRing } from '../charts';
 import { SiteIcon, PlatformMark } from '../logos';
@@ -57,11 +57,11 @@ export function SystemBoard() {
 
       <Spec title="Type">
         <div className="type-specimen">
-          <p className="t-display">47%</p>
+          <p className="t-display">{percent(DAYWEEK.active)}</p>
           <p className="t-title-1">A more active week</p>
-          <p className="t-figure">6 h 52 min</p>
+          <p className="t-figure">{minutes(SITES[0]!.minutes)}</p>
           <p className="t-title-2">Day by day</p>
-          <p className="t-title-3">61% was suggested or promoted</p>
+          <p className="t-title-3">{percent(WEEK.chosen)} was suggested or promoted</p>
           <p className="t-body">Text on the page is read in memory on your device, matched to a topic, and dropped.</p>
           <p className="t-small">Shares of classified time. 14% couldn’t be classified.</p>
           <p className="t-label">Focus blocks</p>
@@ -71,10 +71,10 @@ export function SystemBoard() {
 
       <Spec title="Number tile with delta">
         <div className="tiles tiles-4">
-          <Tile label="Focus blocks" def={DEFINITIONS.focus} value="24" delta={{ direction: 'up', amount: '5 blocks', spoken: '5 blocks more than last week' }} days={[4, 4, 5, 3, 3, 2, 3]} format={(v) => String(v)} />
-          <Tile label="After bedtime" def={DEFINITIONS.bedtime} value="1 h 33 min" delta={minutesDelta(93, 61)} />
-          <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value="71%" delta={shareDelta(0.71, 0.71)} />
-          <Tile label="Active share" def={DEFINITIONS.active} value="44%" delta={null} />
+          <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(DAYWEEK.focusBlocks)} delta={{ direction: 'up', amount: `${DAYWEEK.focusBlocks - DAYWEEK.lastFocusBlocks} blocks`, spoken: `${DAYWEEK.focusBlocks - DAYWEEK.lastFocusBlocks} blocks more than last week` }} days={WEEK_DAYS.map((d) => summarise(d).focusBlocks)} format={(v) => String(v)} />
+          <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(WEEK.afterBedtime)} delta={minutesDelta(WEEK.afterBedtime, WEEK.lastWeekAfterBedtime)} />
+          <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(WEEK.chosen)} delta={shareDelta(WEEK.chosen, WEEK.lastWeekChosen)} />
+          <Tile label="Active share" def={DEFINITIONS.active} value={percent(DAYWEEK.active)} delta={null} />
         </div>
       </Spec>
 
@@ -214,7 +214,7 @@ export function SystemBoard() {
 
       <Spec title="Notifications and reminders">
         <div className="spec-row">
-          <MacNotification title="Today" body="Today: 61% active, 5 focus blocks, longest 1 h 43 min on github.com." time="21:00" />
+          <MacNotification title={NOTIFICATIONS.evening.title} body={NOTIFICATIONS.evening.body} time="21:00" />
           <ReminderCard text="Is this still what you wanted?" when="after 20 min scrolling" />
         </div>
       </Spec>

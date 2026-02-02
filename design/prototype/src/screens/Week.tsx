@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import {
   DAYWEEK, WEEK, WEEK_DAYS, MODES, LAST_WEEK_MODES, SUGGESTED_GOAL, FIRST_WEEK, SITES, TOPICS, LAST_WEEK_TOPICS,
-  UNCLASSIFIED_SHARE, OTHER_TOPICS, DAYS, modeColor, summarise, FOCUS_EFFECTS, FOCUS_WEEK, THEN_VS_NOW,
+  UNCLASSIFIED_SHARE, OTHER_TOPICS, DAYS, modeColor, summarise, FOCUS_EFFECTS, FOCUS_WEEK, DAILY, TREND_LABELS, EFFECT_NOTE,
+  FIRST_WEEK_DAYS, FIRST_WEEK_OFFSET,
 } from '../data';
 import { SiteIcon, PlatformMark } from '../logos';
 import { minutes, minutesSpoken, percent, minutesDelta, shareDelta, type Delta } from '../format';
@@ -9,9 +10,9 @@ import { href, navigate } from '../router';
 import { Icon } from '../icons';
 import { Button, LinkButton, Figure, DeltaTag, Definition, Segmented, Skeleton, Notice, useToast } from '../ui';
 import { ModeBar, WeekStrips, Trend, ShareBar, BarList } from '../charts';
-import { PageHeader, WeekActions, SectionHead, Tile, DEFINITIONS, MoreLink } from './shared';
+import { PageHeader, WeekActions, SectionHead, Tile, DEFINITIONS, MoreLink, ScopeTag } from './shared';
 import { useScopeData } from '../scope';
-import { SpanRow } from './Today';
+import { SpanRow, LockedTile, FEED_INSIGHT_DAY } from './Today';
 
 export type WeekDrill = 'modes' | 'focus' | 'topics';
 export type ViewState = 'normal' | 'first-week' | 'empty' | 'loading' | 'error' | 'four-weeks';
@@ -23,8 +24,7 @@ const countDelta = (now: number, before: number, unit: string, units: string): D
   return { direction: d > 0 ? 'up' : 'down', amount: abs + ' ' + (abs === 1 ? unit : units), spoken: `${abs} ${abs === 1 ? unit : units} ${d > 0 ? 'more' : 'fewer'} than last week` };
 };
 
-const ACTIVE_TREND = [0.38, 0.42, 0.4, 0.36, 0.44, 0.39, 0.41, DAYWEEK.active];
-const TREND_LABELS = ['Oct 19', 'Oct 26', 'Nov 2', 'Nov 9', 'Nov 16', 'Nov 23', 'Nov 30', 'Dec 7'];
+const maxIndex = (xs: number[]) => xs.indexOf(Math.max(...xs));
 
 export function WeekView({ drill, state }: { drill: WeekDrill | null; state: ViewState }) {
   if (drill) return <Drill id={drill} />;
@@ -46,13 +46,14 @@ function Readout({ monthMark = false }: { monthMark?: boolean }) {
     <div className="page">
       <PageHeader eyebrow={`Week ${WEEK.number} · compared with ${WEEK.previousLabel}`} title={WEEK.label} actions={<WeekActions />} />
 
-      {monthMark && <ThenVsNow />}
+      {monthMark && <ThenVsNow dayweek={dayweek} />}
 
       <section className="hero hero-week" aria-labelledby="week-sentence">
         <div className="hero-figure">
           <p className="metric-label">
             <span>Active share</span>
             <Definition term="Active share">{DEFINITIONS.active}</Definition>
+            <ScopeTag />
           </p>
           <Figure value={percent(dayweek.active)} size="display" />
           <DeltaTag delta={shareDelta(dayweek.active, dayweek.lastActive)} />
@@ -62,9 +63,9 @@ function Readout({ monthMark = false }: { monthMark?: boolean }) {
             {dayweek.sentence}
           </p>
           <div className="hero-trend">
-            <Trend values={ACTIVE_TREND} labels={TREND_LABELS} />
+            <Trend values={dayweek.trend} labels={TREND_LABELS} />
             <p className="hero-trend-caption">
-              <span>Active share, last 8 weeks</span>
+              <span>Active share, since you started</span>
               <span>
                 {TREND_LABELS[0]} – Dec 13
               </span>
@@ -106,7 +107,7 @@ function Readout({ monthMark = false }: { monthMark?: boolean }) {
           def={DEFINITIONS.chosen}
           value={percent(WEEK.chosen)}
           delta={shareDelta(WEEK.chosen, WEEK.lastWeekChosen)}
-          days={[0.66, 0.64, 0.7, 0.81, 0.74, 0.69, 0.61]}
+          days={DAILY.chosen}
           format={percent}
           to="/feeds"
         />
@@ -116,9 +117,9 @@ function Readout({ monthMark = false }: { monthMark?: boolean }) {
           value={minutes(WEEK.afterBedtime)}
           valueLabel={minutesSpoken(WEEK.afterBedtime)}
           delta={minutesDelta(WEEK.afterBedtime, WEEK.lastWeekAfterBedtime)}
-          days={[9, 0, 0, 47, 11, 26, 0]}
+          days={DAILY.afterBedtime}
           format={minutes}
-          highlight={3}
+          highlight={maxIndex(DAILY.afterBedtime)}
           to="/feeds/hours"
         />
       </section>
@@ -187,13 +188,13 @@ function Readout({ monthMark = false }: { monthMark?: boolean }) {
                 <DeltaTag delta={shareDelta(WEEK.chosen, WEEK.lastWeekChosen)} />
               </div>
             </div>
-            <ShareBar chosen={WEEK.chosen} sponsored={0.08} unknown={WEEK.unknownSourceShare} size="md" />
+            <ShareBar chosen={WEEK.chosen} sponsored={WEEK.sponsored} unknown={WEEK.unknownSourceShare} size="md" />
             <a className="feeds-insight" href={href('/focus')}>
               <span className="feeds-insight-icon" aria-hidden="true">
-                <PlatformMark id="youtube" />
+                <PlatformMark id={effect.platform} />
               </span>
               <span className="feeds-insight-text">
-                {effect.sentence} <span className="muted">Two weeks against the two before.</span>
+                {effect.sentence} <span className="muted">{EFFECT_NOTE}</span>
               </span>
               <Icon name="arrowRight" size={14} />
             </a>
@@ -228,13 +229,14 @@ function Readout({ monthMark = false }: { monthMark?: boolean }) {
 }
 
 /** Four weeks in: the first full week beside the latest, once. */
-function ThenVsNow() {
-  const { then, now } = THEN_VS_NOW;
+function ThenVsNow({ dayweek }: { dayweek: typeof DAYWEEK }) {
+  // The same figures as the tiles below, so the table and the tiles can't disagree.
+  const then = dayweek.firstWeek;
   const rows: [string, string, string][] = [
-    ['Active share', percent(then.active), percent(now.active)],
-    ['Focus blocks', String(then.focusBlocks), String(now.focusBlocks)],
-    ['Switches per hour', String(then.switches), String(now.switches)],
-    ['Chosen for you', percent(then.chosen), percent(now.chosen)],
+    ['Active share', percent(then.active), percent(dayweek.active)],
+    ['Focus blocks', String(then.focusBlocks), String(dayweek.focusBlocks)],
+    ['Switches per hour', String(then.switchesPerHour), String(dayweek.switchesPerHour)],
+    ['Chosen for you', percent(then.chosen), percent(WEEK.chosen)],
   ];
   return (
     <section className="thennow" aria-labelledby="thennow-title">
@@ -249,8 +251,8 @@ function ThenVsNow() {
         <thead>
           <tr>
             <th scope="col"><span className="visually-hidden">Measure</span></th>
-            <th scope="col">{then.label}</th>
-            <th scope="col">{now.label}</th>
+            <th scope="col">Week 47 · Nov 16 – 22</th>
+            <th scope="col">Week {WEEK.number} · {WEEK.label}</th>
           </tr>
         </thead>
         <tbody>
@@ -423,9 +425,13 @@ function TopicsDrill() {
 
 /* ---------- States ---------- */
 
+/** Installed on Thursday: day 3 is today. Mon to Wed have nothing, and the week fills in day by day. */
 function FirstWeek() {
-  const days = WEEK_DAYS.slice(0, 3);
+  const days = FIRST_WEEK_DAYS;
   const s = summarise(days.flat());
+  const daily = days.map(summarise);
+  const best = maxIndex(daily.map((d) => d.focusMinutes));
+  const dayNames = ['Thursday', 'Friday', 'Today'];
   return (
     <div className="page">
       <PageHeader eyebrow={`Your first week · day ${FIRST_WEEK.day} of 7`} title="Dec 14 – 20" actions={<WeekActions first />} />
@@ -434,13 +440,14 @@ function FirstWeek() {
           <p className="metric-label">
             <span>Active share</span>
             <Definition term="Active share">{DEFINITIONS.active}</Definition>
+            <ScopeTag />
           </p>
           <Figure value={percent(s.active)} size="display" />
           <DeltaTag delta={null} />
         </div>
         <div className="hero-side">
           <p id="first-sentence" className="hero-sentence">
-            Three days in: {minutes(s.total)} on screen, and {percent(s.active)} of it creating, reading or learning.
+            {dayNames[best]} had the most focus so far: {daily[best]!.focusBlocks} blocks, {minutes(daily[best]!.focusMinutes)}. Comparisons start once a full week is in.
           </p>
         </div>
       </section>
@@ -450,13 +457,13 @@ function FirstWeek() {
       <section className="tiles tiles-4" aria-label="More numbers">
         <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(s.focusBlocks)} delta={null} />
         <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(FIRST_WEEK.switchesPerHour)} delta={null} />
-        <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(FIRST_WEEK.chosen)} delta={null} />
+        <LockedTile label="Chosen for you" day={FEED_INSIGHT_DAY} />
         <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(FIRST_WEEK.afterBedtime)} delta={null} />
       </section>
       <section className="section" aria-labelledby="days-first">
         <SectionHead id="days-first" title="Day by day" />
         <div className="panel">
-          <WeekStrips days={[...days, [], [], [], []]} />
+          <WeekStrips days={[...Array.from({ length: FIRST_WEEK_OFFSET }, () => []), ...days, []]} />
           <ModeLegend />
         </div>
       </section>
