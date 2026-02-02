@@ -85,6 +85,10 @@ describe('detectFocusBlocks', () => {
     ]);
   });
 
+  it('counts only creating, deep reading and learning (D39)', () => {
+    expect(detectFocusBlocks([segment(0, 60, 'watch'), segment(60, 60, 'scroll')])).toEqual([]);
+  });
+
   it('ends a block at a break of FOCUS_GAP_MS or more', () => {
     const blocks = detectFocusBlocks([
       segment(0, 20, 'create'),

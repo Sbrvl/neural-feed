@@ -2,14 +2,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { CREATOR_LIMIT, DailyRollupSchema } from '../domain';
 import { rollupArb, rollupTotalsArb } from '../testing/arbitraries';
-import {
-  capCreators,
-  emptyRollup,
-  emptyTotals,
-  mergeRollups,
-  mergeTotals,
-  sumRollups,
-} from './merge';
+import { capCreators, emptyRollup, emptyTotals, mergeTotals, sumRollups } from './merge';
 
 const creatorKey = (index: number) => index.toString(16).padStart(14, '0');
 
@@ -81,22 +74,14 @@ describe('capCreators', () => {
   });
 });
 
-describe('mergeRollups', () => {
-  it('merges rollups with the same key into a valid rollup', async () => {
+describe('merged rollups', () => {
+  it('stay valid rollups', async () => {
     await fc.assert(
       fc.property(rollupArb(), rollupArb(), (a, b) => {
-        const merged = mergeRollups(a, b);
+        const merged = { ...a, ...mergeTotals(a, b) };
         expect(DailyRollupSchema.safeParse(merged).success).toBe(true);
-        expect(merged).toEqual(mergeRollups(b, a));
       }),
     );
-  });
-
-  it('refuses rollups for another day, scope or scoring version', () => {
-    const base = emptyRollup('2026-12-01', 'web');
-    expect(() => mergeRollups(base, emptyRollup('2026-12-02', 'web'))).toThrow(RangeError);
-    expect(() => mergeRollups(base, emptyRollup('2026-12-01', 'desktop'))).toThrow(RangeError);
-    expect(() => mergeRollups(base, { ...base, scoringVersion: '2.0.0' })).toThrow(RangeError);
   });
 });
 

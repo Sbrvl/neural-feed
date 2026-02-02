@@ -10,8 +10,8 @@ import {
   type Direction,
   type Period,
 } from './readout';
-import { modeRecord } from './rollup/build';
 import { emptyRollup } from './rollup/merge';
+import { modes as modeRecord } from './testing/arbitraries';
 import { addDays, type DayKey } from './time';
 
 const HOUR = 3_600_000;
@@ -182,6 +182,13 @@ describe('todayReadout', () => {
     const today = day(10, { create: 2, deep_read: 1, scroll: 1, communicate: 1 }, 0.95);
     expect(todayReadout({ today, previousDays: history }).sentence).toBe(
       'More of your feed time was chosen for you than usual, mostly short video.',
+    );
+  });
+
+  it('leaves the detail out when no named mode or main format has time', () => {
+    const onlyOther = day(10, { other: 4, create: 0.2 });
+    expect(todayReadout({ today: onlyOther, previousDays: history }).sentence).toBe(
+      'Less of today was active than usual.',
     );
   });
 
