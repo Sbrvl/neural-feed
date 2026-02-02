@@ -222,12 +222,12 @@ const len = (s: Span) => s.end - s.start;
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
 /** What the log can't hold: per-platform rates, last week's totals and the words for each feed. */
-type PlatformFacts = Omit<Platform, 'minutes' | 'posts' | 'sessions' | 'chosen'>;
+type PlatformFacts = Omit<Platform, 'minutes' | 'posts' | 'sessions' | 'chosen' | 'insight'> & { insight: { detail: string } };
 const PLATFORM_FACTS: PlatformFacts[] = [
   {
     id: 'youtube', name: 'YouTube', host: 'youtube.com', lastWeekMinutes: 318,
     sponsored: 0.04, quickSkips: 0.33,
-    insight: { headline: '63% came from suggestions', detail: 'Thursday’s 1 h 30 min evening was your longest feed session this week.' },
+    insight: { detail: 'Mostly suggested beside the video before. Thursday’s 1 h 30 min evening was the longest session.' },
     detailSentence: 'With Shorts hidden it was long videos, and most were suggested beside the one before.',
     formats: [['Long video', 0.91], ['Live', 0.09]],
     topCreators: [['@lena.builds', 22], ['@tacticsboard', 17], ['@slowroads', 9], ['@pantrylab', 7]],
@@ -237,7 +237,7 @@ const PLATFORM_FACTS: PlatformFacts[] = [
   {
     id: 'tiktok', name: 'TikTok', host: 'tiktok.com', lastWeekMinutes: 104,
     sponsored: 0.07, quickSkips: 0.58,
-    insight: { headline: '96% came from For You', detail: 'Thursday’s 47-minute session started at 23:41, after your bedtime.' },
+    insight: { detail: 'Nearly all of it from For You. Thursday’s 47-minute session started at 23:41, after bedtime.' },
     detailSentence: 'Almost all of it came from For You, and Thursday’s session ran from 23:41 to 00:28.',
     formats: [['Short video', 0.97], ['Live', 0.03]],
     topCreators: [['@fridgeraid', 13], ['@deskcomedy', 11], ['@kit.and.kettle', 6]],
@@ -247,7 +247,7 @@ const PLATFORM_FACTS: PlatformFacts[] = [
   {
     id: 'instagram', name: 'Instagram', host: 'instagram.com', lastWeekMinutes: 151,
     sponsored: 0.11, quickSkips: 0.47,
-    insight: { headline: '60% came from accounts you follow', detail: 'Reels are hidden, so this was posts and carousels.' },
+    insight: { detail: 'Reels are hidden, so this was posts and carousels, most from accounts you follow.' },
     detailSentence: 'With Reels hidden it was posts and carousels, and most came from accounts you follow.',
     formats: [['Carousel', 0.52], ['Image', 0.48]],
     topCreators: [['@marta.draws', 9], ['@fieldnotes.cook', 7], ['@deskcomedy', 5]],
@@ -257,7 +257,7 @@ const PLATFORM_FACTS: PlatformFacts[] = [
   {
     id: 'linkedin', name: 'LinkedIn', host: 'linkedin.com', lastWeekMinutes: 49,
     sponsored: 0.12, quickSkips: 0.52,
-    insight: { headline: '61% was chosen for you', detail: '4 creators made two thirds of it.' },
+    insight: { detail: '4 creators made two thirds of it.' },
     detailSentence: 'You moved past 52% of posts within 3 seconds, mostly text posts.',
     formats: [['Text', 0.48], ['Image', 0.21], ['Document', 0.17], ['Short video', 0.14]],
     topCreators: [['@priya.writes', 12], ['@ops.daniel', 7], ['@hiringwithjo', 6], ['@growthnotes', 4]],
@@ -267,7 +267,7 @@ const PLATFORM_FACTS: PlatformFacts[] = [
   {
     id: 'x', name: 'X', host: 'x.com', lastWeekMinutes: 77,
     sponsored: 0.09, quickSkips: 0.55,
-    insight: { headline: '70% came from accounts you follow', detail: 'For you is hidden, so Following opens first.' },
+    insight: { detail: 'For you is hidden, so Following opens first and most came from accounts you follow.' },
     detailSentence: 'Following opens first since For you was hidden, and you moved past more than half the posts quickly.',
     formats: [['Text', 0.58], ['Image', 0.24], ['Short video', 0.12], ['Link', 0.06]],
     topCreators: [['@kernelpanic', 5], ['@ruthmakes', 3]],
@@ -277,7 +277,7 @@ const PLATFORM_FACTS: PlatformFacts[] = [
   {
     id: 'reddit', name: 'Reddit', host: 'reddit.com', lastWeekMinutes: 31,
     sponsored: 0.05, quickSkips: 0.24,
-    insight: { headline: '71% came from subreddits you joined', detail: 'One session, on Tuesday, before Chrome access was removed.' },
+    insight: { detail: 'Most came from subreddits you joined. One session, on Tuesday, before Chrome access was removed.' },
     detailSentence: 'Most of it came from subreddits you joined. Tracking has been paused since Chrome access was removed on 11 Dec.',
     formats: [['Text', 0.52], ['Link', 0.22], ['Image', 0.18], ['Long video', 0.08]],
     topCreators: [['r/espresso', 6], ['r/learnprogramming', 4]],
@@ -296,7 +296,9 @@ const chosenShare = (spans: Span[]) => {
 
 export const PLATFORMS: Platform[] = PLATFORM_FACTS.map((f) => {
   const spans = WEEK_DAYS.flatMap((d) => onFeed(d, f.host));
-  return { ...f, minutes: sum(spans.map(len)), posts: sum(spans.map((s) => s.posts ?? 0)), sessions: spans.length, chosen: round2(chosenShare(spans)) };
+  const chosen = round2(chosenShare(spans));
+  // Every card leads the same way: the share chosen for you, then one thing about this feed.
+  return { ...f, minutes: sum(spans.map(len)), posts: sum(spans.map((s) => s.posts ?? 0)), sessions: spans.length, chosen, insight: { headline: `${Math.round(chosen * 100)}% chosen for you`, detail: f.insight.detail } };
 });
 
 export const platformById = (id: string): Platform | undefined => PLATFORMS.find((p) => p.id === id);
