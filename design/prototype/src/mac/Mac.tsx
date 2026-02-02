@@ -396,7 +396,7 @@ function WelcomeChrome() {
     <>
       <AppIcon size={80} />
       <h1 className="welcome-title">See where your day on the Mac goes.</h1>
-      <p className="welcome-lede">Apps and sites, sorted into modes like creating, reading and scrolling. It all stays on this Mac.</p>
+      <p className="welcome-lede">Apps, and sites with the Chrome extension, sorted into modes like creating, reading and scrolling. It all stays on this Mac.</p>
       <div className="welcome-card welcome-chrome">
         <span className="welcome-pair" aria-hidden="true">
           <AppIcon size={40} />
