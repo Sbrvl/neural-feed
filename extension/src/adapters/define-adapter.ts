@@ -1,4 +1,4 @@
-import type { PlatformAdapter } from './types';
+import type { ClipAdapter } from './types';
 
 export const POLL_INTERVAL_MS = 500;
 
@@ -6,7 +6,7 @@ export const POLL_INTERVAL_MS = 500;
  * All three platforms are single-page apps whose players swap clips without events an isolated
  * content script can hook, so every adapter polls its clipId and reports changes.
  */
-export function defineAdapter(spec: Omit<PlatformAdapter, 'observe'>): PlatformAdapter {
+export function defineAdapter(spec: Omit<ClipAdapter, 'observe'>): ClipAdapter {
   return {
     ...spec,
     observe(onClipChange) {
