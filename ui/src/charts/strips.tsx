@@ -52,15 +52,30 @@ export function stepIndex(key: string, i: number, n: number): number | null {
   return null;
 }
 
-function Tip({ x, width, children }: { x: number; width: number; children: ReactNode }) {
+/** Hover text. Not a live region: the hovered span points to it with aria-describedby instead. */
+function Tip({
+  id,
+  x,
+  width,
+  children,
+}: {
+  id: string;
+  x: number;
+  width: number;
+  children: ReactNode;
+}) {
   // Kept inside the figure: anchored left, centre or right depending on where the span sits.
   const align = x < 120 ? 'start' : x > width - 120 ? 'end' : 'middle';
   return (
-    <span className={`chart-tip chart-tip-${align}`} style={{ left: x }} role="status">
+    <span id={id} className={`chart-tip chart-tip-${align}`} style={{ left: x }}>
       {children}
     </span>
   );
 }
+
+/** The ids a span's aria-describedby lists, or undefined for none. */
+const describedBy = (...ids: (string | false | undefined)[]) =>
+  ids.filter(Boolean).join(' ') || undefined;
 
 /**
  * One day as a strip, one colour per mode. Spans are a roving-tabindex list. With `onRange` the
@@ -99,9 +114,18 @@ export function DayStrip({
 }) {
   const [ref, w] = useWidth<HTMLElement>();
   const hintId = useId();
+  const tipId = useId();
   const [active, setActive] = useState<number | null>(null);
+  const [hovered, setHovered] = useState(false);
+  /** The span with keyboard focus; its ring is drawn above the dim layer. */
+  const [ring, setRing] = useState<number | null>(null);
   const [anchor, setAnchor] = useState<number | null>(null);
   const drag = useRef<number | null>(null);
+  const pointerDown = useRef(false);
+  const endDrag = () => {
+    drag.current = null;
+    pointerDown.current = false;
+  };
   const x = scaleLinear().domain([from, to]).range([0, w]);
   const tz = day.timeZone;
   const bedtime = localInstant(day, bedtimeMinute);
@@ -136,10 +160,18 @@ export function DayStrip({
       setAnchor(a);
       const lo = shown[Math.min(a, next)];
       const hi = shown[Math.max(a, next)];
-      if (lo && hi) onRange({ from: lo.start, to: hi.end });
+      // Kept to the visible window, so a span crossing 08:00 never selects time off the strip.
+      if (lo && hi) onRange({ from: Math.max(from, lo.start), to: Math.min(to, hi.end) });
+    } else {
+      setAnchor(null);
     }
   };
   const tip = active !== null ? shown[active] : undefined;
+  // A range drawn on this strip never runs past the visible window.
+  const shownRange =
+    range && range.to > from && range.from < to
+      ? { from: Math.max(from, range.from), to: Math.min(to, range.to) }
+      : null;
   return (
     <figure className={`daystrip${onRange ? ' is-scrubbable' : ''}`} ref={ref}>
       {w > 0 && (
@@ -149,6 +181,7 @@ export function DayStrip({
           aria-label={label}
           role="group"
           onPointerDown={(e) => {
+            pointerDown.current = true;
             if (!onRange) return;
             if (e.target instanceof Element) e.target.setPointerCapture(e.pointerId);
             drag.current = instantAt(e.clientX);
@@ -159,9 +192,9 @@ export function DayStrip({
             if (Math.abs(t - drag.current) >= 2 * FIVE_MINUTES)
               onRange({ from: Math.min(drag.current, t), to: Math.max(drag.current, t) });
           }}
-          onPointerUp={() => {
-            drag.current = null;
-          }}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onLostPointerCapture={endDrag}
         >
           <rect x={0} y={0} width={w} height={height} rx={6} className="daystrip-track" />
           {ghost
@@ -190,7 +223,10 @@ export function DayStrip({
                   key={i}
                   role="listitem"
                   aria-label={spanText(s, tz)}
-                  aria-describedby={onRange ? hintId : undefined}
+                  aria-describedby={describedBy(
+                    onRange && hintId,
+                    hovered && active === i && tipId,
+                  )}
                   tabIndex={i === (active ?? shown.length - 1) ? 0 : -1}
                   className="daystrip-span"
                   style={{ ...grow(i), fill: modeColor(s.mode) }}
@@ -200,15 +236,19 @@ export function DayStrip({
                   height={height}
                   onFocus={() => {
                     setActive(i);
+                    if (!pointerDown.current) setRing(i);
                   }}
                   onBlur={() => {
                     setActive(null);
+                    setRing(null);
                   }}
                   onPointerEnter={() => {
                     setActive(i);
+                    setHovered(true);
                   }}
                   onPointerLeave={() => {
                     setActive(null);
+                    setHovered(false);
                   }}
                   onKeyDown={(e) => {
                     onKey(e, i);
@@ -217,25 +257,41 @@ export function DayStrip({
               );
             })}
           </g>
-          {range && (
+          {shownRange && (
             <g className="daystrip-range" aria-hidden="true">
-              <rect x={0} y={0} width={x(range.from)} height={height} className="daystrip-dim" />
               <rect
-                x={x(range.to)}
+                x={0}
                 y={0}
-                width={Math.max(0, w - x(range.to))}
+                width={x(shownRange.from)}
                 height={height}
                 className="daystrip-dim"
               />
               <rect
-                x={x(range.from) + 0.5}
+                x={x(shownRange.to)}
+                y={0}
+                width={Math.max(0, w - x(shownRange.to))}
+                height={height}
+                className="daystrip-dim"
+              />
+              <rect
+                x={x(shownRange.from) + 0.5}
                 y={0.5}
-                width={Math.max(0, x(range.to) - x(range.from) - 1)}
+                width={Math.max(0, x(shownRange.to) - x(shownRange.from) - 1)}
                 height={height - 1}
                 rx={4}
                 className="daystrip-range-box"
               />
             </g>
+          )}
+          {ring !== null && shown[ring] && (
+            <rect
+              className="daystrip-focus"
+              aria-hidden="true"
+              x={x(Math.max(from, shown[ring].start))}
+              y={0}
+              width={Math.max(1.5, x(shown[ring].end) - x(Math.max(from, shown[ring].start)) - 1)}
+              height={height}
+            />
           )}
           {bedtime !== undefined && bedtime > from && bedtime < to && (
             <g
@@ -273,7 +329,7 @@ export function DayStrip({
         </svg>
       )}
       {tip && (
-        <Tip x={x((Math.max(from, tip.start) + tip.end) / 2)} width={w}>
+        <Tip id={tipId} x={x((Math.max(from, tip.start) + tip.end) / 2)} width={w}>
           {spanText(tip, tz)}
         </Tip>
       )}
@@ -331,6 +387,8 @@ export function WeekStrips({
 }) {
   const [ref, w] = useWidth<HTMLElement>();
   const [active, setActive] = useState<[number, number] | null>(null);
+  const [hovered, setHovered] = useState(false);
+  const tipId = useId();
   const svg = useRef<SVGSVGElement>(null);
   const hatchId = 'hatch' + useId().replace(/:/g, '');
   const labelW = 40;
@@ -487,6 +545,7 @@ export function WeekStrips({
                         {...(interactive && {
                           role: 'listitem',
                           'aria-label': spanText(s, row?.day.timeZone ?? 'UTC', WEEKDAYS[d]),
+                          'aria-describedby': describedBy(hovered && isActive && tipId),
                           tabIndex: focusable ? 0 : -1,
                           onFocus: () => {
                             setActive([d, i]);
@@ -496,9 +555,11 @@ export function WeekStrips({
                           },
                           onPointerEnter: () => {
                             setActive([d, i]);
+                            setHovered(true);
                           },
                           onPointerLeave: () => {
                             setActive(null);
+                            setHovered(false);
                           },
                           onKeyDown: (e: KeyboardEvent<SVGRectElement>) => {
                             onKey(e, d, i);
@@ -546,6 +607,7 @@ export function WeekStrips({
       )}
       {tip && active && tipDay && (
         <Tip
+          id={tipId}
           x={xAt(active[0], (Math.max(starts[active[0]] ?? 0, tip.start) + tip.end) / 2)}
           width={w}
         >
