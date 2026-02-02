@@ -76,24 +76,25 @@ flowchart TB
 
 ## NeuralFeed 3 contracts
 
-NeuralFeed 3 (see `docs/superpowers/specs/2026-12-19-attention-diet-design.md`) is built in parallel pull requests against these contracts. The v2 lens keeps working beside them until its removal.
+NeuralFeed 3 (see `docs/superpowers/specs/2026-12-19-attention-diet-design.md`, including the section 14 amendment) is built in parallel pull requests against these contracts. It covers the whole browser day: feeds in depth on six platforms, and modes and categories on every other site. The v2 lens keeps working beside these contracts until its removal.
 
 | Module | Owns | May import |
 |---|---|---|
-| `src/core/` | `domain.ts` (zod schemas and types for items, impressions, sessions, daily rollups and content events), `time.ts` (day keys with the 04:00 rollover), `taxonomy.ts` (24 topics), `metrics/types.ts` (the five numbers) | `zod` and itself |
-| `src/adapters/` | `PlatformAdapter`: reads one platform's DOM. No timers, observers or page changes. | `core` |
-| `src/tracking/` | `AttentionTracker`: the content-side timers and observers that drive an adapter and emit `ContentEvent`s | `core`, `adapters` |
-| `src/storage/` | `db.ts`: IndexedDB version 2 (`items`, `impressions`, `sessions`, `daily`, plus the v2 `clips` and `uploads`) | `core` |
+| `src/core/` | `domain.ts` (zod schemas and types for items, impressions, sessions, visits, daily rollups, content events and desktop app events), `time.ts` (day keys with the 04:00 rollover), `taxonomy.ts` (24 topics), `metrics/types.ts` (the five headline numbers and the Feeds drill-down) | `zod` and itself |
+| `src/adapters/` | `PlatformAdapter`: reads one feed platform's DOM. No timers, observers or page changes. | `core` |
+| `src/tracking/` | `AttentionTracker`: the content-side timers and observers that drive an adapter and emit `ContentEvent`s; with no adapter on other sites | `core`, `adapters` |
+| `src/storage/` | `db.ts`: IndexedDB version 2 (`items`, `impressions`, `sessions`, `visits`, `daily`, plus the v2 `clips` and `uploads`) | `core` |
 | `src/background/` | `ingest`: validates each `Batch` with `BatchSchema` before anything is stored | everything but `entrypoints` |
 
 **`core` is pure (D27).** It runs without a browser: ESLint forbids browser, storage and UI imports and globals in `src/core/**`, and `pnpm typecheck` also compiles it against `tsconfig.core.json`, which has the ECMAScript library only. Every exported function in it has tests, with fast-check properties where there is an invariant.
 
-**Data flow.** The content script's tracker emits `item`, `impression`, `expand` and `page` events. The batcher sends them as one `ingest` message (at most 50 events, every 5 s and on hide). The background validates the batch, classifies item text in memory, drops the text, and writes items and impressions in one transaction. Rollups are additive per `[day, platform]` and stamped with `SCORING_VERSION`. Metrics read rollups only.
+**Data flow.** The content script's tracker emits `activity` events (mode time, keystroke and word counts) on every tracked site, and `item`, `impression`, `expand` and `page` events on feeds. The desktop companion sends `DesktopAppEvent`s over native messaging. The batcher sends them as one `ingest` message (at most 50 events, every 5 s and on hide). The background validates the batch, classifies item text in memory, drops the text, and writes items and impressions in one transaction. Rollups are additive per `[day, scope]`, where a scope is one of the six platforms, `web` or `desktop`, and stamped with `SCORING_VERSION`. Metrics read rollups only.
 
 **Rules that hold across modules.**
+- Only counts and categories are stored for other sites (D34): a registrable domain, never a URL, path, title, text or keystroke.
 - Post text never reaches storage (D22): `ExtractedItem.text` and `ItemSeen.text` exist, `FeedItem` has no text field.
 - Rollups store creators as `hashHandle(platform, handle)`, never as raw handles.
-- Every attended tick belongs to one focal item, so dwell never exceeds attended time (D21). The schemas reject an impression or session whose attended time exceeds its interval.
+- Every attended tick belongs to one mode and, on feeds, one focal item, so neither sum exceeds attended time (D21, D33). The schemas reject impressions, sessions, visits and activity events whose time exceeds their interval.
 - Days are `dayKey(ts, timeZone)`, computed on the local wall clock, so DST never moves the rollover.
 
 ## Decisions and trade-offs
