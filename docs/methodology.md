@@ -11,7 +11,7 @@ It follows the full thread:
 5. how we aggregate those metrics into a final score
 6. what the score does and does not mean
 
-This is the scientific and mathematical source of truth for the current scoring model implemented in [hf_space/parcellation.py](./hf_space/parcellation.py).
+This is the scientific and mathematical source of truth for the current scoring model implemented in [service/parcellation.py](../service/parcellation.py).
 
 ## 1. The Basic Problem
 

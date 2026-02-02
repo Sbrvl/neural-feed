@@ -1,5 +1,5 @@
 // tests/test_platforms.js — Vitest unit tests for platform DOM detection logic
-// Run: cd tests && npm test
+// Run: cd extension/tests && npm test
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 

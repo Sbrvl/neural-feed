@@ -1,7 +1,7 @@
 """
 tests/test_parcellation.py — pytest unit tests for parcellation.py
 
-Run: pytest tests/test_parcellation.py -v
+Run: pytest service/tests/test_parcellation.py -v
 """
 
 import numpy as np
@@ -9,8 +9,8 @@ import pytest
 import sys
 import os
 
-# Add hf_space to path so we can import parcellation
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'hf_space'))
+# Add service/ to path so we can import parcellation
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
