@@ -1,5 +1,5 @@
 import type { Platform } from '@neuralfeed/core/domain';
-import { PLATFORM_ORIGINS } from '@neuralfeed/core/hosts';
+import { PLATFORM_ORIGINS } from '@neuralfeed/core/constants';
 import xHomeScript from './scripts/x-home.js?url&no-inline';
 
 // URL patterns are RE2 for declarativeNetRequest: main-frame URLs without the fragment.

@@ -6,16 +6,11 @@ import type { Database } from '../storage/db';
 import { CONFIG_ITEMS, createConfigSync } from './config';
 import { Connection, Disconnected, HostError, type NativePort } from './connection';
 import { ingestAppEvents } from './ingest';
+import { desktopConnected, desktopLastSyncAt } from './status';
 import { CLOSE_GRACE_MS, MAX_PULL, PROTOCOL_VERSION, rollupMessages } from './messages';
 
-/** True while a connection to the Mac app is open and past `hello`. */
-export const desktopConnected = storage.defineItem<boolean>('local:desktopConnected', {
-  fallback: false,
-});
-/** When the last full sync with the Mac app ended, in epoch milliseconds. */
-export const desktopLastSyncAt = storage.defineItem<number | null>('local:desktopLastSyncAt', {
-  fallback: null,
-});
+export { desktopConnected, desktopLastSyncAt };
+
 /**
  * Days whose rollups the app hasn't stored yet, with a generation each change bumps. Generation
  * 0 marks an open day once sent: it goes again, closed, CLOSE_GRACE_MS after it ends.
