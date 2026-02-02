@@ -1,0 +1,106 @@
+import { FOCUS_BLOCK_MS, FOCUS_GAP_MS, SESSION_GAP_MS, type Mode, type Scope } from '../domain';
+
+/**
+ * A stretch of attended time on one site or desktop app category, in one (dominant) mode. The
+ * day's timeline is these, sorted and never overlapping.
+ */
+export interface TimelineSegment {
+  scope: Scope;
+  /** The registrable domain, or `app:<category>` for the desktop. */
+  site: string;
+  mode: Mode;
+  startedAt: number;
+  endedAt: number;
+  attendedMs: number;
+}
+
+/** A change of site or mode after a pause this long or longer is a fresh start, not a switch. */
+export const SWITCH_MAX_GAP_MS = SESSION_GAP_MS;
+
+export interface FocusBlock {
+  mode: Mode;
+  /** The scope of the block's first segment; the rollup there holds its length. */
+  scope: Scope;
+  startedAt: number;
+  endedAt: number;
+  /** Attended milliseconds in the block's mode. */
+  ms: number;
+}
+
+/**
+ * Sorts segments by start and trims each to begin where the one before ends, so the timeline
+ * never counts the same instant twice. Segments left empty are dropped.
+ */
+export function normaliseTimeline(segments: readonly TimelineSegment[]): TimelineSegment[] {
+  const sorted = [...segments].sort(
+    (a, b) =>
+      a.startedAt - b.startedAt ||
+      a.endedAt - b.endedAt ||
+      (a.site < b.site ? -1 : a.site > b.site ? 1 : 0),
+  );
+  const timeline: TimelineSegment[] = [];
+  let lastEnd = -Infinity;
+  for (const segment of sorted) {
+    if (segment.attendedMs <= 0 || segment.endedAt <= lastEnd) continue;
+    const startedAt = Math.max(segment.startedAt, lastEnd);
+    const attendedMs = Math.min(segment.attendedMs, segment.endedAt - startedAt);
+    timeline.push({ ...segment, startedAt, attendedMs });
+    lastEnd = segment.endedAt;
+  }
+  return timeline;
+}
+
+/**
+ * Counts changes of site or mode between neighbouring segments that are less than
+ * SWITCH_MAX_GAP_MS apart, keyed by the scope switched to.
+ */
+export function countSwitches(timeline: readonly TimelineSegment[]): Map<Scope, number> {
+  const switches = new Map<Scope, number>();
+  timeline.forEach((segment, index) => {
+    const previous = timeline[index - 1];
+    if (
+      previous !== undefined &&
+      segment.startedAt - previous.endedAt < SWITCH_MAX_GAP_MS &&
+      (segment.site !== previous.site || segment.mode !== previous.mode)
+    )
+      switches.set(segment.scope, (switches.get(segment.scope) ?? 0) + 1);
+  });
+  return switches;
+}
+
+/**
+ * Finds stretches of at least FOCUS_BLOCK_MS attended in one mode, where every time away from
+ * that mode (in another mode, or not attended) is shorter than FOCUS_GAP_MS. Scans left to right
+ * and resumes after each block, so blocks never overlap. Expects a normalised timeline.
+ */
+export function detectFocusBlocks(timeline: readonly TimelineSegment[]): FocusBlock[] {
+  const blocks: FocusBlock[] = [];
+  let index = 0;
+  while (index < timeline.length) {
+    const first = timeline[index];
+    if (first === undefined) break;
+    let endedAt = first.endedAt;
+    let ms = first.attendedMs;
+    let resume = index + 1;
+    for (let next = index + 1; next < timeline.length; next++) {
+      const segment = timeline[next];
+      if (segment === undefined || segment.startedAt - endedAt >= FOCUS_GAP_MS) break;
+      if (segment.mode === first.mode) {
+        endedAt = segment.endedAt;
+        ms += segment.attendedMs;
+        resume = next + 1;
+      } else if (segment.endedAt - endedAt >= FOCUS_GAP_MS) break;
+    }
+    if (ms >= FOCUS_BLOCK_MS) {
+      blocks.push({
+        mode: first.mode,
+        scope: first.scope,
+        startedAt: first.startedAt,
+        endedAt,
+        ms,
+      });
+      index = resume;
+    } else index += 1;
+  }
+  return blocks;
+}
