@@ -22,13 +22,16 @@ export function useToday() {
     const tick = () => {
       if (document.visibilityState === 'visible') void refresh();
     };
-    const first = window.setTimeout(tick, 0);
+    // Windows load hidden, so the first read does not wait for visibility.
+    const first = window.setTimeout(() => void refresh(), 0);
     const timer = window.setInterval(tick, REFRESH_MS);
     window.addEventListener('focus', tick);
+    document.addEventListener('visibilitychange', tick);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(timer);
       window.removeEventListener('focus', tick);
+      document.removeEventListener('visibilitychange', tick);
     };
   }, [refresh]);
 
