@@ -60,9 +60,8 @@ export function TodayView({ state }: { state?: string }) {
           </p>
         </div>
         <div className="hero-strip">
-          {/* Cropped to an hour past now; the rest of the day up to 04:00 is a stub, not empty track. A typical day
-              needs four of the same weekday, so the first weeks draw no ghost. */}
-          <DayStrip spans={spans} now={TODAY_NOW} to={TODAY_NOW + 60} height={48} label="Today by mode" ghost={first ? undefined : TYPICAL_DAY} range={range} onRange={setRange} />
+          {/* The shared crop: an hour past now or past bedtime, whichever is later; the rest of the day up to 04:00 is a stub, not empty track. */}
+          <DayStrip spans={spans} now={TODAY_NOW} height={48} label="Today by mode" ghost={first ? undefined : TYPICAL_DAY} range={range} onRange={setRange} />
           <div className="hero-strip-foot">
             <p className="hero-strip-hint">
               {range ? (
@@ -76,6 +75,7 @@ export function TodayView({ state }: { state?: string }) {
                       <span className="ghost-key" aria-hidden="true" /> Grey: your typical Saturday, from the last four.{' '}
                     </>
                   )}
+                  Dotted line: bedtime, 23:00.{' '}
                   <span className="hero-strip-hint-how">Drag across the strip, or Shift and the arrow keys, to read a stretch.</span>
                 </>
               )}
