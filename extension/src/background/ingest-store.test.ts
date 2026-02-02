@@ -4,7 +4,8 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { ContentEvent, ModeSegment } from '../core/domain';
 import { dayStart } from '../core/time';
 import { openDatabase, type Database } from '../storage/db';
-import { SEEN_BATCH_TTL_MS } from '../storage/repo';
+import { buildDailyRollups } from '../core/rollup/build';
+import { rebuildDailyRollups, SEEN_BATCH_TTL_MS } from '../storage/repo';
 import type { CategoryLookup } from '../tracking/domains';
 import { bundledCategories } from './categories';
 import { createIngest, IngestRejected, MAX_BATCH_CHARS, type IngestDeps } from './ingest';
@@ -156,9 +157,11 @@ describe('ingest pipeline', () => {
         segments: [seg('scroll', t, 4_500)],
       }),
     ]);
-    expect(deps.refreshRollups).toHaveBeenCalledWith(expect.anything(), [
-      { day: '2026-12-19', scope: 'youtube' },
-    ]);
+    expect(deps.refreshRollups).toHaveBeenCalledWith(
+      expect.anything(),
+      [{ day: '2026-12-19', scope: 'youtube' }],
+      { timeZone: TZ, bedtimeMinute: DEFAULT_TRACKING_SETTINGS.bedtimeMinute },
+    );
   });
 
   it('continues a session across batches and starts a new one after a gap', async () => {
@@ -373,6 +376,33 @@ describe('ingest pipeline', () => {
       domain: 'example.org',
       topic: 'technology',
     });
+  });
+
+  it('rebuilds each touched day from all its raw records, so a resent or later batch never double counts', async () => {
+    await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, bedtimeMinute: 22 * 60 });
+    const ingest = createIngest({ ...deps, refreshRollups: rebuildDailyRollups });
+    const t = NOW - 60_000;
+    const first = batch('youtube', [page(t), item('a', t), impression('a', t, 4_000)]);
+    await ingest(first, sender(YOUTUBE));
+    await ingest(first, sender(YOUTUBE));
+    await ingest(
+      batch('youtube', [item('b', t + 5_000), impression('b', t + 5_000, 3_000)]),
+      sender(YOUTUBE),
+    );
+    const day = '2026-12-19';
+    const [impressions, sessions, visits, items] = await Promise.all([
+      db.getAllFromIndex('impressions', 'byDay', day),
+      db.getAllFromIndex('sessions', 'byDay', day),
+      db.getAllFromIndex('visits', 'byDay', day),
+      db.getAll('items'),
+    ]);
+    const expected = buildDailyRollups(
+      day,
+      { impressions, sessions, visits, items: new Map(items.map((i) => [i.key, i])) },
+      { timeZone: TZ, bedtimeMinute: 22 * 60 },
+    );
+    expect(await db.getAllFromIndex('daily', 'byDay', day)).toEqual(expected);
+    expect(expected.find((r) => r.scope === 'youtube')?.itemsSeen).toBe(2);
   });
 
   it('never stores a banking site the bundled lists name, and stores other web visits', async () => {

@@ -8,6 +8,7 @@ import {
   type Category,
   type Platform,
 } from '../core/domain';
+import { BedtimeMinuteSchema, DEFAULT_BEDTIME_MINUTE } from '../core/rollup/clock';
 
 /**
  * What the user lets NeuralFeed track (D34, D35). "Feeds only" tracks the granted platforms;
@@ -22,6 +23,8 @@ export const TrackingSettingsSchema = z.object({
   excludedSensitive: z.array(z.enum(SENSITIVE_CATEGORIES)),
   /** Nothing is recorded before this time, in epoch milliseconds. */
   pausedUntil: z.number().int().nonnegative().nullable(),
+  /** Local minute the user's bedtime starts (18:00 to 03:59); a bad or missing value is 23:00. */
+  bedtimeMinute: BedtimeMinuteSchema.catch(DEFAULT_BEDTIME_MINUTE),
 });
 export type TrackingSettings = z.infer<typeof TrackingSettingsSchema>;
 
@@ -34,6 +37,7 @@ export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
   excludedDomains: [],
   excludedSensitive: [...SENSITIVE_CATEGORIES],
   pausedUntil: null,
+  bedtimeMinute: DEFAULT_BEDTIME_MINUTE,
 };
 
 export const trackingSettings = storage.defineItem<TrackingSettings>('local:trackingSettings', {

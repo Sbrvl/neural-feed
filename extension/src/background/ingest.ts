@@ -182,6 +182,7 @@ async function ingestOne(
     {
       now,
       timeZone: deps.timeZone(),
+      bedtimeMinute: settings.bedtimeMinute,
       newId: () => deps.newId(),
       refreshRollups: deps.refreshRollups,
     },
