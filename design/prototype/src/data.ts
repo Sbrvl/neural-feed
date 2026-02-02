@@ -165,19 +165,50 @@ export function modeMinutes(spans: Span[]): Record<Mode, number> {
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
+/** A run of one mode on the merged timeline: one or more spans, across sites and apps. */
+export interface Stretch extends Span {
+  /** Every site or app in the stretch, in order; `site` is the one with the most time. */
+  sites: string[];
+}
+
 /**
- * Focus block: 25 minutes or more in one mode without a switch (spec section 14).
- * The prototype counts only active modes, so a long scroll is not called focus; see docs/design/system.md.
+ * The merged timeline, as the core builds it before detectFocusBlocks: neighbouring spans in the same
+ * mode join when less than 60 s separates them, whichever site or app they are on. Times are whole
+ * minutes, so "under 60 s" is a gap of 0.
+ */
+export function stretches(spans: Span[]): Stretch[] {
+  const out: (Stretch & { by: Map<string, number> })[] = [];
+  for (const s of [...spans].sort((a, b) => a.start - b.start)) {
+    const last = out.at(-1);
+    if (last && last.mode === s.mode && s.start - last.end < 1) {
+      last.end = Math.max(last.end, s.end);
+      if (!last.sites.includes(s.site)) last.sites.push(s.site);
+    } else out.push({ start: s.start, end: s.end, mode: s.mode, site: s.site, sites: [s.site], by: new Map() });
+    const cur = out.at(-1)!;
+    cur.by.set(s.site, (cur.by.get(s.site) ?? 0) + s.end - s.start);
+  }
+  return out.map(({ by, ...st }) => ({ ...st, site: [...by].sort((a, b) => b[1] - a[1])[0]![0] }));
+}
+
+const isApp = (site: string) => !site.includes('.');
+/** "on github.com", "in Xcode and on figma.com". */
+export const placeOf = (st: Pick<Stretch, 'sites'>): string => st.sites.map((s) => (isApp(s) ? 'in ' : 'on ') + s).join(' and ');
+
+/**
+ * Focus block: 25 minutes or more in an active mode on the merged timeline (spec section 14, D39).
+ * Only active modes count, so a long scroll is not called focus; see docs/design/system.md.
  */
 export function summarise(spans: Span[]) {
   const mm = modeMinutes(spans);
   const total = sum(Object.values(mm));
   const active = sum(MODES.filter((m) => m.active).map((m) => mm[m.id]));
-  const focus = spans.filter((s) => s.end - s.start >= 25 && MODES.find((m) => m.id === s.mode)?.active);
+  const merged = stretches(spans);
+  const focus = merged.filter((s) => s.end - s.start >= 25 && MODES.find((m) => m.id === s.mode)?.active);
   const lengths = focus.map((s) => s.end - s.start);
+  const longest = [...merged].sort((a, b) => b.end - b.start - (a.end - a.start))[0];
   return {
     mm, total, active: total ? active / total : 0, activeMinutes: active,
-    focusBlocks: focus.length, focusMinutes: sum(lengths), longestFocus: Math.max(0, ...lengths), focus,
+    focusBlocks: focus.length, focusMinutes: sum(lengths), longestFocus: Math.max(0, ...lengths), focus, longest,
   };
 }
 
@@ -444,7 +475,6 @@ export const TODAY = {
     .sort((a, b) => b[1] - a[1]),
   /** Mode changes lasting at least 30 s, per hour on screen (the core's rule). */
   switchesPerHour: 8,
-  calmest: '15:20 to 16:35',
   /** The tab in front at 18:40: the LinkedIn visit that started at 18:22. */
   activeTab: 'linkedin' as PlatformId,
   afterBedtime: afterBedtime(TODAY_SPANS),
@@ -494,11 +524,12 @@ function weekReadout(days: Span[][], switchesByDay: number[], lastActive: number
     attended: s.total,
     active: s.active,
     lastActive,
-    focusBlocks: s.focusBlocks,
+    // Blocks are found day by day: the merged timeline never joins across 04:00.
+    focusBlocks: sum(daily.map((x) => x.focusBlocks)),
     lastFocusBlocks: 19,
-    focusMinutes: s.focusMinutes,
-    longestFocus: s.longestFocus,
-    longestFocusNote: `${modeLabel(longest.f.mode)} on ${longest.f.site}, ${WEEKDAYS_LONG[longest.day]} from ${clockOf(longest.f.start)}`,
+    focusMinutes: sum(daily.map((x) => x.focusMinutes)),
+    longestFocus: Math.max(...daily.map((x) => x.longestFocus)),
+    longestFocusNote: `${modeLabel(longest.f.mode)} ${placeOf(longest.f)}, ${WEEKDAYS_LONG[longest.day]} from ${clockOf(longest.f.start)}`,
     switchesByDay,
     switchesPerHour: Math.round(sum(switchesByDay) / switchesByDay.length),
     lastSwitchesPerHour: 11,
@@ -803,6 +834,37 @@ export type Scope = 'browser' | 'mac';
 /** Said next to every figure that depends on scope: Active share, notifications, share cards. */
 export const SCOPE_LABEL: Record<Scope, string> = { browser: 'in Chrome', mac: 'whole Mac' };
 
+/**
+ * The focus timer run today that the "Focus timer ended" notification reports, per scope. In Chrome it
+ * ran over the figma.com stretch; on the Mac it started in Xcode, so it ran across the app and the site.
+ */
+export const TIMER_RUN: Record<Scope, { start: number; length: number }> = {
+  browser: { start: t('15:20'), length: 50 },
+  mac: { start: t('14:40'), length: 50 },
+};
+
+/** Minutes per site inside a window of the log, in the order they came. */
+export function windowOf(spans: Span[], from: number, to: number) {
+  const by = new Map<string, { minutes: number; mode: Mode }>();
+  for (const s of [...spans].sort((a, b) => a.start - b.start)) {
+    const m = Math.min(s.end, to) - Math.max(s.start, from);
+    if (m > 0) by.set(s.site, { minutes: (by.get(s.site)?.minutes ?? 0) + m, mode: s.mode });
+  }
+  return [...by].map(([site, v]) => ({ site, ...v }));
+}
+
+/** "50 min: 40 in Xcode, 10 on figma.com, all creating." Read straight off the log. */
+function timerSummary(spans: Span[], run: { start: number; length: number }) {
+  const parts = windowOf(spans, run.start, run.start + run.length);
+  const modes = new Set(parts.map((p) => p.mode));
+  const where = parts.map((p) => `${p.minutes} ${isApp(p.site) ? 'in' : 'on'} ${p.site}`);
+  const body =
+    parts.length === 1
+      ? `${run.length} min ${modeVerb[parts[0]!.mode]} ${isApp(parts[0]!.site) ? 'in' : 'on'} ${parts[0]!.site}.`
+      : `${run.length} min: ${where.join(', ')}${modes.size === 1 ? `, all ${modeVerb[parts[0]!.mode]}` : ''}.`;
+  return { time: clockOf(run.start + run.length), title: 'Focus timer ended', body };
+}
+
 /** Notifications quote the scope that sends them: the extension counts Chrome, the Mac app the whole Mac. */
 export function notificationsFor(scope: Scope) {
   const day = summarise(scope === 'mac' ? MAC_TODAY_SPANS : TODAY_SPANS);
@@ -810,10 +872,10 @@ export function notificationsFor(scope: Scope) {
   const week = scope === 'mac' ? MAC_DAYWEEK : DAYWEEK;
   const label = SCOPE_LABEL[scope];
   return {
-    evening: { time: '21:00', title: 'Today', body: `Today, ${label}: ${Math.round(day.active * 100)}% active, ${day.focusBlocks} focus blocks, longest ${minutes(len(longest))} on ${longest.site}.` },
+    evening: { time: '21:00', title: 'Today', body: `Today, ${label}: ${Math.round(day.active * 100)}% active, ${day.focusBlocks} focus blocks, longest ${minutes(len(longest))} ${placeOf(longest)}.` },
     weekly: { title: `Week ${WEEK.number}`, body: `Week ${WEEK.number}, ${label}: ${Math.round(week.active * 100)}% active, ${week.focusBlocks} focus blocks. Your readout is ready.` },
     goal: { title: 'Goal met', body: `Active share ${scope === 'mac' ? 'on the whole Mac' : 'in Chrome'} reached 40% this week.` },
-    focusEnd: { title: 'Focus timer ended', body: '50 min: 42 creating on figma.com, 8 in mail.' },
+    focusEnd: timerSummary(scope === 'mac' ? MAC_TODAY_SPANS : TODAY_SPANS, TIMER_RUN[scope]),
   };
 }
 export const NOTIFICATIONS = notificationsFor('browser');

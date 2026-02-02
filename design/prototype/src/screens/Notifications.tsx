@@ -109,7 +109,7 @@ export function NotificationsBoard() {
             <figcaption>Goal met · opt-in, once; nothing is sent when a goal is missed</figcaption>
           </figure>
           <figure className="board-item">
-            <MacNotification title={NOTIFICATIONS.focusEnd.title} body={NOTIFICATIONS.focusEnd.body} time="15:10" />
+            <MacNotification title={NOTIFICATIONS.focusEnd.title} body={NOTIFICATIONS.focusEnd.body} time={NOTIFICATIONS.focusEnd.time} />
             <figcaption>Focus timer ended</figcaption>
           </figure>
           <figure className="board-item">

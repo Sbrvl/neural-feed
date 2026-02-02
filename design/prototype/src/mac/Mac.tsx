@@ -262,7 +262,7 @@ export function MacNotificationsBoard() {
         {/* Newest first, all before 18:40; the 21:00 wrap-up is shown as a preview in first run. */}
         <MacNotification title="Reminder" body="60 min on screen: time for a break?" time="18:12" source="app" actions={REMINDER_ACTIONS} />
         <MacNotification source="app" title={notes.goal.title} body={notes.goal.body} time="16:02" />
-        <MacNotification source="app" title={notes.focusEnd.title} body={notes.focusEnd.body} time="15:10" />
+        <MacNotification source="app" title={notes.focusEnd.title} body={notes.focusEnd.body} time={notes.focusEnd.time} />
         <MacNotification source="app" title={notes.weekly.title} body={notes.weekly.body} time="Sunday" />
       </div>
       <div className="mac-notes-caption">

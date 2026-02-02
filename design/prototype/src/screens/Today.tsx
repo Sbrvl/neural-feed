@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TODAY_NOW, TODAY, TYPICAL_DAY, FIRST_WEEK_ARC, FIRST_WEEK, MODES, summarise, modeColor, modeLabel, modeVerb, intentionLabel, PLATFORMS, type Span } from '../data';
+import { TODAY_NOW, TODAY, TYPICAL_DAY, FIRST_WEEK_ARC, FIRST_WEEK, MODES, summarise, placeOf, modeColor, modeLabel, modeVerb, intentionLabel, PLATFORMS, type Span } from '../data';
 import { minutes, percent } from '../format';
 import { Figure, Definition, Button, useTween } from '../ui';
 import { DayStrip, ModeBar, type Range } from '../charts';
@@ -26,7 +26,7 @@ export function TodayView({ state }: { state?: string }) {
   const s = summarise(clip(spans, range));
   const whole = summarise(spans);
   const shown = useTween(Math.round(s.active * 100));
-  const longest = [...spans].sort((a, b) => b.end - b.start - (a.end - a.start))[0]!;
+  const longest = whole.longest!;
   return (
     <div className="page">
       <PageHeader
@@ -56,7 +56,7 @@ export function TodayView({ state }: { state?: string }) {
           <p id="today-sentence" className="hero-sentence">
             {range
               ? `${s.focusBlocks ? `${s.focusBlocks} focus ${s.focusBlocks === 1 ? 'block' : 'blocks'} in this stretch` : 'No focus blocks in this stretch'}, ${percent(whole.total ? s.total / whole.total : 0)} of the day so far.`
-              : `Longest stretch: ${minutes(longest.end - longest.start)} ${modeVerb[longest.mode]} on ${longest.site}.`}
+              : `Longest stretch: ${minutes(longest.end - longest.start)} ${modeVerb[longest.mode]} ${placeOf(longest)}.`}
           </p>
         </div>
         <div className="hero-strip">
@@ -90,7 +90,7 @@ export function TodayView({ state }: { state?: string }) {
 
       <section className="tiles tiles-4" aria-label="Today’s numbers">
         <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(whole.focusBlocks)} note={minutes(whole.focusMinutes) + ' in total'} />
-        <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(todaySwitches)} note={'Fewest from ' + TODAY.calmest} />
+        <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(todaySwitches)} note={`Fewest from ${clock(longest.start)} to ${clock(longest.end)}`} />
         {feedsOpen ? (
           <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(TODAY.chosen)} note={minutes(TODAY.feedMinutes) + ' of feeds today'} />
         ) : (

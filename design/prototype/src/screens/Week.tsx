@@ -455,7 +455,7 @@ function FirstWeek() {
         <ModeBar minutesByMode={s.mm} />
       </section>
       <section className="tiles tiles-4" aria-label="More numbers">
-        <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(s.focusBlocks)} delta={null} />
+        <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(daily.reduce((a, d) => a + d.focusBlocks, 0))} delta={null} />
         <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(FIRST_WEEK.switchesPerHour)} delta={null} />
         <LockedTile label="Chosen for you" day={FEED_INSIGHT_DAY} />
         <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(FIRST_WEEK.afterBedtime)} delta={null} />
