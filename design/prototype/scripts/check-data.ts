@@ -260,6 +260,15 @@ for (const file of files(fileURLToPath(new URL('../src', import.meta.url))).filt
 for (const col of [1, 2] as const) check(sum(d.FORMATS.map((r) => Math.round(r[col] * 100))) === 100, `Formats: column ${col} does not total 100%`);
 check(d.wholePercents([1, 1, 1]).reduce((a, b) => a + b * 100, 0) === 100 && d.wholePercents([0.333, 0.333, 0.334]).every((v) => v > 0), 'wholePercents: thirds do not total 100%');
 
+// Modes: the active modes' deltas, as shown, add up to the hero's change in points.
+{
+  const now = d.modePercents(d.DAYWEEK.modes), before = d.modePercents(d.LAST_WEEK_MODES);
+  const shown = (v: number) => Math.round(v * 100);
+  const sumActive = d.MODES.filter((m) => m.active).reduce((a, m) => a + shown(now[m.id]) - shown(before[m.id]), 0);
+  check(sumActive === shown(d.DAYWEEK.active) - shown(d.DAYWEEK.lastActive), `Modes: active deltas total ${sumActive} pts, the hero says ${shown(d.DAYWEEK.active) - shown(d.DAYWEEK.lastActive)}`);
+  check(Object.values(now).reduce((a, v) => a + shown(v), 0) === 100, 'Modes: shares do not total 100%');
+}
+
 if (failures.length) {
   console.error(`${failures.length} contradiction${failures.length === 1 ? '' : 's'}:\n` + failures.map((f) => '  ✗ ' + f).join('\n'));
   process.exit(1);
