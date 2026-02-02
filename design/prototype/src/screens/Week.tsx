@@ -263,8 +263,12 @@ function ThenVsNow({ dayweek }: { dayweek: typeof DAYWEEK }) {
           {rows.map(([k, a, b]) => (
             <tr key={k}>
               <th scope="row">{k}</th>
-              <td className="num">{a}</td>
-              <td className="num">{b}</td>
+              <td className="num" data-label="Week 47">
+                {a}
+              </td>
+              <td className="num" data-label={`Week ${WEEK.number}`}>
+                {b}
+              </td>
             </tr>
           ))}
         </tbody>
