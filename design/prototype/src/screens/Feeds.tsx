@@ -287,6 +287,9 @@ function CreatorsDrill() {
     <div className="drill">
       <section className="hero hero-feeds" aria-label="Creators">
         <div className="hero-figure">
+          <p className="metric-label">
+            <span>Share of feed time</span>
+          </p>
           <Figure value={percent(top / WEEK.feedMinutes)} size="display" />
         </div>
         <div className="hero-side">
