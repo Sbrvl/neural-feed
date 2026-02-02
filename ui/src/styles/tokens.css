@@ -1,0 +1,322 @@
+/*
+ * NeuralFeed design tokens, v3.
+ * Source of truth: docs/design/system.md. Contrast and colour-vision checks: docs/design/palette-check.mjs.
+ *
+ * Light values are the defaults; the dark block below overrides them. The scheme follows the OS
+ * unless the root sets data-theme="light" or data-theme="dark".
+ */
+
+:root {
+  color-scheme: light dark;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+:root {
+  /* Neutrals: warm paper in light, warm graphite in dark. */
+  --bg: #f6f5f1;
+  --surface: #fdfcfa;
+  --surface-raised: #ffffff;
+  --surface-sunken: #eeece6;
+  --surface-hover: #f0eee8;
+  --surface-pressed: #e8e5dd;
+  --border: #e4e1d9;
+  --border-subtle: #ece9e2;
+  /* Controls and meaningful boundaries: at least 3:1 against --bg and --surface (WCAG 1.4.11). */
+  --border-strong: #8a857c;
+  --text: #1c1b19;
+  --text-2: #55514a;
+  --text-3: #6b665e;
+  --text-on-ink: #fdfcfa;
+
+  /* The one accent: interaction only (links, primary action, selection, focus). Never data. */
+  --accent: #4a42d4;
+  --accent-hover: #3d35c0;
+  --accent-tint: #edecfb;
+  --accent-text: #3f37c9;
+  --on-accent: #ffffff;
+
+  /* Status, used sparingly. Destructive actions are outlined, never filled. */
+  --danger: #a3271a;
+  --danger-tint: #fbecea;
+  --notice-bg: #f8f0e3;
+  --notice-border: #b7791f;
+  --notice-text: #6b3f0c;
+
+  /* Data: neutral ink for the measured share, paper for the rest. No colour means good or bad. */
+  --data-ink: #2b2a27;
+  --data-ink-2: #6f6b63;
+  --data-paper: #d6d2c8;
+  --data-track: #ebe8e1;
+  --data-hairline: #d9d5cc;
+
+  /* Activity modes. Every attended second goes to one. Order is fixed; colour carries no verdict. */
+  --mode-create: #496fbd;
+  --mode-deep-read: #657c61;
+  --mode-learn: #947100;
+  --mode-scroll: #963c2d;
+  --mode-watch: #30112c;
+  --mode-communicate: #445970;
+  --mode-other: #644b4c;
+  /* Idle and future time on day strips. */
+  --mode-idle: #ebe8e1;
+
+  /* Topics: top five plus Other. Order is rank, not meaning. */
+  --topic-1: #4669bb;
+  --topic-2: #8c3b03;
+  --topic-3: #8f7148;
+  --topic-4: #1b4a40;
+  --topic-5: #6a4b74;
+  --topic-other: #717171;
+
+  /* Platforms: fixed per platform. Shown with a name or a direct label, never colour alone. */
+  --platform-youtube: #892623;
+  --platform-tiktok: #284748;
+  --platform-instagram: #916481;
+  --platform-linkedin: #135db6;
+  --platform-x: #717360;
+  --platform-reddit: #c6521b;
+
+  /* Component colours that differ by scheme. */
+  --logo-bg: var(--surface-sunken);
+  --logo-ring: transparent;
+  --chart-tip-text: var(--surface);
+  --modering-track: var(--data-track);
+  --apptile-neutral-bg: #e9e7e2;
+  --apptile-neutral-text: #55524c;
+
+  /* Type. Inter for words and headline figures, JetBrains Mono for small figures and axes. */
+  --font-ui: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* size / line height / tracking */
+  --type-display-size: 64px;
+  --type-display-line: 64px;
+  --type-display-track: -0.045em;
+  --type-title-1-size: 32px;
+  --type-title-1-line: 40px;
+  --type-title-1-track: -0.024em;
+  --type-figure-size: 28px;
+  --type-figure-line: 32px;
+  --type-figure-track: -0.022em;
+  --type-title-2-size: 21px;
+  --type-title-2-line: 28px;
+  --type-title-2-track: -0.016em;
+  --type-title-3-size: 17px;
+  --type-title-3-line: 24px;
+  --type-title-3-track: -0.011em;
+  --type-body-size: 15px;
+  --type-body-line: 24px;
+  --type-body-track: -0.006em;
+  --type-small-size: 13px;
+  --type-small-line: 20px;
+  --type-small-track: -0.002em;
+  --type-label-size: 12px;
+  --type-label-line: 16px;
+  --type-label-track: 0.01em;
+  --type-mono-size: 12px;
+  --type-mono-line: 16px;
+  --type-mono-track: 0;
+
+  /* Space: a 4px base. */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  /* Half steps for optical adjustments inside small components only. */
+  --space-1-5: 6px;
+  --space-2-5: 10px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+
+  /* Elevation. Cards are flat with a hairline; shadows are for things that float. */
+  --shadow-1: 0 1px 2px rgb(28 27 25 / 0.04);
+  --shadow-2: 0 1px 2px rgb(28 27 25 / 0.05), 0 4px 12px rgb(28 27 25 / 0.08);
+  --shadow-3: 0 2px 4px rgb(28 27 25 / 0.04), 0 12px 32px rgb(28 27 25 / 0.14);
+
+  /* Focus */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-color: var(--accent);
+
+  /* Motion */
+  --duration-instant: 80ms;
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --duration-data: 560ms;
+  --stagger: 40ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: linear(0, 0.18 6%, 0.62 16%, 0.94 26%, 1.05 34%, 1.07 40%, 1.03 52%, 0.995 66%, 1);
+  --rise: 6px;
+
+  /* Layout */
+  --sidebar-width: 232px;
+  --content-max: 1088px;
+  --popup-width: 380px;
+  --control-height: 36px;
+  --control-height-sm: 28px;
+}
+
+/*
+ * Dark scheme. Written out twice, for an explicit choice and for the system preference, because
+ * light-dark() needs WebKit 17.5 and the Mac app runs on older WKWebView (macOS 11).
+ */
+:root[data-theme='dark'] {
+  --bg: #0f0f0e;
+  --surface: #181816;
+  --surface-raised: #1f1f1d;
+  --surface-sunken: #141413;
+  --surface-hover: #222220;
+  --surface-pressed: #2a2a27;
+  --border: #2b2a27;
+  --border-subtle: #222120;
+  --border-strong: #75716a;
+  --text: #edece9;
+  --text-2: #b0aca4;
+  --text-3: #8f8b83;
+  --text-on-ink: #1c1b19;
+  --accent: #8d88f6;
+  --accent-hover: #a29ef8;
+  --accent-tint: #23223a;
+  --accent-text: #aaa6fa;
+  --on-accent: #121126;
+  --danger: #ff9384;
+  --danger-tint: #2e1714;
+  --notice-bg: #2a2014;
+  --notice-border: #8a6a35;
+  --notice-text: #f0c98e;
+  --data-ink: #e4e2dc;
+  --data-ink-2: #a19d95;
+  --data-paper: #45433e;
+  --data-track: #232321;
+  --data-hairline: #34332f;
+  --mode-create: #6c90e6;
+  --mode-deep-read: #a5c39d;
+  --mode-learn: #dfb446;
+  --mode-scroll: #c57f58;
+  --mode-watch: #9f869f;
+  --mode-communicate: #7cc9d3;
+  --mode-other: #919489;
+  --mode-idle: #1d1d1b;
+  --topic-1: #a8aed6;
+  --topic-2: #da6f70;
+  --topic-3: #c9aa36;
+  --topic-4: #3bc8a3;
+  --topic-5: #987fdb;
+  --topic-other: #729599;
+  --platform-youtube: #d4a780;
+  --platform-tiktok: #6ec3b2;
+  --platform-instagram: #a484a6;
+  --platform-linkedin: #808de7;
+  --platform-x: #8b9283;
+  --platform-reddit: #c87c2d;
+  --logo-bg: var(--surface-raised);
+  --logo-ring: var(--border);
+  --chart-tip-text: var(--bg);
+  --modering-track: var(--border-strong);
+  --apptile-neutral-bg: #3a3a3c;
+  --apptile-neutral-text: #d0cfcb;
+  --shadow-1: 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-2: 0 0 0 1px rgb(255 255 255 / 0.06), 0 8px 24px rgb(0 0 0 / 0.5);
+  --shadow-3: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 48px rgb(0 0 0 / 0.6);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0f0f0e;
+    --surface: #181816;
+    --surface-raised: #1f1f1d;
+    --surface-sunken: #141413;
+    --surface-hover: #222220;
+    --surface-pressed: #2a2a27;
+    --border: #2b2a27;
+    --border-subtle: #222120;
+    --border-strong: #75716a;
+    --text: #edece9;
+    --text-2: #b0aca4;
+    --text-3: #8f8b83;
+    --text-on-ink: #1c1b19;
+    --accent: #8d88f6;
+    --accent-hover: #a29ef8;
+    --accent-tint: #23223a;
+    --accent-text: #aaa6fa;
+    --on-accent: #121126;
+    --danger: #ff9384;
+    --danger-tint: #2e1714;
+    --notice-bg: #2a2014;
+    --notice-border: #8a6a35;
+    --notice-text: #f0c98e;
+    --data-ink: #e4e2dc;
+    --data-ink-2: #a19d95;
+    --data-paper: #45433e;
+    --data-track: #232321;
+    --data-hairline: #34332f;
+    --mode-create: #6c90e6;
+    --mode-deep-read: #a5c39d;
+    --mode-learn: #dfb446;
+    --mode-scroll: #c57f58;
+    --mode-watch: #9f869f;
+    --mode-communicate: #7cc9d3;
+    --mode-other: #919489;
+    --mode-idle: #1d1d1b;
+    --topic-1: #a8aed6;
+    --topic-2: #da6f70;
+    --topic-3: #c9aa36;
+    --topic-4: #3bc8a3;
+    --topic-5: #987fdb;
+    --topic-other: #729599;
+    --platform-youtube: #d4a780;
+    --platform-tiktok: #6ec3b2;
+    --platform-instagram: #a484a6;
+    --platform-linkedin: #808de7;
+    --platform-x: #8b9283;
+    --platform-reddit: #c87c2d;
+    --logo-bg: var(--surface-raised);
+    --logo-ring: var(--border);
+    --chart-tip-text: var(--bg);
+    --modering-track: var(--border-strong);
+    --apptile-neutral-bg: #3a3a3c;
+    --apptile-neutral-text: #d0cfcb;
+    --shadow-1: 0 0 0 1px rgb(255 255 255 / 0.04);
+    --shadow-2: 0 0 0 1px rgb(255 255 255 / 0.06), 0 8px 24px rgb(0 0 0 / 0.5);
+    --shadow-3: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 48px rgb(0 0 0 / 0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    /* Keep short fades so state changes stay visible; drop all travel and growth. */
+    --duration-slow: var(--duration-fast);
+    --duration-data: 0ms;
+    --stagger: 0ms;
+    --rise: 0px;
+    --ease-spring: var(--ease-out);
+  }
+}

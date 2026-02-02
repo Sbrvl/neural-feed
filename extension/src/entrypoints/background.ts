@@ -3,6 +3,9 @@ import { registerDesktopBridge } from '../bridge';
 import { openDatabase } from '../storage/db';
 import { registerFocusTools } from '../focus/background';
 import { largestUsage, liveUsage, visitsUsage } from '../focus/usage';
+import { registerNudges } from '../nudges/background';
+import { chromeNotifier, nativeNotifierStub, routedNotifier } from '../nudges/notifier';
+import { desktopConnectedItem, loadNudgeSettings } from '../nudges/store';
 
 /** Settings of the removed v2 lens, among them a server API key; dropped on update. */
 // shortcut: remove after v3.1, once every install has updated past the lens.
@@ -17,7 +20,19 @@ const LENS_SETTINGS = [
 
 export default defineBackground(() => {
   const db = openDatabase();
-  const rollups = startTracking(db);
+  const nudges = registerNudges({
+    db,
+    notifier: routedNotifier({
+      chrome: chromeNotifier,
+      native: nativeNotifierStub,
+      connected: () => desktopConnectedItem.getValue(),
+      privacy: async () => (await loadNudgeSettings()).notificationPrivacy,
+    }),
+    now: () => Date.now(),
+    timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    newId: () => crypto.randomUUID(),
+  });
+  const rollups = startTracking(db, nudges);
   registerFocusTools({ usage: largestUsage(liveUsage, visitsUsage(db)) });
   registerDesktopBridge({ db, rollups });
 
