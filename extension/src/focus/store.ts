@@ -9,6 +9,7 @@ import {
   OverrideSchema,
   RuleDomainSchema,
   SiteRuleSchema,
+  SiteRulesSchema,
   type FocusSession,
   type Override,
   type SiteRule,
@@ -102,7 +103,7 @@ export async function saveRule(input: SiteRule, now = Date.now()): Promise<void>
   const rule = SiteRuleSchema.parse(input);
   const rules = await rulesItem.getValue();
   const previous = rules.find((r) => r.id === rule.id);
-  await rulesItem.setValue([...rules.filter((r) => r.id !== rule.id), rule]);
+  await rulesItem.setValue(SiteRulesSchema.parse([...rules.filter((r) => r.id !== rule.id), rule]));
   const before = previous?.enabled ? ruleSubject(previous) : null;
   const after = rule.enabled ? ruleSubject(rule) : null;
   if (before === after) return;
