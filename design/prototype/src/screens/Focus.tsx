@@ -44,6 +44,8 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
             </span>
           </p>
         ))}
+        <div className="focus-week-wrap">
+        <p className="focus-week-head">Last week</p>
         <dl className="focus-week">
           <div>
             <dt>Visits that met a rule</dt>
@@ -58,6 +60,7 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
             <dd className="num">{FOCUS_WEEK.sessions}</dd>
           </div>
         </dl>
+        </div>
       </section>
 
       {apps}
@@ -94,7 +97,7 @@ export function FocusView({ apps }: { apps?: ReactNode } = {}) {
                   </span>
                 </div>
               ) : (
-                <span className="rule-usage-text">{r.overrides ? `Opened ${r.overrides === 1 ? 'once' : r.overrides + ' times'} this week` : 'Not opened this week'}</span>
+                <span className="rule-usage-text">{r.overrides ? `Opened ${r.overrides} ${r.overrides === 1 ? 'time' : 'times'} last week` : 'Not opened last week'}</span>
               )}
               <MoreMenu
                 label={`Actions for ${r.domain}`}
@@ -244,7 +247,7 @@ function AddRule({ open, onClose, onAdd }: { open: boolean; onClose: () => void;
                 <li key={s.domain} id={`opt-${s.domain}`} role="option" aria-selected={i === active} className={i === active ? 'is-active' : undefined} onMouseDown={(e) => { e.preventDefault(); setDomain(s.domain); }}>
                   <SiteIcon domain={s.domain} size={20} />
                   <span>{s.domain}</span>
-                  <span className="combo-meta num">{minutes(s.minutes)} this week</span>
+                  <span className="combo-meta num">{minutes(s.minutes)} last week</span>
                 </li>
               ))}
             </ul>
@@ -313,6 +316,9 @@ const PAUSE_MS = 5000;
  * What a blocked navigation lands on. Calm, never shaming (D40): it names the rule, asks for one
  * breath, then offers both ways out as equals.
  */
+/** Digits, always: "Opened 1 time last week." */
+const openedLine = (n: number) => `Opened ${n} ${n === 1 ? 'time' : 'times'} last week.`;
+
 export function BlockPage({ variant }: { variant: 'site' | 'reels' }) {
   const reduce = useReducedMotion();
   const capture = isCapture();
@@ -368,7 +374,7 @@ export function BlockPage({ variant }: { variant: 'site' | 'reels' }) {
           </div>
         )}
         <p className="blockpage-foot">
-          {reels ? 'Opened once this week.' : 'Opened twice this week.'}{' '}
+          {openedLine(reels ? 1 : SITE_RULES.find((r) => r.domain === 'x.com')!.overrides)}{' '}
           <a href={href('/focus')}>Change this rule</a>
         </p>
       </div>
