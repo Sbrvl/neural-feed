@@ -40,3 +40,4 @@ coverage/
 *.db
 *.dump
 data/
+!service/src/neuralfeed/data/

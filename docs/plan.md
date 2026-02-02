@@ -6,7 +6,7 @@ Goal: turn NeuralFeed into a public, privacy-first extension with an honest, doc
 
 ```
 extension/          WXT + TypeScript + React (popup, onboarding, dashboard, offscreen, content adapters)
-service/            FastAPI app, neuralfeed_scoring package, Dockerfile, Space wrapper
+service/            FastAPI app, neuralfeed package (scoring, atlas, API), Dockerfile
 docs/               architecture, evals, methodology, model card, privacy, deploy, decisions
 .github/            CI per area, gitleaks, dependabot, templates
 ```
@@ -32,29 +32,8 @@ Tracks {3 → 4a → 4b → 5} and {6 → 7} run in parallel after PR 2; both fo
 ## API contract v1
 
 - Auth: `Authorization: Bearer <key>`.
-- `POST /v1/analyze`, multipart: `clip` (WebM, ≤ 25 MB, ≤ 90 s), `clip_id` (`^[A-Za-z0-9_-]{1,64}# Plan
-
-Goal: turn NeuralFeed into a public, privacy-first extension with an honest, documented method and a service anyone can run with their own keys. Evidence: `docs/research.md`. Reasoning: `docs/decisions.md`. Blockers that need the maintainer: `docs/blockers.md`.
-
-## Target layout
-
-```
-extension/          WXT + TypeScript + React (popup, onboarding, dashboard, offscreen, content adapters)
-service/            FastAPI app, neuralfeed_scoring package, Dockerfile, Space wrapper
-docs/               architecture, evals, methodology, model card, privacy, deploy, decisions
-.github/            CI per area, gitleaks, dependabot, templates
-```
-
-## PRs
-
-All PRs target `clean-main` until the maintainer approves replacing `main` (blocker 3).
-
-| # | Title | Contents | Depends on |
-|---|---|---|---|
-| 1 | docs: research, decisions and plan | this file, research, decisions, blockers | — |
-| 2 | chore: monorepo layout and repo hygiene | move `hf_space`→`service`, `neurafeed`→`extension`; LICENSE, NOTICE, SECURITY, CONTRIBUTING, templates, dependabot; remove stale files | 1 |
-). Returns an `AnalysisResult`. Errors: 400, 401, 413, 415, 422, 429 and 503 (both with `Retry-After`), 500; body `{"error": {"code", "message", "request_id"}}`.
-- `AnalysisResult`: `clip_id`, `scoring_version`, `backend` (tribe | mock), `modality` (audiovisual | audio), `duration_s`, `networks` (seven Schaefer networks: visual, somatomotor, dorsal_attention, salience, limbic, control, default_mode; RMS magnitude), `sensory_share` [0, 1], `metrics` (seven bounded metrics), `profile` (sensory_led | control_led | default_mode_led | balanced), `timeseries` (`step_s` and z-scored series per network).
+- `POST /v1/analyze`, multipart: `clip` (WebM, ≤ 25 MB, ≤ 90 s) and `clip_id` (`^[A-Za-z0-9_-]{1,64}$`, a random id the extension generates per clip). Modality is not a request field: the server scores a clip with a video stream as `audiovisual`, otherwise `audio`. Returns an `AnalysisResult`. Errors: 400, 401, 413, 415, 422, 429 and 503 (both with `Retry-After`), 500; body `{"error": {"code", "message", "request_id"}}`.
+- `AnalysisResult`: `clip_id`, `scoring_version`, `backend` (tribe | mock), `modality` (audiovisual | audio), `duration_s`, `networks` (seven Schaefer networks: visual, somatomotor, dorsal_attention, salience, limbic, control, default_mode; RMS magnitude), `sensory_share` [0, 1], `metrics` (five bounded, scale-free metrics: dmn_control_correlation, control_vs_sensory, dmn_control_balance, cognitive_variability_share, salience_vs_control), `profile` (sensory_led | control_led | default_mode_led | balanced), `timeseries` (`step_s` and `series`: z-scored series per network). The Pydantic models in `service/src/neuralfeed/schema.py` and `service/openapi.json` are authoritative.
 - `GET /v1/info` (no auth), `GET /healthz`, `GET /readyz`.
 
 ## Definition of done for every PR
