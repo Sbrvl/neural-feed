@@ -8,8 +8,29 @@ export default defineConfig({
     description:
       'See what a research brain-encoding model predicts for the short videos you watch. A model estimate, not a measurement.',
     minimum_chrome_version: '126',
-    permissions: ['tabCapture', 'offscreen', 'storage', 'activeTab'],
-    optional_host_permissions: ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'],
+    // tabCapture and offscreen serve the v2 lens and leave with it.
+    permissions: [
+      'tabCapture',
+      'offscreen',
+      'storage',
+      'activeTab',
+      'scripting',
+      'alarms',
+      'notifications',
+    ],
+    incognito: 'not_allowed',
+    // The six platforms are each opted into separately (D23); the others reach the v2 lens server.
+    optional_host_permissions: [
+      'https://www.youtube.com/*',
+      'https://www.tiktok.com/*',
+      'https://www.instagram.com/*',
+      'https://www.linkedin.com/*',
+      'https://x.com/*',
+      'https://www.reddit.com/*',
+      'https://*/*',
+      'http://localhost/*',
+      'http://127.0.0.1/*',
+    ],
     commands: {
       'toggle-session': {
         suggested_key: { default: 'Alt+Shift+R' },
