@@ -18,9 +18,11 @@ afterEach(() => {
 });
 
 describe('tiktok adapter', () => {
-  it('matches www.tiktok.com on any path', () => {
+  it('matches feeds and video pages, never messages or other sites', () => {
     expect(tiktok.matches('https://www.tiktok.com/')).toBe(true);
+    expect(tiktok.matches('https://www.tiktok.com/foryou')).toBe(true);
     expect(tiktok.matches('https://www.tiktok.com/@someone/video/1')).toBe(true);
+    expect(tiktok.matches('https://www.tiktok.com/messages')).toBe(false);
     expect(tiktok.matches('https://www.twitter.com/')).toBe(false);
   });
 
