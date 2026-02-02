@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { isWritingTarget } from './activity';
+import { createActivityMonitor, isWritingTarget } from './activity';
 
 const el = (html: string) => {
   document.body.innerHTML = html;
@@ -25,6 +25,30 @@ describe('isWritingTarget', () => {
     ['<p data-target>text</p>', false],
   ])('%s counts: %s', (html, writing) => {
     expect(isWritingTarget(el(html))).toBe(writing);
+  });
+
+  it('counts an IME composition once, not each candidate key', () => {
+    document.body.innerHTML = '<textarea></textarea>';
+    const monitor = createActivityMonitor(document, () => 0);
+    const field = document.querySelector('textarea');
+    for (let i = 0; i < 5; i++)
+      field?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, isComposing: true }));
+    field?.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    field?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, repeat: true }));
+    expect(monitor.takeKeystrokes()).toBe(1);
+    monitor.dispose();
+  });
+
+  it('ignores fields inside a password manager shadow root', () => {
+    document.body.innerHTML = '<com-1password-menu></com-1password-menu>';
+    const host = document.querySelector('com-1password-menu');
+    const field = document.createElement('input');
+    host?.attachShadow({ mode: 'open' }).append(field);
+    const monitor = createActivityMonitor(document, () => 0);
+    for (let i = 0; i < 3; i++)
+      field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, composed: true }));
+    expect(monitor.takeKeystrokes()).toBe(0);
+    monitor.dispose();
   });
 
   it('ignores targets that are not elements', () => {
