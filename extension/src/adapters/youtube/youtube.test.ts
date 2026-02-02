@@ -168,6 +168,34 @@ describe('youtube feed adapter', () => {
     expect(youtube.extract(page)?.key).toBe('youtube:WATCHVIDEO1');
   });
 
+  it('ignores sidebar ads and LIVE recommendations on the watch page, reads the player', () => {
+    const [url, html] = PAGES.watch;
+    const doc = pageAt(url, html);
+    const [page] = youtube.items(doc) as [Element];
+    expect(youtube.extract(page)).toMatchObject({ format: 'long_video', source: 'unknown' });
+    doc.querySelector('#primary ytd-player')?.insertAdjacentHTML('beforeend', '<span>LIVE</span>');
+    expect(youtube.extract(page)?.format).toBe('live');
+    doc
+      .querySelector('#primary ytd-player')
+      ?.insertAdjacentHTML('beforeend', '<span>Sponsored</span>');
+    expect(youtube.extract(page)?.source).toBe('unknown');
+  });
+
+  it('reads labels in the page language, and ad renderers in any language', () => {
+    const lockup = (lang: string, label: string) =>
+      pageAt(
+        `${SITE}/`,
+        `<html lang="${lang}"><body><ytd-rich-item-renderer><a href="/watch?v=LABELLED001">x</a><span>${label}</span></ytd-rich-item-renderer></body></html>`,
+      );
+    const source = (doc: Document) => youtube.extract(youtube.items(doc)[0] as Element)?.source;
+    expect(source(lockup('fr', 'Sponsorisé'))).toBe('sponsored');
+    expect(source(lockup('fr', 'Sponsored'))).toBe('suggested');
+    expect(source(lockup('ja', 'スポンサー'))).toBe('suggested');
+    const [url, html] = PAGES.home;
+    const japanese = pageAt(url, html.replace('lang="en"', 'lang="ja"'));
+    expect(youtube.items(japanese).map((el) => youtube.extract(el)?.source)).toContain('sponsored');
+  });
+
   it('reads m.youtube.com home', () => {
     expect(youtube.isFeedPage(new URL('https://m.youtube.com/shorts/abc'))).toBe(true);
     expect(extractAll('mobile')).toEqual([
