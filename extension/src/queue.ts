@@ -40,7 +40,7 @@ export interface QueueOptions {
   now?: () => number;
 }
 
-/** Full-jitter exponential backoff; a server-sent Retry-After wins. */
+/** Full-jitter exponential backoff; a server-sent Retry-After wins, up to the same cap. */
 export function backoffDelay(
   attempt: number,
   retryAfterMs: number | undefined,
@@ -50,7 +50,7 @@ export function backoffDelay(
     random,
   }: { baseDelayMs: number; maxDelayMs: number; random: () => number },
 ): number {
-  if (retryAfterMs !== undefined) return retryAfterMs;
+  if (retryAfterMs !== undefined) return Math.min(retryAfterMs, maxDelayMs);
   return Math.round(random() * Math.min(maxDelayMs, baseDelayMs * 2 ** attempt));
 }
 
@@ -86,6 +86,8 @@ export class UploadQueue {
       .sort(byAge);
     const overflow = waiting.length + (this.inFlight ? 1 : 0) - this.opts.maxDepth + 1;
     for (const dropped of waiting.slice(0, Math.max(0, overflow))) {
+      // The drain may have picked this clip up while an earlier removal was awaited.
+      if (dropped.clipId === this.inFlight) continue;
       await this.opts.store.remove(dropped.clipId);
       this.settle(dropped, {
         ok: false,
@@ -102,10 +104,6 @@ export class UploadQueue {
       this.draining = null;
     });
     return this.draining;
-  }
-
-  stop(): void {
-    clearTimeout(this.timer);
   }
 
   private async runDue(): Promise<void> {
