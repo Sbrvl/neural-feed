@@ -54,6 +54,8 @@ A feed day runs from **04:00 to 04:00 local time** (`dayKey`), so a late night c
 | `switches`                | Changes of site or mode between neighbouring segments less than 5 minutes apart, counted in the scope switched to.                     |
 | `focusBlocks`             | Length of each focus block (below), in the scope where it started.                                                                     |
 
+**No instant counts twice.** When two tabs report the same moment, the earlier segment keeps it. Desktop time shown while a browser visit idled is kept as attended time but never counts as a switch.
+
 **Desktop time.** The companion reports the frontmost app's category and mode. Where the browser reports attended time, desktop time is trimmed, because the browser knows that time in more detail. The companion sees only which app is in front, so a desktop mode is the default for that app (an IDE is creating, a PDF reader is deep reading), not a measurement of what you did in it.
 
 ### Sessions
