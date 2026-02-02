@@ -154,6 +154,9 @@ for (const [scope, days, w, today] of [['browser', d.WEEK_DAYS, d.DAYWEEK, d.TOD
   const blocks = blocksOf(today);
   const longest = merge(today).sort((a, b) => len(b) - len(a))[0]!;
   const s = d.summarise(today);
+  // The Focus tile's total is the blocks' own length, never active time: short active stretches stay out.
+  check(s.focusMinutes === sum(blocks.map(len)), `${scope}: Today's time in focus blocks is ${s.focusMinutes} min, the blocks add up to ${sum(blocks.map(len))}`);
+  check(w.focusMinutes === sum(days.flatMap((x) => blocksOf(x).map(len))), `${scope}: the week's time in focus blocks is not the sum of its blocks`);
   check(s.focusBlocks === blocks.length, `${scope}: Today shows ${s.focusBlocks} focus blocks, the merged timeline has ${blocks.length}`);
   check(len(s.longest!) === len(longest) && d.placeOf(s.longest!) === place(longest.sites), `${scope}: Today's longest stretch differs from the merged timeline (${len(longest)} min ${place(longest.sites)})`);
   const n = d.notificationsFor(scope);
@@ -178,6 +181,37 @@ for (const [scope, w, days] of [['browser', d.DAYWEEK, d.WEEK_DAYS], ['mac', d.M
   check(counts[w.bestDay] === Math.max(...counts), `${scope}: the Week sentence names a day that is not the tallest focus-blocks column`);
   check(w.sentence.includes(`${counts[w.bestDay]} blocks`), `${scope}: the Week sentence's block count is not the column's`);
 }
+// Every week has its own log: no day's row appears on two different dates, on the web or the Mac.
+const dated: [string, d.Span[]][] = [
+  ...d.WEEK_DAYS.map((x, i) => [`${d.DAYS[i]} 7 Dec week`, x] as [string, d.Span[]]),
+  ...d.CURRENT_WEEK_DAYS.map((x, i) => [`${d.DAYS[i]} 14 Dec week`, x] as [string, d.Span[]]),
+  ...d.FIRST_WEEK_DAYS.map((x, i) => [`${d.DAYS[i + d.FIRST_WEEK_OFFSET]} 14 Dec week`, x] as [string, d.Span[]]),
+];
+const macDated: [string, d.Span[]][] = [
+  ...d.MAC_WEEK_DAYS.map((x, i) => [`${d.DAYS[i]} 7 Dec week`, x] as [string, d.Span[]]),
+  ...d.MAC_CURRENT_WEEK_DAYS.map((x, i) => [`${d.DAYS[i]} 14 Dec week`, x] as [string, d.Span[]]),
+];
+for (const [scope, rows] of [['browser', dated], ['mac', macDated]] as const) {
+  const seen = new Map<string, string>();
+  for (const [date, day] of rows) {
+    if (!day.length) continue;
+    const key = JSON.stringify(day.map((s) => [s.start, s.end, s.mode, s.site]));
+    const other = seen.get(key);
+    check(!other || other === date, `${scope}: ${date} repeats the log of ${other}`);
+    seen.set(key, date);
+  }
+}
+// ...and no two weeks' "most focus" sentences quote the same day figures.
+const mostFocus = (s: string) => s.match(/(\d+) blocks, ([^.]+)\./)?.slice(1).join(' ');
+const firstDaily = d.FIRST_WEEK_DAYS.map(d.summarise);
+const firstBest = d.busiestDay(firstDaily);
+const firstPhrase = `${firstDaily[firstBest]!.focusBlocks} ${minutes(firstDaily[firstBest]!.focusMinutes)}`;
+const thisDaily = d.THIS_WEEK.daily;
+const thisBest = d.busiestDay(thisDaily);
+check(firstBest + d.FIRST_WEEK_OFFSET === thisBest || firstPhrase !== mostFocus(d.THIS_WEEK.sentence), 'First week and this week quote the same most-focus day on different dates');
+for (const [a, b] of [[d.DAYWEEK.sentence, d.THIS_WEEK.sentence], [d.MAC_DAYWEEK.sentence, d.MAC_THIS_WEEK.sentence], [d.DAYWEEK.sentence, 'x ' + firstPhrase.replace(' ', ' blocks, ') + '.']])
+  check(mostFocus(a) !== mostFocus(b), `Two weeks quote the same most-focus day: "${mostFocus(a)}"`);
+
 // Before-and-after figures are never said as a cause.
 for (const e of d.FOCUS_EFFECTS) check(!/\b(since|because|thanks to|led to|caused)\b/i.test(e.sentence), `Effect says a cause: "${e.sentence}"`);
 
