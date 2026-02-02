@@ -17,14 +17,10 @@ export interface Notifier {
 }
 
 /**
- * Shows a nudge as a native macOS notification through the Mac app. The bridge pull request
- * fills it; until then the stub rejects and the routed notifier falls back to Chrome.
+ * Shows a nudge as a native macOS notification through the Mac app: the desktop bridge's
+ * `notify`. It rejects when the app can't show it now, and the routed notifier falls back.
  */
 export type NativeNotifier = Notifier;
-
-export const nativeNotifierStub: NativeNotifier = {
-  show: () => Promise.reject(new Error('The Mac app bridge is not available in this build')),
-};
 
 export const NOTIFICATION_BUTTONS = ['Done', 'Snooze 30 min'] as const;
 

@@ -37,12 +37,15 @@ export interface RollupScheduler {
   flush(): Promise<void>;
   /** A day's rollups, rebuilt first when its raw records changed since. */
   read(day: DayKey): Promise<DailyRollup[]>;
+  /** Calls `listener` with each day whose rollups were just rebuilt. */
+  onRebuilt(listener: (day: DayKey) => void): void;
 }
 
 export function createRollupScheduler(deps: RollupSchedulerDeps): RollupScheduler {
   // Changes to the dirty map run one at a time, and so do rebuilds, each on its own chain.
   let marks: Promise<unknown> = Promise.resolve();
   let builds: Promise<unknown> = Promise.resolve();
+  const listeners: ((day: DayKey) => void)[] = [];
   const serial = <T>(chain: 'marks' | 'builds', run: () => Promise<T>): Promise<T> => {
     const next = (chain === 'marks' ? marks : builds).then(run);
     const settled = next.catch(() => undefined);
@@ -61,6 +64,7 @@ export function createRollupScheduler(deps: RollupSchedulerDeps): RollupSchedule
       const [db, settings] = await Promise.all([deps.db, deps.settings()]);
       for (const day of days) {
         await rebuildDay(db, day, settings);
+        for (const listener of listeners) listener(day);
         // A batch stored during the rebuild bumped the generation: the day stays marked.
         await serial('marks', async () => {
           const now = await dirtyItem.getValue();
@@ -100,6 +104,9 @@ export function createRollupScheduler(deps: RollupSchedulerDeps): RollupSchedule
     async read(day) {
       if ((await dirtyItem.getValue())[day] !== undefined) await rebuild([day]);
       return (await deps.db).getAllFromIndex('daily', 'byDay', day);
+    },
+    onRebuilt(listener) {
+      listeners.push(listener);
     },
   };
 }
