@@ -9,7 +9,7 @@ Thanks for helping. Please open an issue to discuss anything larger than a small
 | `extension/` | Chrome MV3 extension (WXT, TypeScript, React) | Node 22 or later, pnpm 11 workspace |
 | `packages/core/` | `@neuralfeed/core`: the pure scoring core, shared by the extension and the Mac app | Same |
 | `ui/` | `@neuralfeed/ui`: design system and screens used by both apps | Same |
-| `desktop/` | The Mac app: Rust core (`desktop/core`) and Tauri 2 shell (`desktop/app`) | Rust 1.85 or later, Xcode Command Line Tools |
+| `desktop/` | The Mac app: Rust core (`desktop/core`) and Tauri 2 shell (`desktop/app`) | Rust 1.88 or later, Xcode Command Line Tools |
 | `scripts/` | Build-time tools for the topic model and the category lists | Same as `extension/` |
 | `docs/` | Architecture, methodology, decisions | Markdown |
 
