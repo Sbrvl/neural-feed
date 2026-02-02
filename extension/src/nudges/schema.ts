@@ -74,7 +74,13 @@ export const NudgeSettingsSchema = z.object({
   goalNudges: z.boolean(),
   /** No reminder or nudge inside these hours; may cross midnight. */
   quietHours: QuietHoursSchema.nullable(),
+  /**
+   * What notifications say. `details` shows the reminder and the numbers; `generic` shows only
+   * "NeuralFeed reminder", for lock screens and shared screens. The in-page card is unchanged.
+   */
+  notificationPrivacy: z.enum(['details', 'generic']).default('details'),
 });
+export type NotificationPrivacy = NudgeSettings['notificationPrivacy'];
 export type NudgeSettings = z.infer<typeof NudgeSettingsSchema>;
 
 export const DEFAULT_NUDGE_SETTINGS: NudgeSettings = {
@@ -82,4 +88,5 @@ export const DEFAULT_NUDGE_SETTINGS: NudgeSettings = {
   weeklyReadout: true,
   goalNudges: false,
   quietHours: null,
+  notificationPrivacy: 'details',
 };

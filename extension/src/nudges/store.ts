@@ -7,6 +7,7 @@ import {
   NudgeSettingsSchema,
   QuietHoursSchema,
   ReminderSchema,
+  type NotificationPrivacy,
   type NudgeSettings,
   type QuietHours,
   type Reminder,
@@ -86,5 +87,8 @@ export const setWrapUpTime = async (time: string | null) =>
   updateSettings({ wrapUpAt: time === null ? null : LocalTimeSchema.parse(time) });
 export const setWeeklyReadout = (on: boolean) => updateSettings({ weeklyReadout: on });
 export const setGoalNudges = (on: boolean) => updateSettings({ goalNudges: on });
+/** "Notification privacy" in Settings: `details` (the default) or `generic`. */
+export const setNotificationPrivacy = (privacy: NotificationPrivacy) =>
+  updateSettings({ notificationPrivacy: privacy });
 export const setQuietHours = async (quiet: QuietHours | null) =>
   updateSettings({ quietHours: quiet === null ? null : QuietHoursSchema.parse(quiet) });

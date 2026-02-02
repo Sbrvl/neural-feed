@@ -4,7 +4,7 @@ import { registerFocusTools } from '../focus/background';
 import { largestUsage, liveUsage, visitsUsage } from '../focus/usage';
 import { registerNudges } from '../nudges/background';
 import { chromeNotifier, nativeNotifierStub, routedNotifier } from '../nudges/notifier';
-import { desktopConnectedItem } from '../nudges/store';
+import { desktopConnectedItem, loadNudgeSettings } from '../nudges/store';
 
 /** Settings of the removed v2 lens, among them a server API key; dropped on update. */
 // shortcut: remove after v3.1, once every install has updated past the lens.
@@ -25,6 +25,7 @@ export default defineBackground(() => {
       chrome: chromeNotifier,
       native: nativeNotifierStub,
       connected: () => desktopConnectedItem.getValue(),
+      privacy: async () => (await loadNudgeSettings()).notificationPrivacy,
     }),
     now: () => Date.now(),
     timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
