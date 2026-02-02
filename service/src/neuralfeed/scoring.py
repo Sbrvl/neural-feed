@@ -39,18 +39,17 @@ NETWORKS: Final[tuple[Network, ...]] = (
 Modality = Literal["audiovisual", "audio"]
 Profile = Literal["sensory_led", "control_led", "default_mode_led", "balanced"]
 Metric = Literal[
-    "coordination",
-    "control_share",
-    "dynamism",
-    "balance",
-    "sensory_dominance",
-    "fragmentation",
-    "salience_capture",
+    "dmn_control_correlation",
+    "control_vs_sensory",
+    "dmn_control_balance",
+    "cognitive_variability_share",
+    "salience_vs_control",
 ]
 
 FloatArray = NDArray[np.float64]
 
-EPSILON: Final = 1e-6
+# Below this a magnitude counts as zero; far under any real signal, far above underflow.
+TINY: Final = 1e-12
 FLAT_STD: Final = 1e-8
 Z_LIMIT: Final = 10.0
 # The leading composite must exceed the runner-up by this factor to name a profile.
@@ -100,12 +99,16 @@ def score(
 ) -> Scores:
     """Score one prediction. Raises ValueError on malformed input."""
     _validate(preds, atlas, modality, step_s)
-    series = network_timeseries(preds, atlas)
-    magnitudes = {net: rms(ts) for net, ts in series.items()}
-    total = sum(magnitudes.values())
+    raw = network_timeseries(preds, atlas)
+    # Everything except the reported magnitudes is computed on series divided by one
+    # common scale: the results are scale-free and np.square cannot overflow.
+    scale = max(float(np.max(np.abs(ts))) for ts in raw.values())
+    unit = scale if scale > 0 else 1.0
+    series = {net: ts / unit for net, ts in raw.items()}
+    relative = {net: rms(ts) for net, ts in series.items()}
     return Scores(
-        networks=magnitudes,
-        sensory_share=(magnitudes["visual"] + magnitudes["somatomotor"]) / (total + EPSILON),
+        networks={net: value * unit for net, value in relative.items()},
+        sensory_share=share(relative["visual"] + relative["somatomotor"], sum(relative.values())),
         metrics=compute_metrics(series, modality),
         profile=classify_profile(series, modality),
         step_s=step_s,
@@ -126,23 +129,23 @@ def network_timeseries(preds: NDArray[np.floating], atlas: Atlas) -> dict[Networ
 def compute_metrics(
     series: Mapping[Network, FloatArray], modality: Modality
 ) -> dict[Metric, float]:
-    """The seven bounded metrics, each in [0, 1]."""
+    """The five bounded metrics, each in [0, 1] and unchanged by rescaling the input."""
     control = _composite(series, CONTROL_WEIGHTS)
     sensory = _composite(series, SENSORY_WEIGHTS[modality])
     default_mode = series["default_mode"]
     salience = series["salience"]
-    control_power, sensory_power, dmn_power = rms(control), rms(sensory), rms(default_mode)
-    control_var, sensory_var = float(np.std(control)), float(np.std(sensory))
+    control_power, dmn_power = rms(control), rms(default_mode)
+    control_var = float(np.std(control))
     cognitive_var = control_var + 0.5 * float(np.std(default_mode))
-    salience_drive = rms(salience) + 0.5 * float(np.std(salience))
     return {
-        "coordination": abs(safe_corr(default_mode, control)),
-        "control_share": bounded_share(control_power, sensory_power),
-        "dynamism": bounded_share(cognitive_var, sensory_var),
-        "balance": 1.0 - abs(dmn_power - control_power) / (dmn_power + control_power + EPSILON),
-        "sensory_dominance": bounded_share(sensory_power, control_power),
-        "fragmentation": bounded_share(sensory_var, cognitive_var),
-        "salience_capture": bounded_share(salience_drive, control_power + 0.5 * control_var),
+        "dmn_control_correlation": abs(safe_corr(default_mode, control)),
+        "control_vs_sensory": bounded_share(control_power, rms(sensory)),
+        "dmn_control_balance": 1.0
+        - share(abs(dmn_power - control_power), dmn_power + control_power),
+        "cognitive_variability_share": bounded_share(cognitive_var, float(np.std(sensory))),
+        "salience_vs_control": bounded_share(
+            rms(salience) + 0.5 * float(np.std(salience)), control_power + 0.5 * control_var
+        ),
     }
 
 
@@ -157,7 +160,7 @@ def classify_profile(series: Mapping[Network, FloatArray], modality: Modality) -
         reverse=True,
     )
     (lead_power, lead), (runner_up, _) = powers[0], powers[1]
-    if lead_power > EPSILON and lead_power >= PROFILE_LEAD * runner_up:
+    if lead_power > TINY and lead_power >= PROFILE_LEAD * runner_up:
         return lead
     return "balanced"
 
@@ -174,10 +177,15 @@ def safe_corr(a: FloatArray, b: FloatArray) -> float:
     return float(np.clip(np.corrcoef(a, b)[0, 1], -1.0, 1.0))
 
 
+def share(part: float, total: float) -> float:
+    """part / total, or 0.0 when the total is effectively zero."""
+    return part / total if total > TINY else 0.0
+
+
 def bounded_share(primary: float, comparison: float) -> float:
     """primary / (primary + comparison), in [0, 1]; negative inputs count as zero."""
     primary, comparison = max(primary, 0.0), max(comparison, 0.0)
-    return primary / (primary + comparison + EPSILON)
+    return share(primary, primary + comparison)
 
 
 def zscore(ts: FloatArray) -> FloatArray:

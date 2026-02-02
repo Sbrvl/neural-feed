@@ -415,62 +415,48 @@
       },
       "Metrics": {
         "properties": {
-          "coordination": {
+          "dmn_control_correlation": {
             "type": "number",
             "maximum": 1.0,
             "minimum": 0.0,
-            "title": "Coordination"
+            "title": "Dmn Control Correlation"
           },
-          "control_share": {
+          "control_vs_sensory": {
             "type": "number",
             "maximum": 1.0,
             "minimum": 0.0,
-            "title": "Control Share"
+            "title": "Control Vs Sensory"
           },
-          "dynamism": {
+          "dmn_control_balance": {
             "type": "number",
             "maximum": 1.0,
             "minimum": 0.0,
-            "title": "Dynamism"
+            "title": "Dmn Control Balance"
           },
-          "balance": {
+          "cognitive_variability_share": {
             "type": "number",
             "maximum": 1.0,
             "minimum": 0.0,
-            "title": "Balance"
+            "title": "Cognitive Variability Share"
           },
-          "sensory_dominance": {
+          "salience_vs_control": {
             "type": "number",
             "maximum": 1.0,
             "minimum": 0.0,
-            "title": "Sensory Dominance"
-          },
-          "fragmentation": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Fragmentation"
-          },
-          "salience_capture": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Salience Capture"
+            "title": "Salience Vs Control"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "coordination",
-          "control_share",
-          "dynamism",
-          "balance",
-          "sensory_dominance",
-          "fragmentation",
-          "salience_capture"
+          "dmn_control_correlation",
+          "control_vs_sensory",
+          "dmn_control_balance",
+          "cognitive_variability_share",
+          "salience_vs_control"
         ],
         "title": "Metrics",
-        "description": "The seven bounded metrics; formulas in docs/methodology.md."
+        "description": "The five bounded, scale-free metrics; formulas in docs/methodology.md."
       },
       "NetworkMagnitudes": {
         "properties": {
