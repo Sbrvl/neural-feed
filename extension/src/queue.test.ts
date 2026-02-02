@@ -102,19 +102,51 @@ describe('UploadQueue', () => {
     expect(analyze).toHaveBeenCalledTimes(2);
   });
 
-  it('retries network errors with backoff and gives up after the last attempt', async () => {
+  it('keeps retrying network errors for ten minutes, then gives up', async () => {
     const analyze = vi.fn(() => Promise.reject(new ApiError('network', 'offline')));
     const { queue, settled } = setup(analyze);
     await queue.enqueue(clip('a'));
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(settled).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
     await vi.waitFor(() => {
       expect(settled).toHaveLength(1);
     });
-    expect(analyze).toHaveBeenCalledTimes(5);
+    expect(analyze.mock.calls.length).toBeGreaterThan(5);
     expect(settled[0]?.outcome).toEqual({
       ok: false,
       error: { kind: 'network', message: 'offline', status: undefined },
     });
+  });
+
+  it('keeps a clip through a two-minute outage and uploads it when the server is back', async () => {
+    const outageEnds = Date.now() + 2 * 60_000;
+    const analyze = vi.fn((upload: PendingUpload) =>
+      Date.now() < outageEnds ? Promise.reject(new ApiError('network', 'offline')) : ok(upload),
+    );
+    const { queue, settled } = setup(analyze);
+    await queue.enqueue(clip('a'));
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    await vi.waitFor(() => {
+      expect(settled).toHaveLength(1);
+    });
+    expect(settled[0]?.outcome.ok).toBe(true);
+  });
+
+  it('drops clips whose window ran out while nothing was uploading, without sending them', async () => {
+    const store = memoryStore();
+    const queuedAt = Date.now();
+    await store.put({ ...clip('stale', queuedAt), attempts: 1, notBefore: queuedAt, queuedAt });
+    vi.setSystemTime(queuedAt + 11 * 60_000);
+    const analyze = vi.fn(ok);
+    const { queue, settled } = setup(analyze, store);
+    await queue.drain();
+    await vi.waitFor(() => {
+      expect(settled).toHaveLength(1);
+    });
+    expect(analyze).not.toHaveBeenCalled();
+    expect(settled[0]?.outcome).toMatchObject({ ok: false, error: { kind: 'dropped' } });
+    expect(await store.all()).toEqual([]);
   });
 
   it('never retries other 4xx answers', async () => {

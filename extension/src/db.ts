@@ -25,6 +25,8 @@ export interface PendingUpload {
   video: Blob;
   attempts: number;
   notBefore: number;
+  /** When the clip entered the queue; missing on clips queued by older versions. */
+  queuedAt?: number;
 }
 
 interface NeuralFeedDb extends DBSchema {
