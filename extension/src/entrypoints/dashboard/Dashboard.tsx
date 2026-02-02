@@ -117,12 +117,17 @@ export function Dashboard() {
   const mode = useStored(modeSetting);
   // Demo and server results never mix: the dashboard shows the current mode's history.
   const [loaded, retry] = useResults(
-    async (repo) => repo.listRecent(HISTORY_LIMIT, await modeSetting.getValue()),
+    async (repo) => ({
+      clips: await repo.listRecent(HISTORY_LIMIT, await modeSetting.getValue()),
+      // Export and Delete cover every stored clip, of both modes.
+      stored: (await repo.listAll()).length,
+    }),
     mode ?? '',
   );
   const help = useRef<HTMLDialogElement>(null);
   useShortcuts(useMemo(() => ({ '?': () => help.current?.showModal() }), []));
-  const clips = loaded.status === 'ready' ? loaded.value : [];
+  const clips = loaded.status === 'ready' ? loaded.value.clips : [];
+  const stored = loaded.status === 'ready' ? loaded.value.stored : 0;
   return (
     <div className="dashboard">
       <nav className="section-index" aria-label="Sections">
@@ -157,9 +162,11 @@ export function Dashboard() {
           ))}
         <AboutModel />
         <DataSection
-          clipCount={clips.length}
+          clipCount={stored}
           onExport={() => {
-            exportJson(clips);
+            void getRepository()
+              .then((repo) => repo.listAll())
+              .then(exportJson);
           }}
           onDelete={() => void changeHistory((repo) => repo.deleteAll())}
         />
