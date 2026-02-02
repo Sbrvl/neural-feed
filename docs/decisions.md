@@ -201,3 +201,6 @@ The owner wants the system fast and optimal. Each budget in spec section 18 has 
 
 ## D46. Lens data is deleted on upgrade without export
 IndexedDB version 4 deletes the v2 lens stores (`clips`, `uploads`) and the lens settings without offering an export first. *Why:* v2 was never published to the Chrome Web Store and the repository is private, so there are no published users whose history would be lost. *Rejected:* an export release before the deletion, which only matters with real users.
+
+## D47. Motion is not used in shipped UI; CSS motion tokens instead
+The prototype animates with the `motion` library. The shipped dashboard, popup and Mac app use CSS transitions and keyframes on the motion tokens in `@neuralfeed/ui` (durations, easings), and `prefers-reduced-motion` turns them off. *Why:* Motion adds about 30 kB gzipped to every page that uses it, against the 150 kB route budget (D45), and CSS covers every animation the boards ask for. *Rejected:* Motion's smaller `m` build, still a runtime cost for effects CSS does natively.
