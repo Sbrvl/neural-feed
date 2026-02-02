@@ -51,6 +51,8 @@ export const WEEKLY_AT = { days: [0], time: '18:00' } as const;
 export const SNOOZE_MS = 30 * 60_000;
 /** An alarm that fires this late (the computer was asleep) is skipped, not delivered stale. */
 export const STALE_MS = 30 * 60_000;
+/** A card that could not be shown becomes a notification only within this time. */
+export const FALLBACK_MAX_AGE_MS = 2 * 60_000;
 /** Notifications remembered for their buttons; Chrome keeps only a few on screen. */
 const SHOWN_LIMIT = 20;
 const LINKEDIN = 'linkedin.com';
@@ -163,6 +165,7 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
   async function show(pending: Pending) {
     const tabId = pending.card === null ? null : await cardTab(pending.card.domain);
     if (pending.card !== null && tabId !== null) {
+      const at = deps.now();
       const nonce = deps.newId();
       const cards = Object.entries(await cardsItem.getValue()).slice(-(SHOWN_LIMIT - 1));
       await cardsItem.setValue({ ...Object.fromEntries(cards), [nonce]: pending });
@@ -170,10 +173,21 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
         await showCardInTab(tabId, pending.card, nonce);
         return;
       } catch (error) {
-        console.warn('NeuralFeed could not show the reminder card; notifying instead', error);
+        // Only a failed injection gets here; a card left unanswered never does.
+        console.warn('NeuralFeed could not show the reminder card', error);
+        if (await mayFallBack(at)) await notify(pending);
+        return;
       }
     }
     await notify(pending);
+  }
+
+  /** A failed card becomes a notification only while it is fresh and the gate still allows it. */
+  async function mayFallBack(at: number): Promise<boolean> {
+    const now = deps.now();
+    if (now - at > FALLBACK_MAX_AGE_MS) return false;
+    const [state, settings] = await Promise.all([stateItem.getValue(), loadNudgeSettings()]);
+    return mayShow(state, settings, now, deps.timeZone());
   }
 
   async function onCardAnswer(nonce: string, answer: string) {
