@@ -1,4 +1,5 @@
 import type { Format, Source } from '../../core/domain';
+import { PLATFORM_ORIGINS, platformForHost } from '../../core/hosts';
 import type { PlatformAdapter } from '../types';
 import {
   capture,
@@ -13,7 +14,6 @@ import {
   videoMs,
 } from '../dom';
 
-const HOST = 'www.linkedin.com';
 /** The feed and its tabs (/feed/foryou/, /feed/following/, /feed/topics/), not single posts. */
 const FEED_PAGES = /^\/feed(?:\/(?!update\/)[\w-]+)?\/?$/;
 /**
@@ -68,8 +68,9 @@ function surfaceSource(url: URL): Source {
 
 export const linkedinAdapter: PlatformAdapter = {
   platform: 'linkedin',
-  origins: ['https://www.linkedin.com/*'],
-  isFeedPage: (url) => url.hostname === HOST && FEED_PAGES.test(url.pathname),
+  origins: PLATFORM_ORIGINS.linkedin,
+  isFeedPage: (url) =>
+    platformForHost(url.hostname) === 'linkedin' && FEED_PAGES.test(url.pathname),
   surfaceSource,
   items: (root) => outermost(root.querySelectorAll(ITEM), ITEM),
   extract(el) {
