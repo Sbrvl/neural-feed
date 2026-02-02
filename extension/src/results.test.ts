@@ -47,9 +47,4 @@ describe('ResultsRepository', () => {
     expect((await repo.listRecent(10, 'server')).map((c) => c.clipId)).toEqual(['c', 'b', 'a']);
     expect((await repo.listRecent(10, 'demo')).map((c) => c.clipId)).toEqual(['demo']);
   });
-
-  it('deletes everything', async () => {
-    await repo.deleteAll();
-    expect(await repo.listRecent(10, 'server')).toEqual([]);
-  });
 });

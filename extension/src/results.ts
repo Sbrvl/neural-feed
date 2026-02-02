@@ -25,8 +25,4 @@ export class ResultsRepository {
     }
     return recent;
   }
-
-  async deleteAll(): Promise<void> {
-    await this.db.clear('clips');
-  }
 }
