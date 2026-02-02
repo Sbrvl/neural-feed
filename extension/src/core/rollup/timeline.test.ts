@@ -137,6 +137,15 @@ describe('detectFocusBlocks', () => {
     ]);
   });
 
+  it('handles a long day of short segments quickly', () => {
+    const timeline = Array.from({ length: 50_000 }, (_, i) =>
+      segment(i * 0.1, 0.1, i % 50 === 0 ? 'communicate' : 'create'),
+    );
+    const started = Date.now();
+    expect(detectFocusBlocks(timeline).length).toBe(1);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
   it('never returns overlapping blocks, each at least FOCUS_BLOCK_MS in its mode', async () => {
     await fc.assert(
       fc.property(
