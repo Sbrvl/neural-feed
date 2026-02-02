@@ -27,6 +27,7 @@ pub fn run() -> AppResult<()> {
             None,
         ))
         .plugin(tauri_plugin_positioner::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(Arc::clone(&recorder))
         .invoke_handler(tauri::generate_handler![
             commands::today,
@@ -39,6 +40,9 @@ pub fn run() -> AppResult<()> {
             commands::connect_chrome,
             commands::open_dashboard,
             commands::quit,
+            commands::start_focus,
+            commands::stop_focus,
+            commands::set_distraction_apps,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -57,9 +61,10 @@ pub fn run() -> AppResult<()> {
         .build(tauri::generate_context!())?;
 
     let sampler = Arc::clone(&recorder);
+    let handle = app.handle().clone();
     std::thread::Builder::new()
         .name("recorder".into())
-        .spawn(move || sampler.run())
+        .spawn(move || sampler.run(&handle))
         .map_err(neuralfeed_desktop_core::Error::from)?;
 
     app.run(move |_, event| {
