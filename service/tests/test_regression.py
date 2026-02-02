@@ -83,21 +83,50 @@ def assert_close(actual: Any, expected: Any, path: str) -> None:
         assert actual == expected, path
 
 
+def check_fixture(path: Path, output: dict[str, Any], *, regenerate: bool) -> None:
+    """Compare output with the stored fixture; regenerate only after a version bump.
+
+    Rewriting outputs that differ under an unchanged SCORING_VERSION is refused, so
+    `--regenerate` cannot hide a scoring change.
+    """
+    stored = json.loads(path.read_text()) if path.exists() else None
+    if stored is not None and stored["scoring_version"] == SCORING_VERSION:
+        try:
+            assert_close(output, stored["output"], path.stem)
+        except AssertionError as error:
+            raise AssertionError(
+                f"scoring output changed without a SCORING_VERSION bump ({SCORING_VERSION}); "
+                "bump the version before regenerating"
+            ) from error
+        return
+    if not regenerate:
+        recorded = stored["scoring_version"] if stored else "nothing"
+        raise AssertionError(
+            f"{path.name} holds {recorded}, code is {SCORING_VERSION}; "
+            "review the change and run `uv run pytest --regenerate`"
+        )
+    record = {"scoring_version": SCORING_VERSION, "output": output}
+    path.write_text(json.dumps(record, indent=2) + "\n")
+
+
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_regression(name: str, atlas: Atlas, regenerate: bool) -> None:
-    path = FIXTURES / f"{name}.json"
-    output = run_case(name, atlas)
-    if regenerate:
-        record = {"scoring_version": SCORING_VERSION, "seed": CASES[name][0], "output": output}
-        path.write_text(json.dumps(record, indent=2) + "\n")
-    stored = json.loads(path.read_text())
-    assert stored["scoring_version"] == SCORING_VERSION, (
-        f"{path.name} was recorded with scoring {stored['scoring_version']}; "
-        "run `uv run pytest --regenerate` after reviewing the change"
-    )
-    try:
-        assert_close(output, stored["output"], name)
-    except AssertionError as error:
-        raise AssertionError(
-            f"scoring output changed without a SCORING_VERSION bump ({SCORING_VERSION})"
-        ) from error
+    check_fixture(FIXTURES / f"{name}.json", run_case(name, atlas), regenerate=regenerate)
+
+
+def test_regenerate_refuses_changed_outputs_without_a_bump(atlas: Atlas, tmp_path: Path) -> None:
+    fixture = tmp_path / "gaussian.json"
+    fixture.write_text((FIXTURES / "gaussian.json").read_text())
+    changed = run_case("gaussian", atlas)
+    changed["sensory_share"] += 0.01
+    with pytest.raises(AssertionError, match="without a SCORING_VERSION bump"):
+        check_fixture(fixture, changed, regenerate=True)
+    assert fixture.read_text() == (FIXTURES / "gaussian.json").read_text()
+
+
+def test_regenerate_rewrites_after_a_bump(atlas: Atlas, tmp_path: Path) -> None:
+    fixture = tmp_path / "gaussian.json"
+    fixture.write_text(json.dumps({"scoring_version": "0.0.1", "output": {}}))
+    output = run_case("gaussian", atlas)
+    check_fixture(fixture, output, regenerate=True)
+    assert json.loads(fixture.read_text())["scoring_version"] == SCORING_VERSION
