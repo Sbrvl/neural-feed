@@ -131,7 +131,7 @@ site/          one static landing page
 
 - **Content scripts** are registered at runtime with `chrome.scripting.registerContentScripts` once a platform's optional host permission is granted, and unregistered when it is revoked. Nothing runs on a site that hasn't been granted.
 - **Batching** happens in the content script: every 5 s, every 50 events, and on `visibilitychange` to hidden or `pagehide`. The background writes each batch in one transaction. The service worker keeps no ingest state in memory.
-- **Storage:** IndexedDB version 2, upgraded from version 1. The upgrade deletes the v2 lens stores, after an export offered in the changelog.
+- **Storage:** IndexedDB version 2, upgraded from version 1. The upgrade deletes the v2 lens stores without an export (D46: no published users).
   - Raw events (`items`, `impressions`, `sessions`) are kept for 30 days.
   - `daily` rollups keep additive building blocks for good: dwell histogram, minutes by source, topic, format and hour, creator milliseconds for the top 50, and session lengths. Each rollup is stamped with `scoringVersion`.
 - **Permissions:**
