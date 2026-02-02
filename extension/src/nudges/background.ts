@@ -15,7 +15,7 @@ import { PLATFORMS } from '@neuralfeed/core/domain';
 import type { Database } from '../storage/db';
 import { rulesItem } from '../focus/store';
 import type { AttendedSpan } from '../focus/usage';
-import { showCardInTab } from './card';
+import { CARD_MESSAGE, CardAnswerMessageSchema, showCardInTab } from './card';
 import {
   cardCopy,
   goalCopy,
@@ -68,6 +68,10 @@ interface CardTarget {
   body: string;
 }
 const shownItem = storage.defineItem<Pending[]>('session:nudgeShown', { fallback: [] });
+/** Cards on pages, by the nonce each was injected with, until answered. */
+const cardsItem = storage.defineItem<Record<string, Pending>>('session:nudgeCards', {
+  fallback: {},
+});
 const snoozedItem = storage.defineItem<Record<string, Pending>>('local:nudgeSnoozed', {
   fallback: {},
 });
@@ -159,19 +163,27 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
   async function show(pending: Pending) {
     const tabId = pending.card === null ? null : await cardTab(pending.card.domain);
     if (pending.card !== null && tabId !== null) {
-      // Not awaited: the card waits for the user, and the queue must not.
-      showCardInTab(tabId, pending.card).then(
-        (answer) => {
-          if (answer === 'snooze') run('snooze a reminder', () => snooze(pending));
-        },
-        (error: unknown) => {
-          console.warn('NeuralFeed could not show the reminder card; notifying instead', error);
-          run('show a notification', () => notify(pending));
-        },
-      );
-      return;
+      const nonce = deps.newId();
+      const cards = Object.entries(await cardsItem.getValue()).slice(-(SHOWN_LIMIT - 1));
+      await cardsItem.setValue({ ...Object.fromEntries(cards), [nonce]: pending });
+      try {
+        await showCardInTab(tabId, pending.card, nonce);
+        return;
+      } catch (error) {
+        console.warn('NeuralFeed could not show the reminder card; notifying instead', error);
+      }
     }
     await notify(pending);
+  }
+
+  async function onCardAnswer(nonce: string, answer: string) {
+    const cards = await cardsItem.getValue();
+    const pending = cards[nonce];
+    if (pending === undefined) return;
+    await cardsItem.setValue(
+      Object.fromEntries(Object.entries(cards).filter(([n]) => n !== nonce)),
+    );
+    if (answer === 'snooze') await snooze(pending);
   }
 
   async function notify(pending: Pending) {
@@ -378,6 +390,13 @@ export function registerNudges(deps: NudgeDeps): NudgeHooks {
     await browser.tabs.create({ url: dashboardUrl(pending.nudge.route) });
   }
 
+  // Top level, so an answer given after the worker restarted still arrives.
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    const parsed = CardAnswerMessageSchema.safeParse(message);
+    if (!parsed.success || sender.id !== browser.runtime.id || sender.tab === undefined) return;
+    const { [CARD_MESSAGE]: nonce, answer } = parsed.data;
+    run('answer a reminder card', () => onCardAnswer(nonce, answer));
+  });
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name.startsWith(PREFIX)) run('handle a reminder alarm', () => onAlarm(alarm));
   });
