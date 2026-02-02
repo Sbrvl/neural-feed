@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule: { interval: weekly }
     groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /extension
+    schedule: { interval: weekly }
+    groups: { npm: { patterns: ["*"] } }
   - package-ecosystem: uv
     directory: /service
     schedule: { interval: weekly }
