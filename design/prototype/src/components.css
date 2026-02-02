@@ -1335,8 +1335,15 @@
   color: var(--text-2);
 }
 
+.barlist-delta .delta-visual {
+  flex-wrap: nowrap;
+}
+.barlist-delta .delta-context:empty {
+  display: none;
+}
 .barlist-delta {
   width: 1%;
+  min-width: 64px;
   padding-left: var(--space-3) !important;
   color: var(--text-3);
   font-size: var(--type-label-size);

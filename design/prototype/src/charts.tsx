@@ -2,7 +2,8 @@ import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type Reac
 import { scaleBand, scaleLinear } from 'd3-scale';
 import { arc, line, curveLinear } from 'd3-shape';
 import { DAYS, MODES, hourLabel, modeColor, modeLabel, type Mode, type PlatformId, type Span } from './data';
-import { minutes, percent } from './format';
+import { minutes, percent, type Delta } from './format';
+import { DeltaTag } from './ui';
 
 /*
  * Charts: hand-built SVG on d3-scale and d3-shape. Rules (docs/design/system.md, "Data visualisation"):
@@ -581,8 +582,8 @@ export function BarList({
   format?: (v: number) => string;
   label: string;
   compare?: string;
-  /** Show the change from previous as its own column, e.g. "+3 pts". */
-  delta?: (now: number, before: number) => string;
+  /** Show the change from previous as its own column: a triangle and the amount, as everywhere else. */
+  delta?: (now: number, before: number) => Delta;
 }) {
   const top = max ?? Math.max(...rows.map((r) => Math.max(r.value, r.previous ?? 0)));
   return (
@@ -603,7 +604,7 @@ export function BarList({
               </span>
             </td>
             <td className="barlist-value">{format(r.value)}</td>
-            {delta && <td className="barlist-delta">{r.previous !== undefined ? delta(r.value, r.previous) : ''}</td>}
+            {delta && <td className="barlist-delta">{r.previous !== undefined && <DeltaTag delta={delta(r.value, r.previous)} context="" />}</td>}
           </tr>
         ))}
       </tbody>
