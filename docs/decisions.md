@@ -94,3 +94,64 @@ Keep "NeuralFeed" (one spelling everywhere). Copy follows the Linear Method: sho
 ## D16. Design system
 
 Inter (UI) and JetBrains Mono (values), bundled locally — no Google Fonts request, which would contradict the privacy promise. One accent (indigo `#4D5BCE` / dark `#8C97F0`); red only means "recording". Warm-neutral light palette, near-black dark palette, 4 px spacing grid, radii 6/10, motion 150-250 ms `cubic-bezier(0.2, 0, 0, 1)`, `prefers-reduced-motion` respected. Boards: Muji (palette, restraint), Pentagram (type scale), Linear (popup density, shortcuts), Notion (dashboard sections), Duolingo (three-step onboarding pacing), Apple (calm count-up and panel motion).
+
+
+---
+
+# NeuralFeed 3 (2026-12-19)
+
+Three independent reviews (product, science and policy, engineering) challenged the first draft of the v3 spec. Each decision below names the review it came from.
+
+## D17. Pivot from brain prediction to feed behaviour
+The product measures what the user does in their feeds, on their device. *Why:* TRIBE v2 predicts an average brain, did no better than motion and loudness baselines in an independent study, and costs a GPU per clip. *Rejected:* "how your brain is doing" as a score. The evidence linking feeds to attention is correlational and replicates poorly (Ophir 2009 vs. the Wiradhany and Nieuwenstein 2017 meta-analysis, d≈0.17; Lin et al. 2024 null field study). (Science review.)
+
+## D18. Headline: who chose what you saw
+"Chosen for you" (the share of time on suggested or sponsored posts) leads. *Why:* no existing tool shows it, every platform marks it in the page, and it is what users want to know. (Product review.)
+
+## D19. Five numbers, not ten
+Feed time, Chosen for you, Quick skips, Longest session, After bedtime. Topics, creators, formats and hours become drill-downs. *Cut:* pace, active share, deliberate starts, and entropy or Herfindahl as named metrics. (Product and science reviews.)
+
+## D20. Compare with last week
+Week over week is the default. A robust z-score against the user's last four weeks only picks what the sentence mentions, once 7 days of data exist. There are no population norms, and no colours meaning good or bad. (Product and science reviews.)
+
+## D21. Focal-item attribution
+Each attended tick goes to exactly one item, so the sum of dwell is never more than real time. *Why:* on LinkedIn, X and Reddit several posts are visible at once, and counting each would inflate every metric. (Engineering review.)
+
+## D22. No post text at rest
+Text is classified in memory and dropped. Only topic id, source, format and author handle are kept, and handles are deleted with the raw events after 30 days. (Science review, Chrome Web Store Limited Use.)
+
+## D23. True per-platform opt-in
+Platforms are optional host permissions, and content scripts are registered at runtime with `chrome.scripting`. *Why:* sites in manifest content-script matches are requested at install. (Engineering review.)
+
+## D24. No `webNavigation`
+It shows the "Read your browsing history" warning, and its transition types cannot tell deliberate starts apart (switching to an open tab fires nothing). (Engineering and science reviews.)
+
+## D25. LinkedIn is read-only
+Its prohibited-software policy covers extensions that modify the appearance of its pages. Nudges on LinkedIn use a system notification. Onboarding shows a one-line terms note for each platform. (Science review.)
+
+## D26. Classifier: static embeddings in the service worker
+A bundled model2vec-style model in pure JS, with centroids built from labelled examples. Only English text is classified until other languages are evaluated. It is benchmarked against MiniLM before merging. *Why:* no WASM, CSP change, offscreen document or text storage is needed. (Engineering review.)
+
+## D27. `src/core`, not a workspace package
+There is one TypeScript consumer. Lint rules keep `core` free of DOM and browser APIs, and it gets promoted to a package when a second consumer appears. (Engineering review.)
+
+## D28. Batching in the content script
+Batches are flushed every 5 s, every 50 events, on hide and on `pagehide`. The service worker keeps no ingest state in memory, because MV3 workers die after about 30 s idle. (Engineering review.)
+
+## D29. Additive daily rollups
+Rollups keep histograms and sums, never medians or finished metrics, and are stamped with the scoring version. Raw events are kept for 30 days. (Engineering review.)
+
+## D30. TRIBE v2 becomes a standalone research tool
+The extension drops tab capture and the lens. `service/` stays as a documented, tested research service for clips you provide. *Why:* it keeps the work without making the product depend on a GPU or tab capture. (All three reviews.)
+
+## D31. Wording rules
+- Describe behaviour ("you scrolled"), never states.
+- Never say "brain", "attention span", "healthy" or "addicted".
+- Say "on screen" where gaze is unknown.
+- Every number has its definition one tap away.
+- Mark approximate values as approximate.
+
+(Science review.)
+
+## D32. Nudges ask, never scold
+Nudges are opt-in, come at most once per 15 minutes, have no modal, and use copy like "20 minutes so far. Keep going?". (Product and science reviews.)
