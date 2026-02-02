@@ -13,13 +13,19 @@ function renderPopup(overrides: Partial<PopupViewProps> = {}) {
   const props: PopupViewProps = {
     state: IDLE,
     mode: 'demo',
-    reading: { relative: { state: 'ready', relative: 0.18 }, sentence: 'A sentence.' },
+    reading: {
+      relative: { state: 'ready', relative: 0.18 },
+      sentence: 'A sentence.',
+      context: 'TikTok · Fri 18 Dec',
+    },
+    failed: false,
     now: 0,
     busy: false,
     onToggle: vi.fn(),
     onFix: vi.fn(),
     onOpenDashboard: vi.fn(),
     onOpenOptions: vi.fn(),
+    onRetry: vi.fn(),
     ...overrides,
   };
   render(<PopupView {...props} />);
@@ -46,6 +52,21 @@ describe('PopupView', () => {
     expect(screen.getByText('A sentence.')).toBeTruthy();
     expect(screen.getByText('Model estimate, not a measurement.')).toBeTruthy();
     expect(screen.getByText('Demo')).toBeTruthy();
+    expect(screen.getByText('Last session · TikTok · Fri 18 Dec')).toBeTruthy();
+  });
+
+  it('shows one shortcut hint, read out as words', () => {
+    renderPopup();
+    const toggle = screen.getByRole('button', { name: /Start session/ });
+    expect(toggle.textContent).toMatch(/Alt Shift R|Option Shift R/);
+    expect(toggle.querySelectorAll('kbd')).toHaveLength(0);
+  });
+
+  it('offers a retry instead of an endless placeholder when results cannot be read', async () => {
+    const props = renderPopup({ reading: null, failed: true });
+    expect(screen.getByRole('alert').textContent).toContain('could not be read');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(props.onRetry).toHaveBeenCalled();
   });
 
   it('shows calibration progress instead of a number', () => {
@@ -53,9 +74,10 @@ describe('PopupView', () => {
       reading: {
         relative: { state: 'calibrating', clips: 4, needed: 10 },
         sentence: 'Watch 6 more clips.',
+        context: null,
       },
     });
-    expect(screen.getByText('· 4 of 10')).toBeTruthy();
+    expect(screen.getByText('4/10')).toBeTruthy();
     expect(screen.queryByText(/%/)).toBeNull();
   });
 
