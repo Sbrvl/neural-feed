@@ -68,6 +68,7 @@ export function HowToRun({
         <label className="choice">
           <input
             type="radio"
+            name="mode"
             checked={choice.mode === 'demo'}
             onChange={() => {
               onChange({ mode: 'demo' });
@@ -81,6 +82,7 @@ export function HowToRun({
         <label className="choice">
           <input
             type="radio"
+            name="mode"
             checked={choice.mode === 'server'}
             onChange={() => {
               onChange({ mode: 'server' });
