@@ -471,6 +471,32 @@ describe('ingest pipeline', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('rebuilds both days a batch crossing 04:00 touched, in the zone the settings record', async () => {
+    // Paris is UTC+1 in December: 02:59-03:01 UTC is 03:59-04:01 local.
+    await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, timeZone: 'Europe/Paris' });
+    const dawn = Date.UTC(2026, 11, 19, 2, 59);
+    const rollups = createRollupScheduler({
+      db: Promise.resolve(db),
+      settings: () => Promise.resolve({ timeZone: 'Europe/Paris', bedtimeMinute: 23 * 60 }),
+      now: () => NOW,
+    });
+    const touched = vi.spyOn(rollups, 'touched');
+    await createIngest({ ...deps, rollups })(
+      {
+        ...batch('youtube', [activity('youtube.com', [seg('scroll', dawn, 120_000)])]),
+        final: true,
+      },
+      sender(YOUTUBE),
+    );
+    expect(touched).toHaveBeenCalledWith(['2026-12-18', '2026-12-19'], true);
+    expect(await rollups.read('2026-12-18')).toEqual([
+      expect.objectContaining({ day: '2026-12-18', scope: 'youtube' }),
+    ]);
+    expect(await rollups.read('2026-12-19')).toEqual([
+      expect.objectContaining({ day: '2026-12-19', scope: 'youtube' }),
+    ]);
+  });
+
   it('never stores unlisted sensitive sites, and stores an unlisted blog without a topic', async () => {
     grant('https://*/*');
     await trackingSettings.setValue({ ...DEFAULT_TRACKING_SETTINGS, scope: 'browser' });

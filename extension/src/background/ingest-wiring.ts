@@ -6,7 +6,7 @@ import { scheduleRetention } from './alarms';
 import { bundledCategories } from './categories';
 import { createIngest } from './ingest';
 import { createRollupScheduler, watchRollupAlarm } from './rollups';
-import { loadTrackingSettings } from './scopes';
+import { loadTrackingSettings, syncTimeZone } from './scopes';
 import { createGatedClassifier } from './topics';
 import { watchPlatforms } from './platforms';
 
@@ -16,10 +16,11 @@ const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function startTracking(db: Promise<Database>): void {
   const rollups = createRollupScheduler({
     db,
-    settings: async () => ({
-      timeZone: timeZone(),
-      bedtimeMinute: (await loadTrackingSettings()).bedtimeMinute,
-    }),
+    settings: async () => {
+      const settings = await loadTrackingSettings();
+      // The zone the days were stored in, so a rebuild cuts hours and bedtime the same way.
+      return { timeZone: settings.timeZone ?? timeZone(), bedtimeMinute: settings.bedtimeMinute };
+    },
     now: () => Date.now(),
   });
   const ingest = createIngest({
@@ -42,6 +43,9 @@ export function startTracking(db: Promise<Database>): void {
   onMessage('refreshRollups', () => rollups.flush());
   watchRollupAlarm(rollups);
   watchPlatforms();
+  syncTimeZone(timeZone()).catch((error: unknown) => {
+    console.error('NeuralFeed could not record its time zone', error);
+  });
   // Safe now that rollups hold each day: retention deletes only raw events past 30 days.
   scheduleRetention(db, timeZone).catch((error: unknown) => {
     console.error('NeuralFeed could not schedule the retention sweep', error);
