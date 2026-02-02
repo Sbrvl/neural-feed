@@ -51,6 +51,39 @@ const CARDS = [
   ['share-card-1080x1350', '/share/card/portrait', 1080, 1350],
 ];
 
+/**
+ * Runs in the page at 390 px. Finds what a narrow screen gets wrong: the page
+ * scrolling sideways, a box poking past the viewport, a strip that scrolls
+ * sideways (a scroll affordance where everything should fit), and text wider
+ * than the box it sits in, cut off or spilling out.
+ */
+function layoutProblems() {
+  const W = document.documentElement.clientWidth;
+  const out = [];
+  const name = (el) => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+  const text = (el) => (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (document.documentElement.scrollWidth > W + 1) out.push(`page scrolls sideways (${document.documentElement.scrollWidth} px wide)`);
+  for (const el of document.body.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1) continue; // visually hidden
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || el.closest('svg, [aria-hidden="true"] svg')) continue;
+    if (el.closest('[data-allow-overflow]')) continue;
+    if (r.right > W + 1 || r.left < -1) {
+      // Report the outermost box only: its children follow it out.
+      const p = el.parentElement?.getBoundingClientRect();
+      if (!p || (p.right <= W + 1 && p.left >= -1)) out.push(`past the edge: ${name(el)} "${text(el)}" (${Math.round(r.left)}–${Math.round(r.right)})`);
+      continue;
+    }
+    if (cs.display.startsWith('inline') && cs.display !== 'inline-block' && cs.display !== 'inline-flex' && cs.display !== 'inline-grid') continue;
+    if (el.scrollWidth <= el.clientWidth + 1 || el.clientWidth === 0) continue;
+    if (/(auto|scroll)/.test(cs.overflowX)) out.push(`scrolls sideways: ${name(el)} "${text(el)}" (${el.scrollWidth} in ${el.clientWidth})`);
+    else if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) out.push(`text overflows: ${name(el)} "${text(el)}" (${el.scrollWidth} in ${el.clientWidth})`);
+  }
+  return out;
+}
+
+const problems = [];
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch();
 for (const theme of ['light', 'dark']) {
@@ -69,6 +102,7 @@ for (const theme of ['light', 'dark']) {
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(250);
       await page.screenshot({ path: resolve(out, `${name}-${theme}-${width}.png`), fullPage: true });
+      if (width === 390) for (const p of await page.evaluate(layoutProblems)) problems.push(`${name} ${theme} 390: ${p}`);
     }
     await ctx.close();
   }
@@ -86,3 +120,7 @@ for (const theme of ['light', 'dark']) {
 }
 await browser.close();
 console.log('saved to ' + out);
+if (problems.length) {
+  console.log(`\n${problems.length} layout problems at 390 px:\n` + problems.join('\n'));
+  process.exitCode = 1;
+} else console.log('390 px layout check: nothing overflows.');
