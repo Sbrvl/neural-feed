@@ -2,6 +2,7 @@ import { storage } from '@wxt-dev/storage';
 import { z } from 'zod';
 import {
   loadTrackingSettings,
+  saveTrackingSettings,
   trackingSettings,
   TrackingSettingsSchema,
 } from '../background/scopes';
@@ -118,7 +119,7 @@ export async function applyConfig(target: BrowserConfig, now: number): Promise<v
     },
     now,
   );
-  await trackingSettings.setValue({ ...(await loadTrackingSettings()), ...shared });
+  await saveTrackingSettings(shared);
 }
 
 /**
