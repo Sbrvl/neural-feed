@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { Database } from '../storage/db';
 import { liveUsage } from '../focus/usage';
-import { rebuildDailyRollups } from '../storage/repo';
 import type { IngestDeps } from './ingest';
 
 const mocks = vi.hoisted(() => ({
@@ -53,7 +52,8 @@ describe('startTracking', () => {
     const deps = mocks.deps;
     if (deps === undefined) throw new Error('createIngest was not called');
     expect(packagedClassifier.classify).toHaveBeenCalledWith('');
-    expect(deps.refreshRollups).toBe(rebuildDailyRollups);
+    expect(deps.rollups.touched).toBeTypeOf('function');
+    expect(mocks.onMessage.mock.calls.map(([type]) => type as string)).toContain('refreshRollups');
     expect(deps.attended).toBe(liveUsage);
     expect(deps.newId()).not.toBe(deps.newId());
     expect(deps.now()).toBeGreaterThan(0);
