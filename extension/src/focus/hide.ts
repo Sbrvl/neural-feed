@@ -1,5 +1,6 @@
 import type { Platform } from '../core/domain';
 import { PLATFORM_ORIGINS } from '../core/hosts';
+import xHomeScript from './scripts/x-home.js?url&no-inline';
 
 // URL patterns are RE2 for declarativeNetRequest: main-frame URLs without the fragment.
 interface SwitchBase {
@@ -221,25 +222,42 @@ export type ScriptingApi = Pick<
 
 const SCRIPT_PREFIX = 'focus-';
 
-/** The CSS-only content scripts for the enabled switches; no page script ever runs. */
+/** Switches whose CSS needs the X home marker. */
+const X_HOME_SWITCHES: readonly SwitchId[] = ['hide.x', 'feature.x.foryou'];
+
+/**
+ * The content scripts for the enabled switches: CSS only, plus on X a tiny isolated-world script
+ * that marks the home timeline, since the For you tab is hidden there and nowhere else.
+ */
 export function hideScripts(enabled: readonly SwitchId[]): ContentScript[] {
-  return SWITCHES.flatMap((s) => {
-    const css = cssFileFor(s.id);
-    if (!enabled.includes(s.id) || css === undefined || s.platform === 'linkedin') return [];
+  const css = SWITCHES.flatMap((s): ContentScript[] => {
+    const file = cssFileFor(s.id);
+    if (!enabled.includes(s.id) || file === undefined || s.platform === 'linkedin') return [];
     return [
       {
         id: `${SCRIPT_PREFIX}${s.id}`,
         matches: [...PLATFORM_ORIGINS[s.platform]],
-        css: [css],
+        css: [file],
         runAt: 'document_start',
         persistAcrossSessions: true,
       },
     ];
   });
+  if (!X_HOME_SWITCHES.some((id) => enabled.includes(id))) return css;
+  return [
+    ...css,
+    {
+      id: `${SCRIPT_PREFIX}x-home`,
+      matches: [...PLATFORM_ORIGINS.x],
+      js: [xHomeScript.replace(/^\//, '')],
+      runAt: 'document_start',
+      persistAcrossSessions: true,
+    },
+  ];
 }
 
 const sameScript = (a: ContentScript, b: ContentScript) =>
-  JSON.stringify([a.matches, a.css]) === JSON.stringify([b.matches, b.css]);
+  JSON.stringify([a.matches, a.css, a.js]) === JSON.stringify([b.matches, b.css, b.js]);
 
 /** Registers the wanted scripts and removes stale ones, touching only what changed. */
 export async function syncHideScripts(api: ScriptingApi, wanted: ContentScript[]): Promise<void> {
