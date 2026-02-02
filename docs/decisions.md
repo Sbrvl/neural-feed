@@ -175,3 +175,9 @@ An optional macOS menu-bar app records the frontmost app's category, never title
 
 ## D38. Reading detection with Mozilla Readability
 Readability's main-content extraction gives word counts and tells articles apart from app pages. It runs in the content script, and the extracted text is dropped once measured.
+
+## D39. A focus block counts only active modes
+A focus block is 25 min or more of creating, deep reading or learning, with gaps under 60 s. A 40-minute video is not a focus block. *Why:* the number is meant to show effortful stretches.
+
+## D40. Focus tools: block, limit, schedule, hide recommendations
+This reverses the earlier non-goal "blocking sites" at the owner's request. Blocking uses `declarativeNetRequest` redirects to a calm block page with a short pause and a 5-minute override. Recommendations are hidden with injected CSS, per platform. On LinkedIn there are only site rules and no in-page hiding (D25). *Why:* being more present needs a lever, not only a mirror. Research on brief-pause friction (one sec, PNAS 2023) supports a pause over a hard wall.
