@@ -4,6 +4,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { ContentEvent, ModeSegment } from '../core/domain';
 import { dayStart } from '../core/time';
 import { openDatabase, type Database } from '../storage/db';
+import { SEEN_BATCH_TTL_MS } from '../storage/repo';
 import type { CategoryLookup } from '../tracking/domains';
 import { createIngest, IngestRejected, MAX_BATCH_CHARS, type IngestDeps } from './ingest';
 import { DEFAULT_TRACKING_SETTINGS, trackingSettings } from './scopes';
@@ -261,6 +262,57 @@ describe('ingest pipeline', () => {
     expect(await db.count('impressions')).toBe(1);
     expect((await db.getAll('sessions'))[0]?.impressions).toBe(1);
     expect(deps.classifier.classify).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores a batch delivered twice at once only once', async () => {
+    const ingest = createIngest(deps);
+    const t = NOW - 60_000;
+    const events = [
+      page(t),
+      item('a', t),
+      impression('a', t, 500),
+      activity('youtube.com', [seg('scroll', t, 500)]),
+    ];
+    const results = await Promise.all([
+      ingest(batch('youtube', events, 'twice'), sender(YOUTUBE)),
+      ingest(batch('youtube', events, 'twice'), sender(YOUTUBE)),
+    ]);
+    expect(results.map((r) => r.accepted).sort()).toEqual([0, 4]);
+    const [session] = await db.getAll('sessions');
+    expect(session).toMatchObject({ fastPasses: 1, attendedMs: 500 });
+    expect((await db.getAll('visits'))[0]?.segments).toHaveLength(1);
+  });
+
+  it('skips a batch resent after the reply was lost, and forgets ids after a day', async () => {
+    const ingest = createIngest(deps);
+    const t = NOW - 60_000;
+    const events = [
+      page(t),
+      impression('a', t, 500),
+      activity('youtube.com', [seg('scroll', t, 500)]),
+    ];
+    // The first delivery is written, but the message channel closes before the page hears back.
+    await ingest(batch('youtube', events, 'lost-reply'), sender(YOUTUBE));
+    await expect(ingest(batch('youtube', events, 'lost-reply'), sender(YOUTUBE))).resolves.toEqual({
+      accepted: 0,
+    });
+    expect((await db.getAll('sessions'))[0]?.fastPasses).toBe(1);
+    expect(await db.count('batches')).toBe(1);
+
+    vi.spyOn(deps, 'now').mockReturnValue(NOW + SEEN_BATCH_TTL_MS + 1);
+    await ingest(
+      { ...batch('youtube', [page(NOW)]), sentAt: NOW + SEEN_BATCH_TTL_MS },
+      sender(YOUTUBE),
+    );
+    expect(await db.getAllKeys('batches')).not.toContain('lost-reply');
+  });
+
+  it('keeps going after a rejected batch', async () => {
+    const ingest = createIngest(deps);
+    await expect(ingest('nonsense', sender(YOUTUBE))).rejects.toThrow();
+    await expect(ingest(batch('youtube', [page(NOW - 1_000)]), sender(YOUTUBE))).resolves.toEqual({
+      accepted: 1,
+    });
   });
 
   it('drops everything while paused, and excluded or sensitive sites', async () => {
