@@ -13,7 +13,10 @@ import {
   createDesktopBridge,
   desktopConnected,
   desktopLastSyncAt,
+  PUSH_DEBOUNCE_MS,
   RETRY_BASE_MS,
+  SESSION_INTERVAL_MS,
+  SYNC_INTERVAL_MS,
   type DesktopBridge,
 } from './bridge';
 import { configConflictItem, configSyncItem } from './config';
@@ -67,7 +70,9 @@ function setup({ hosts = [], permission = true, lastError, now = () => NOW }: Se
     db: Promise.resolve(db),
     rollups,
     connect: () => {
-      const host = hosts[opened.length] ?? new FakeHost();
+      // The last host given stands for the app across later sessions.
+      const host = hosts[opened.length] ?? hosts.at(-1) ?? new FakeHost();
+      host.closed = false;
       opened.push(host);
       return host;
     },
@@ -93,14 +98,40 @@ function missingHost(): FakeHost {
 }
 
 describe('connecting', () => {
-  it('says hello, records the connection and the last sync', async () => {
+  it('runs a session: says hello, syncs, records it, disconnects and plans the next', async () => {
     const { bridge, opened } = setup();
-    await bridge.start();
+    await Promise.all([bridge.start(), bridge.start()]);
+    expect(opened).toHaveLength(1);
     expect(opened[0]?.requests[0]).toEqual({ v: 1, type: 'hello', extensionVersion: '3.0.0' });
     expect(await desktopConnected.getValue()).toBe(true);
     expect(await desktopLastSyncAt.getValue()).toBe(NOW);
-    await bridge.start();
+    expect(opened[0]?.closed).toBe(true);
+    const alarm = await fakeBrowser.alarms.get(BRIDGE_ALARM);
+    expect((alarm?.scheduledTime ?? 0) - NOW).toBe(SESSION_INTERVAL_MS);
+  });
+
+  it('keeps the connection open while the dashboard holds it', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    const host = new FakeHost();
+    const { bridge, opened } = setup({ hosts: [host] });
+    const release = bridge.hold();
+    await vi.waitFor(async () => {
+      expect(await desktopLastSyncAt.getValue()).toBe(NOW);
+    });
+    expect(host.closed).toBe(false);
+    const pulls = () => host.requests.filter((r) => r.type === 'pull').length;
+    const before = pulls();
+    await vi.advanceTimersByTimeAsync(SYNC_INTERVAL_MS);
+    await vi.waitFor(() => {
+      expect(pulls()).toBeGreaterThan(before);
+    });
+    release();
+    release();
+    await vi.waitFor(() => {
+      expect(host.closed).toBe(true);
+    });
     expect(opened).toHaveLength(1);
+    vi.useRealTimers();
   });
 
   it('does nothing without the nativeMessaging permission', async () => {
@@ -141,15 +172,20 @@ describe('connecting', () => {
     second.events = FIXTURE;
     second.acked.add(String(FIXTURE[0]?.id));
     const { bridge } = setup({ hosts: [first, second] });
-    await bridge.start();
+    const release = bridge.hold();
+    await vi.waitFor(async () => {
+      expect(await desktopLastSyncAt.getValue()).toBe(NOW);
+    });
     first.crash();
     await vi.waitFor(async () => {
-      expect(await fakeBrowser.alarms.get(BRIDGE_ALARM)).toBeDefined();
+      expect(await attemptsItem.getValue()).toBe(1);
     });
     expect(await desktopConnected.getValue()).toBe(false);
+    release();
     await bridge.start();
     expect(await desktopConnected.getValue()).toBe(true);
-    expect(await fakeBrowser.alarms.get(BRIDGE_ALARM)).toBeUndefined();
+    const alarm = await fakeBrowser.alarms.get(BRIDGE_ALARM);
+    expect((alarm?.scheduledTime ?? 0) - NOW).toBe(SESSION_INTERVAL_MS);
     expect(second.acked.size).toBe(FIXTURE.length);
     expect(await db.count('visits')).toBe(FIXTURE.length);
   });
@@ -169,9 +205,8 @@ describe('connecting', () => {
     const { bridge } = setup({ hosts: [failing, new FakeHost()] });
     await bridge.start();
     await vi.waitFor(async () => {
-      expect(await fakeBrowser.alarms.get(BRIDGE_ALARM)).toBeDefined();
+      expect(await attemptsItem.getValue()).toBe(4);
     });
-    expect(await attemptsItem.getValue()).toBe(4);
     const alarm = await fakeBrowser.alarms.get(BRIDGE_ALARM);
     expect((alarm?.scheduledTime ?? 0) - NOW).toBe(8 * RETRY_BASE_MS);
     await bridge.start();
@@ -214,7 +249,7 @@ describe('desktop app events', () => {
     expect([...host.acked].sort()).toEqual(FIXTURE.map((e) => String(e.id)).sort());
 
     await rollups.flush();
-    await bridge.sync();
+    await bridge.start();
     const desktop = host.rollup(DAY, 'desktop');
     const spans = FIXTURE.reduce((sum, e) => sum + Number(e.endedAt) - Number(e.startedAt), 0);
     expect(desktop?.closed).toBe(false);
@@ -230,7 +265,7 @@ describe('desktop app events', () => {
     host.acked.add = () => host.acked;
     const { bridge } = setup({ hosts: [host] });
     await bridge.start();
-    await bridge.sync();
+    await bridge.start();
     expect(host.requests.filter((r) => r.type === 'ack')).toHaveLength(2);
     expect(await db.count('visits')).toBe(FIXTURE.length);
     await rollups.flush();
@@ -297,19 +332,19 @@ describe('rollups', () => {
     const { bridge } = setup({ hosts: [host], now: () => now });
     await bridge.start();
     await rollups.flush();
-    await bridge.sync();
+    await bridge.start();
     const sent = () => host.requests.filter((r) => r.type === 'rollups').length;
     expect(host.rollup(DAY, 'desktop')?.closed).toBe(false);
     const before = sent();
 
-    await bridge.sync();
+    await bridge.start();
     expect(sent()).toBe(before);
 
     now += 86_400_000;
-    await bridge.sync();
+    await bridge.start();
     expect(sent()).toBe(before + 1);
     expect(host.rollup(DAY, 'desktop')?.closed).toBe(true);
-    await bridge.sync();
+    await bridge.start();
     expect(sent()).toBe(before + 1);
   });
 
@@ -330,16 +365,16 @@ describe('rollups', () => {
     const { bridge } = setup({ hosts: [host], now: () => now });
     await bridge.start();
     await rollups.flush();
-    await bridge.sync();
+    await bridge.start();
     expect(host.rollup('2025-12-19', 'desktop')).toMatchObject({ closed: false });
     expect(host.rollup('2025-12-19', 'desktop')?.data.attendedMs).toBe(10 * 60_000);
     expect(host.rollup('2025-12-20', 'desktop')?.data.attendedMs).toBe(20 * 60_000);
 
     now = at('2025-12-20T05:59:00Z');
-    await bridge.sync();
+    await bridge.start();
     expect(host.rollup('2025-12-19', 'desktop')?.closed).toBe(false);
     now = at('2025-12-20T06:01:00Z');
-    await bridge.sync();
+    await bridge.start();
     expect(host.rollup('2025-12-19', 'desktop')?.closed).toBe(true);
     expect(host.rollup('2025-12-20', 'desktop')?.closed).toBe(false);
   });
@@ -399,22 +434,44 @@ const wire = (siteRules: unknown[], featureBlocks: Record<string, boolean> = {})
 });
 
 describe('config', () => {
-  it('seeds an empty app with the local config, then sends local edits with the next revision', async () => {
+  it('seeds an empty app with the local config, then sends edits in a new session as one revision', async () => {
     await rulesItem.setValue([RULE]);
+    const host = new FakeHost();
+    const { bridge, opened } = setup({ hosts: [host] });
+    await bridge.start();
+    expect(host.config?.revision).toBe(1);
+    expect(host.config?.config.siteRules).toEqual([RULE]);
+    expect(host.closed).toBe(true);
+
+    // Two edits within PUSH_DEBOUNCE_MS: one session, one revision.
+    await switchesItem.setValue(['feature.youtube.shorts']);
+    await rulesItem.setValue([RULE, OTHER]);
+    await vi.waitFor(
+      () => {
+        expect(host.config?.revision).toBe(2);
+      },
+      { timeout: PUSH_DEBOUNCE_MS + 2_000 },
+    );
+    expect(opened).toHaveLength(2);
+    expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(2);
+    expect(host.config?.config.featureBlocks['feature.youtube.shorts']).toBe(true);
+    expect(host.config?.config.siteRules).toEqual([RULE, OTHER]);
+    expect(await configSyncItem.getValue()).toMatchObject({ revision: 2 });
+  });
+
+  it('starts no session for a change while backing off, nor for one already sent', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { bridge, opened } = setup();
     await bridge.start();
-    const host = opened[0];
-    await vi.waitFor(() => {
-      expect(host?.config?.revision).toBe(1);
-    });
-    expect(host?.config?.config.siteRules).toEqual([RULE]);
-
-    await switchesItem.setValue(['feature.youtube.shorts']);
-    await vi.waitFor(() => {
-      expect(host?.config?.revision).toBe(2);
-    });
-    expect(host?.config?.config.featureBlocks['feature.youtube.shorts']).toBe(true);
-    expect(await configSyncItem.getValue()).toMatchObject({ revision: 2 });
+    await attemptsItem.setValue(1);
+    await rulesItem.setValue([RULE]);
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS);
+    expect(opened).toHaveLength(1);
+    await attemptsItem.setValue(0);
+    await rulesItem.setValue([]);
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS);
+    expect(opened).toHaveLength(1);
+    vi.useRealTimers();
   });
 
   it('applies an edit made in the app through the focus store, and does not echo it', async () => {
@@ -428,12 +485,12 @@ describe('config', () => {
     });
 
     host.setConfig(wire([OTHER]));
-    await bridge.sync();
+    await bridge.start();
     await vi.waitFor(async () => {
       expect(await rulesItem.getValue()).toEqual([OTHER]);
       expect(await switchesItem.getValue()).toEqual([]);
     });
-    await bridge.sync();
+    await bridge.start();
     expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
   });
 
@@ -462,7 +519,6 @@ describe('config', () => {
     await vi.waitFor(async () => {
       expect(await rulesItem.getValue()).toEqual([RULE]);
     });
-    await first.bridge.sync();
     expect(await configSyncItem.getValue()).toMatchObject({ revision: 0 });
     await first.bridge.stop();
 
@@ -586,21 +642,24 @@ describe('config', () => {
       expect(await rulesItem.getValue()).toEqual([OTHER]);
     });
 
-    it('edits on both sides at once: the one stored first wins the tie', async () => {
+    it('edits on both sides between sessions: the same change is no conflict', async () => {
       const host = await agreeOn([RULE]);
       host.closed = false;
       const { bridge } = setup({ hosts: [host] });
       await bridge.start();
-      // The app stores revision 2 just before the extension's edit, also revision 2, arrives.
-      host.config = { revision: 2, config: wire([OTHER]) };
+      // Between sessions the app replaces the rule, and the extension removes it too.
+      host.setConfig(wire([OTHER]));
       await rulesItem.setValue([]);
-      await vi.waitFor(async () => {
-        expect(await rulesItem.getValue()).toEqual([OTHER]);
-      });
-      const puts = host.requests.filter((r) => r.type === 'putConfig');
-      expect(puts[0]?.revision).toBe(2);
-      expect(host.config).toEqual({ revision: 2, config: wire([OTHER]) });
-      expect(await configSyncItem.getValue()).toMatchObject({ revision: 2 });
+      await vi.waitFor(
+        async () => {
+          expect(await configSyncItem.getValue()).toMatchObject({ revision: 2 });
+        },
+        { timeout: PUSH_DEBOUNCE_MS + 2_000 },
+      );
+      expect(await rulesItem.getValue()).toEqual([OTHER]);
+      // Nothing of the local edit is left to send.
+      expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
+      expect(await configConflictItem.getValue()).toBeNull();
     });
   });
 });

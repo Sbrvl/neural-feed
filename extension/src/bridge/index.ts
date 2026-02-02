@@ -5,10 +5,14 @@ import { BRIDGE_ALARM, createDesktopBridge, type DesktopBridge } from './bridge'
 import { HOST_NAME } from './messages';
 
 const PERMISSION = 'nativeMessaging';
+/** The name of the port the dashboard opens: the connection stays open while it is. */
+export const DASHBOARD_PORT = 'neuralfeed-dashboard';
 
 /**
- * Connects to the Mac app whenever the optional nativeMessaging permission is granted: now, on
- * the retry alarm, and when the permission is added. Revoking it closes the connection.
+ * Syncs with the Mac app in short sessions while the optional nativeMessaging permission is
+ * granted: on the session alarm, on browser startup, when the permission is added, after local
+ * edits and rebuilt rollups, and for as long as a dashboard port is open. Revoking the
+ * permission closes the connection and stops the sessions.
  */
 export function registerDesktopBridge(deps: {
   db: Promise<Database>;
@@ -33,6 +37,14 @@ export function registerDesktopBridge(deps: {
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === BRIDGE_ALARM) void bridge.start();
   });
-  void bridge.start();
+  browser.runtime.onStartup.addListener(() => void bridge.start());
+  browser.runtime.onConnect.addListener((port) => {
+    if (port.name !== DASHBOARD_PORT) return;
+    port.onDisconnect.addListener(bridge.hold());
+  });
+  // A worker woken for anything else starts no session, unless none is planned (first run).
+  void browser.alarms.get(BRIDGE_ALARM).then((alarm) => {
+    if (alarm === undefined) return bridge.start();
+  });
   return bridge;
 }
