@@ -20,7 +20,7 @@ NeuralFeed 3 (see `docs/superpowers/specs/2026-12-19-attention-diet-design.md`, 
 | `src/tracking/` | `AttentionTracker`: the content-side timers and observers that drive an adapter (none on other sites) and emit `ContentEvent`s | `core`, `adapters` |
 | `src/storage/` | `db.ts`: IndexedDB version 4 (`items`, `impressions`, `sessions`, `visits`, `batches`, `daily`); version 4 deleted the v2 lens stores `clips` and `uploads` with their data | `core` |
 | `src/background/` | `ingest`: `validateBatch` checks each batch before anything is stored | everything but `entrypoints` |
-| `src/nudges/` | Goals, reminders (D42), the evening wrap-up and the Sunday readout: a typed store, DST-safe alarms, one notification per 10 minutes, the in-page card (never on LinkedIn), and a `Notifier` that routes to the Mac app while it is connected | `core`, `focus`, `storage` |
+| `src/nudges/` | Goals, reminders (D42), the evening wrap-up and the Sunday readout: a typed store, DST-safe alarms, one notification per 10 minutes, the in-page card (YouTube, TikTok, Instagram, X and Reddit only; never LinkedIn), and a `Notifier` that routes to the Mac app while it is connected | `core`, `focus`, `storage` |
 
 **`core` is pure (D27, D44).** It is a workspace package, `@neuralfeed/core`, shipped as TypeScript source (its `exports` map to `src/`, with no build step) and imported by subpath, for example `@neuralfeed/core/rollup/build`. The extension uses it today and the Mac app will run it in its webview. It runs without a browser: its ESLint config forbids browser, storage, UI and Node imports and globals, and its `tsconfig.json` has the ECMAScript library only and no ambient types. Every exported function in it has tests, with fast-check properties where there is an invariant.
 
