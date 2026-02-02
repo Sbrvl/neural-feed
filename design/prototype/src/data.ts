@@ -310,6 +310,7 @@ const quickSkipShare = (spans: Span[]) => {
   const posts = sum(spans.map((s) => s.posts ?? 0));
   return posts ? sum(spans.map((s) => (s.posts ?? 0) * platformOf(s).quickSkips)) / posts : 0;
 };
+/** After bedtime: feed time after the bedtime you set (spec §14). Give it feed spans only. */
 const afterBedtime = (spans: Span[]) => sum(spans.map((s) => Math.max(0, s.end - Math.max(s.start, BEDTIME))));
 
 const WEEK_FEEDS = WEEK_DAYS.map(feedSpans);
@@ -479,7 +480,7 @@ export const TODAY = {
   switchesPerHour: 8,
   /** The tab in front at 18:40: the LinkedIn visit that started at 18:20. */
   activeTab: 'linkedin' as PlatformId,
-  afterBedtime: afterBedtime(TODAY_SPANS),
+  afterBedtime: afterBedtime(feedSpans(TODAY_SPANS)),
 };
 
 /* ---------- This week so far: Week 51, Monday 14 to today ---------- */
@@ -555,7 +556,7 @@ const FIRST_WEEK_SWITCHES = [9, 11, TODAY.switchesPerHour];
 export const FIRST_WEEK = {
   day: FIRST_WEEK_DAYS.length,
   feedMinutes: sum(firstFeeds.map(len)),
-  afterBedtime: sum(FIRST_WEEK_DAYS.map(afterBedtime)),
+  afterBedtime: afterBedtime(firstFeeds),
   switchesPerHour: Math.round(sum(FIRST_WEEK_SWITCHES) / FIRST_WEEK_SWITCHES.length),
   platforms: new Set(firstFeeds.map((s) => s.site)).size,
 };
@@ -615,7 +616,7 @@ export const DAYWEEK = { ...weekReadout(WEEK_DAYS, BROWSER_SWITCHES, activeOf(LA
 export const GOALS: Goal[] = [
   { id: 'active', label: 'Active share', scope: 'at least 40% a week', target: 40, current: Math.round(DAYWEEK.active * 100), unit: '%', direction: 'over', period: 'last week' },
   { id: 'focus', label: 'Focus blocks', scope: '2 a day', target: 2, current: summarise(TODAY_SPANS).focusBlocks, unit: 'blocks', direction: 'over', period: 'today' },
-  { id: 'bedtime', label: 'After bedtime', scope: 'up to 60 min a week', target: 60, current: WEEK.afterBedtime, unit: 'min', direction: 'under', period: 'last week' },
+  { id: 'bedtime', label: 'After bedtime', scope: 'feed time, up to 60 min a week', target: 60, current: WEEK.afterBedtime, unit: 'min', direction: 'under', period: 'last week' },
 ];
 
 /**
@@ -631,8 +632,8 @@ export const GOAL_NUDGE = (() => {
       if (used + late >= goal.target) {
         const at = Math.max(s.start, BEDTIME) + (goal.target - used);
         return {
-          title: `That’s ${goal.target === 60 ? 'an hour' : minutes(goal.target)} after bedtime this week. Keep going?`,
-          body: `Your goal is up to ${goal.target} minutes a week.`,
+          title: `That’s ${goal.target === 60 ? 'an hour' : minutes(goal.target)} of feed time after bedtime this week. Keep going?`,
+          body: `Your goal is up to ${goal.target} minutes of feed time after bedtime a week.`,
           when: `${WEEKDAYS_LONG[day]} ${DATES[day]}, ${clockOf(at)}, on ${s.site}`,
           site: s.site,
           day,
@@ -651,12 +652,6 @@ const nudgeOn = (host: string) => {
   return { site: host, at: s.start + SCROLL_NUDGE_AFTER, time: clockOf(s.start + SCROLL_NUDGE_AFTER), chosen: s.chosen! };
 };
 export const SCROLL_NUDGES = { tiktok: nudgeOn('tiktok.com'), linkedin: nudgeOn('linkedin.com') };
-
-const latest = WEEK_FEEDS.flatMap((d, day) => d.map((s) => ({ s, day, late: afterBedtime([s]) }))).sort((a, b) => b.late - a.late)[0]!;
-export const SUGGESTED_GOAL = {
-  title: 'Keep feed time after 23:00 under an hour this week',
-  why: `It was ${WEEK.afterBedtime} minutes last week. ${latest.late} of them were one ${platformOf(latest.s).name} session on ${WEEKDAYS_LONG[latest.day]}.`,
-};
 
 export type SiteCategory =
   | 'Work tools' | 'Reference and docs' | 'Learning' | 'Long-form' | 'Social' | 'Video' | 'Communication'
@@ -749,6 +744,26 @@ export const SITE_RULES: SiteRule[] = [
 
 export const ruleSummary = (r: SiteRule): string =>
   r.kind === 'block' ? 'Always blocked' : r.kind === 'limit' ? `${r.minutes} min a day${r.warnAt ? `, a nudge at ${r.warnAt}` : ''}` : `${r.days}, ${r.from}–${r.to}`;
+
+/**
+ * One goal you could try: the feed with the most time last week that no goal or limit covers yet, capped
+ * at the 10 minutes a day below its average. Never one you already have.
+ */
+export const SUGGESTED_GOAL = (() => {
+  const covered = (p: Platform) => GOALS.some((g) => g.label === p.name) || SITE_RULES.some((r) => r.domain === p.host);
+  const p = [...PLATFORMS].filter((x) => x.permission !== 'needs-permission' && !covered(x)).sort((a, b) => b.minutes - a.minutes)[0]!;
+  const perDay = Math.round(p.minutes / 7);
+  const cap = Math.floor(perDay / 10) * 10;
+  const top = WEEK_FEEDS.flatMap((d, day) => d.filter((s) => s.site === p.host).map((s) => ({ s, day }))).sort((a, b) => len(b.s) - len(a.s))[0]!;
+  return {
+    label: p.name,
+    site: p.host,
+    perDay,
+    cap,
+    title: `Keep ${p.name} under ${cap} min a day`,
+    why: `It averaged ${perDay} min a day last week. The longest visit was ${minutes(len(top.s))}, ${WEEKDAYS_LONG[top.day]} from ${clockOf(top.s.start)}.`,
+  };
+})();
 
 export interface PlatformControl { id: string; label: string; note?: string; on: boolean }
 /**
@@ -952,8 +967,8 @@ function weekSoFar(days: Span[][], switches: number[], lastDays: Span[][], lastS
     chosen: round2(chosenShare(feeds)),
     lastChosen: round2(chosenShare(lastFeeds)),
     feedMinutes: sum(feeds.map(len)),
-    afterBedtime: sum(days.map(afterBedtime)),
-    lastAfterBedtime: sum(lastDays.map(afterBedtime)),
+    afterBedtime: afterBedtime(feeds),
+    lastAfterBedtime: afterBedtime(lastFeeds),
     sentence: `${best === days.length - 1 ? 'Today' : WEEKDAYS_LONG[best]} had the most focus so far: ${daily[best]!.focusBlocks} blocks, ${minutes(daily[best]!.focusMinutes)}. The full readout comes on Sunday evening.`,
   };
 }
