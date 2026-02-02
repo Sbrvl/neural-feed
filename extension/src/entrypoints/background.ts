@@ -1,4 +1,5 @@
 import { startTracking } from '../background/ingest-wiring';
+import { registerDesktopBridge } from '../bridge';
 import { openDatabase } from '../storage/db';
 import { registerFocusTools } from '../focus/background';
 import { largestUsage, liveUsage, visitsUsage } from '../focus/usage';
@@ -31,8 +32,9 @@ export default defineBackground(() => {
     timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     newId: () => crypto.randomUUID(),
   });
-  startTracking(db, nudges);
+  const rollups = startTracking(db, nudges);
   registerFocusTools({ usage: largestUsage(liveUsage, visitsUsage(db)) });
+  registerDesktopBridge({ db, rollups });
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === 'update') void browser.storage.local.remove(LENS_SETTINGS);

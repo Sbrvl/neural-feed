@@ -135,8 +135,8 @@ Build it first: `cd desktop/app && pnpm install && pnpm tauri build`, then move
    `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.neuralfeed.desktop.json`
    exists with the app's path and `chrome-extension://<id>/`, and that Settings says
    "Connected to Chrome" plus any of Chrome Beta, Canary, Chromium, Brave or Edge you have, each
-   with the same file in its own `NativeMessagingHosts` folder. Once the extension's sync lands,
-   it pulls the app's events; until then, test the host by hand (below).
+   with the same file in its own `NativeMessagingHosts` folder. Then go through **Connect the
+   extension** below.
 10. **Move to Applications.** Open the app straight from the mounted disk image: the panel shows
     "Move NeuralFeed to Applications", and Connect and Start at login refuse. Quit, drag it to
     Applications, open it: the card is gone and Login Items lists NeuralFeed from
@@ -146,6 +146,44 @@ Build it first: `cd desktop/app && pnpm install && pnpm tauri build`, then move
 12. **Launch at login.** Log out and in: the menu bar icon is back. Turn **Start at login** off in
     Settings, log out and in: it does not start.
 13. **Quit and uninstall** as in `docs/desktop.md`.
+
+### Connect the extension
+
+Until the dashboard's Settings page has a button for it, grant the optional permission by hand:
+open `chrome-extension://<id>/blocked.html`, open DevTools on it, and run
+`await chrome.permissions.request({ permissions: ['nativeMessaging'] })` in the console, then
+**Allow**. Below, "the worker console" is the service worker's DevTools from `chrome://extensions`,
+and `sqlite3 "$DB"` means
+`sqlite3 ~/Library/Application\ Support/com.neuralfeed.desktop/neuralfeed.sqlite3`.
+
+1. **Connected.** In the worker console, `await chrome.storage.local.get(['desktopConnected',
+   'desktopLastSyncAt'])` gives `true` and a time within the last 30 s.
+2. **Events arrive once.** Use an editor for two minutes, wait 30 s. In DevTools, Application,
+   IndexedDB, `neuralfeed`, `visits` holds `desktop-...` visits with no domain, and
+   `sqlite3 "$DB" "select count(*) from events where acked_at is null"` gives 0 (or only the span
+   still open in the app).
+3. **Rollups reach the app.** Within a minute, `sqlite3 "$DB" "select day, scope, closed from
+   rollups"` lists today with `closed` 0 for `desktop` and the browser scopes you used, and
+   `select day from summaries` lists today. After 06:00 the previous day shows `closed` 1.
+4. **Config from the extension.** In the worker console, run
+   `await chrome.storage.local.set({ focusRules: [{ id: 't1', domain: 'example.com', kind: 'block',
+   enabled: true, createdAt: Date.now() }] })`. Within a few seconds
+   `sqlite3 "$DB" "select revision, config from browser_config"` shows the rule at a higher
+   revision.
+5. **Config from the app.** Edit the config in the app's store, for example
+   `sqlite3 "$DB" "update browser_config set revision = revision + 1, config = json_set(config,
+   '$.siteRules', json('[]'))"`. Within 30 s, `example.com` opens again and
+   `await chrome.storage.local.get('focusRules')` is empty.
+6. **App quits.** Quit NeuralFeed: `desktopConnected` turns `false` and the worker console shows
+   one warning. Open the app again: the extension reconnects within a minute or so (the retry
+   waits 30 s, then doubles up to 30 minutes); reloading the extension reconnects at once.
+7. **App not installed.** Move the `com.neuralfeed.desktop.json` manifest out of
+   `NativeMessagingHosts` and reload the extension: one "native messaging host not found"
+   warning in the worker console, not one per retry, and no errors. Put it back.
+8. **Permission revoked.** `await chrome.permissions.remove({ permissions: ['nativeMessaging'] })`
+   from the `blocked.html` console: `desktopConnected` turns `false` and nothing retries.
+9. **Activity Monitor.** With the app connected, the extension's service worker stays running
+   (the open port keeps it alive); its CPU stays at about 0% between the 30 s syncs.
 
 Talking to the native host without the extension (prints the hello reply):
 
