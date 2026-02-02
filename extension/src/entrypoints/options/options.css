@@ -1,0 +1,30 @@
+body {
+  margin: 0;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+
+.options {
+  max-width: 560px;
+  margin: 32px auto;
+  padding: 0 16px;
+}
+
+fieldset {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+label {
+  display: grid;
+  gap: 4px;
+}
+
+label:has(input[type='radio']),
+label:has(input[type='checkbox']) {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
