@@ -55,4 +55,6 @@ class MockBackend:
         components = np.sin(2 * np.pi * t / periods + phases)
         loadings = rng.normal(0.0, 1.0, (self._COMPONENTS, self._n_vertices))
         noise = rng.normal(0.0, 0.5, (n_timesteps, self._n_vertices))
-        return Prediction(values=(components @ loadings + noise).astype(np.float32), step_s=1.0)
+        # einsum, not @: numpy 2.2 matmul on macOS Accelerate raises spurious FP warnings
+        values = np.einsum("tc,cv->tv", components, loadings) + noise
+        return Prediction(values=values.astype(np.float32), step_s=1.0)
