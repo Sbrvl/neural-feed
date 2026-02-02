@@ -5,6 +5,7 @@ import type { ContentEvent, ModeSegment } from '../core/domain';
 import { dayStart } from '../core/time';
 import { openDatabase, type Database } from '../storage/db';
 import { buildDailyRollups } from '../core/rollup/build';
+import { liveUsage } from '../focus/usage';
 import { rebuildDailyRollups, SEEN_BATCH_TTL_MS } from '../storage/repo';
 import type { CategoryLookup } from '../tracking/domains';
 import { bundledCategories } from './categories';
@@ -93,6 +94,7 @@ beforeEach(async () => {
     },
     categories: { category: () => null },
     refreshRollups: vi.fn(() => Promise.resolve()),
+    attended: { addAttendedMs: vi.fn(() => Promise.resolve()) },
     newId: () => `id${++n}`,
     now: () => NOW,
     timeZone: () => TZ,
@@ -403,6 +405,21 @@ describe('ingest pipeline', () => {
     );
     expect(await db.getAllFromIndex('daily', 'byDay', day)).toEqual(expected);
     expect(expected.find((r) => r.scope === 'youtube')?.itemsSeen).toBe(2);
+  });
+
+  it('feeds attended time per domain and feed day to the daily limits, once per batch', async () => {
+    const ingest = createIngest({ ...deps, attended: liveUsage });
+    // 03:59:00 to 04:01:00 local (UTC): one minute on each side of the 04:00 rollover.
+    const dawn = Date.UTC(2026, 11, 19, 3, 59);
+    const sent = batch('youtube', [activity('youtube.com', [seg('scroll', dawn, 120_000)])]);
+    await ingest({ ...sent, sentAt: dawn + 120_000 }, sender(YOUTUBE));
+    await ingest({ ...sent, sentAt: dawn + 120_000 }, sender(YOUTUBE));
+    expect(await liveUsage.attendedMinutesToday('youtube.com', NOW, TZ)).toBe(1);
+    await ingest(
+      batch('youtube', [activity('youtube.com', [seg('scroll', NOW - 180_000, 120_000)])]),
+      sender(YOUTUBE),
+    );
+    expect(await liveUsage.attendedMinutesToday('youtube.com', NOW, TZ)).toBe(3);
   });
 
   it('never stores a banking site the bundled lists name, and stores other web visits', async () => {
