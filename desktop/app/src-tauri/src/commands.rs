@@ -11,11 +11,8 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::error::{AppError, AppResult};
+use crate::error::AppResult;
 use crate::recorder::Recorder;
-
-/// The extension's dashboard page, as WXT builds it.
-const DASHBOARD_PATH: &str = "dashboard.html";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -160,39 +157,10 @@ pub fn connect_chrome(
     Ok(path.display().to_string())
 }
 
+/// Opens the app window on a route (today, week, feeds, focus or settings).
 #[tauri::command]
-pub fn open_dashboard(recorder: State<'_, Arc<Recorder>>) -> AppResult<()> {
-    let id = recorder
-        .settings
-        .lock()?
-        .extension_id
-        .clone()
-        .ok_or(AppError::NotConnected)?;
-    let url = format!("chrome-extension://{id}/{DASHBOARD_PATH}");
-    open_in_chrome(&url)
-}
-
-fn open_in_chrome(url: &str) -> AppResult<()> {
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut command = std::process::Command::new("open");
-        command.args(["-a", "Google Chrome", url]);
-        command
-    };
-    #[cfg(not(target_os = "macos"))]
-    let mut command = {
-        let mut command = std::process::Command::new("google-chrome");
-        command.arg(url);
-        command
-    };
-    let status = command
-        .status()
-        .map_err(|error| AppError::OpenChrome(error.to_string()))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(AppError::OpenChrome(status.to_string()))
-    }
+pub fn open_window(app: AppHandle, route: String) -> AppResult<()> {
+    crate::tray::open_window(&app, &route)
 }
 
 #[tauri::command]
