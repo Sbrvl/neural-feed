@@ -29,12 +29,21 @@ export function showNudgeCard(
   if (!allowedHosts.includes(location.hostname)) return false;
   const HOST_ID = 'neuralfeed-nudge-card';
   document.getElementById(HOST_ID)?.remove();
-  const host = document.createElement('div');
+  // A custom element with inline !important styles, so page CSS such as `div { display: none }`
+  // can't hide or move it.
+  const host = document.createElement('neuralfeed-nudge');
   host.id = HOST_ID;
+  host.style.cssText = [
+    'all: initial !important',
+    'display: block !important',
+    'position: fixed !important',
+    'right: 16px !important',
+    'bottom: 16px !important',
+    'z-index: 2147483647 !important',
+  ].join('; ');
   const root = host.attachShadow({ mode: 'closed' });
   const style = document.createElement('style');
   style.textContent = `
-    :host { all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; }
     aside {
       box-sizing: border-box; width: min(320px, calc(100vw - 32px)); padding: 12px 16px 16px;
       border: 1px solid #e3dfd7; border-radius: 12px; background: #fbfaf7; color: #1c1b19;
@@ -96,8 +105,14 @@ export function showNudgeCard(
   card.append(actions);
   root.append(style, card);
   document.documentElement.append(host);
+  const onKey = (event: KeyboardEvent) => {
+    // A newer card replaced this one: stop listening, say nothing.
+    if (!host.isConnected) document.removeEventListener('keydown', onKey, true);
+    else if (event.key === 'Escape') answer('dismiss')();
+  };
   const answer = (value: CardAnswer) => () => {
     host.remove();
+    document.removeEventListener('keydown', onKey, true);
     // The message key is CARD_MESSAGE; an injected function can't import it.
     chrome.runtime
       .sendMessage({ neuralfeedNudgeCard: nonce, answer: value })
@@ -108,9 +123,8 @@ export function showNudgeCard(
   done.addEventListener('click', answer('done'));
   snooze.addEventListener('click', answer('snooze'));
   close.addEventListener('click', answer('dismiss'));
-  card.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') answer('dismiss')();
-  });
+  // Escape works wherever focus is, without the card ever taking it.
+  document.addEventListener('keydown', onKey, true);
   return true;
 }
 
