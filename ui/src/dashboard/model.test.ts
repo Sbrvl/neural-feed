@@ -1,14 +1,18 @@
+import { generateSyntheticData, syntheticRollups } from '@neuralfeed/core/fixtures/synthetic';
 import { describe, expect, it } from 'vitest';
 import type { DaySpan } from '../modes';
 import {
   dayNumber,
+  feedRollups,
   isoWeek,
+  metrics,
   localTime,
   rangeLabel,
   siteTimes,
   sourceShares,
   stretches,
   summarise,
+  totals,
   typicalDay,
 } from './model';
 import { spansFromVisits } from './spans';
@@ -45,10 +49,14 @@ describe('sourceShares', () => {
     expect(
       sourceShares({ followed: 40, searched: 10, suggested: 30, sponsored: 10, unknown: 10 }),
     ).toEqual({
-      chosen: 0.4,
-      sponsored: 0.1,
+      chosen: 40 / 90,
+      sponsored: 10 / 90,
       unknown: 0.1,
     });
+  });
+  it('agrees with core chosen_for_you on five weeks of feeds', () => {
+    const feeds = feedRollups(syntheticRollups(generateSyntheticData()));
+    expect(sourceShares(totals(feeds).msBySource).chosen).toBe(metrics(feeds).chosen_for_you);
   });
   it('is zero with no time', () => {
     expect(
