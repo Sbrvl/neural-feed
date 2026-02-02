@@ -32,7 +32,7 @@ export function useRoute(): Route {
 /** Builds an href that keeps prototype-wide parameters (theme, capture) across navigation. */
 export function href(path: string): string {
   const keep = new URLSearchParams();
-  for (const key of ['theme', 'capture']) {
+  for (const key of ['theme', 'capture', 'mac-connected']) {
     const v = current.query.get(key);
     if (v) keep.set(key, v);
   }
