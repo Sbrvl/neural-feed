@@ -23,7 +23,7 @@ export const isFeedDrill = (s: string): s is FeedDrill => DRILLS.some((d) => d.i
 export function FeedsView() {
   return (
     <div className="page">
-      <PageHeader eyebrow={`Week ${WEEK.number} · six feeds`} title="Feeds" sub="What the feeds put in front of you, and who chose it." actions={<WeekActions />} />
+      <PageHeader eyebrow={`Last week · Week ${WEEK.number} · 6 feeds`} title="Feeds" sub="What the feeds put in front of you, and who chose it." actions={<WeekActions />} />
 
       <section className="hero hero-feeds" aria-label="Feed numbers">
         <div className="hero-figure">
@@ -267,7 +267,7 @@ export function FeedDrillView({ id }: { id: FeedDrill }) {
         <Icon name="chevronRight" size={14} />
         <span aria-current="page">{current.label}</span>
       </nav>
-      <PageHeader title={current.label} sub={`${WEEK.longLabel}, six feeds.`} />
+      <PageHeader title={current.label} sub={`${WEEK.longLabel}, 6 feeds.`} />
       <div className="drill-tabs">
         <Segmented label="Feed drill-down" value={id} onChange={(v) => navigate('/feeds/' + v)} options={DRILLS.map((x) => ({ value: x.id, label: x.label }))} />
       </div>
