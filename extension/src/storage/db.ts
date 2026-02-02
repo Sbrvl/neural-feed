@@ -39,7 +39,13 @@ export interface PendingUpload {
   queuedAt?: number;
 }
 
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
+
+/** A batch already written, so a resent batch is stored once. Pruned after a day. */
+export interface SeenBatch {
+  id: string;
+  receivedAt: number;
+}
 
 interface NeuralFeedDb extends DBSchema {
   /** v2 lens results; removed with the lens. */
@@ -76,6 +82,12 @@ interface NeuralFeedDb extends DBSchema {
     key: string;
     value: Visit;
     indexes: { byDay: DayKey; byDomainDay: [string, DayKey] };
+  };
+  /** Ids of recently written batches (v3). */
+  batches: {
+    key: string;
+    value: SeenBatch;
+    indexes: { byReceivedAt: number };
   };
   /** Rollups, kept for good (D29). */
   daily: {
@@ -114,6 +126,10 @@ export function openDatabase(name = 'neuralfeed'): Promise<Database> {
         visits.createIndex('byDomainDay', ['domain', 'day']);
         const daily = db.createObjectStore('daily', { keyPath: ['day', 'scope'] });
         daily.createIndex('byDay', 'day');
+      }
+      if (oldVersion < 3) {
+        const batches = db.createObjectStore('batches', { keyPath: 'id' });
+        batches.createIndex('byReceivedAt', 'receivedAt');
       }
     },
   });

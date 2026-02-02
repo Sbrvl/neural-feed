@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 import { MAX_CLOCK_SKEW_MS, RAW_RETENTION_MS } from '../core/domain';
-import { ingest, IngestRejected, validateBatch } from './ingest';
+import { IngestRejected, validateBatch } from './ingest';
 
 const NOW = 1_800_000_000_000;
+
+const ingest = (data: unknown, url: string | undefined, now: number) => ({
+  accepted: validateBatch(data, url, now).events.length,
+});
 
 const page = (at = NOW - 1_000) =>
   ({ type: 'page', id: `p-${at}`, state: 'feed', surfaceSource: 'suggested', at }) as const;
@@ -24,7 +28,7 @@ const batch = (scope: string, events: readonly unknown[], sentAt = NOW) => ({
   events,
 });
 
-describe('ingest', () => {
+describe('validateBatch', () => {
   it('accepts a feed batch from its platform, mobile variants included', () => {
     const feed = batch('youtube', [page(), activity('youtube.com')]);
     expect(ingest(feed, 'https://www.youtube.com/shorts/abc', NOW)).toEqual({ accepted: 2 });

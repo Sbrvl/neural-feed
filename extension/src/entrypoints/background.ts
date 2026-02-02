@@ -1,3 +1,4 @@
+import { startTracking } from '../background/ingest-wiring';
 import { closeRecorder, openRecorder } from '../background/recorder-document';
 import { showBadge } from '../background/badge';
 import { pageAlive, registerMessages } from '../background/messages';
@@ -29,6 +30,7 @@ export default defineBackground(() => {
   });
 
   registerMessages(controller);
+  startTracking(openDatabase());
   registerFocusTools({ usage: largestUsage(liveUsage, visitsUsage(openDatabase())) });
 
   browser.tabs.onRemoved.addListener((tabId) => void controller.tabClosed(tabId));
