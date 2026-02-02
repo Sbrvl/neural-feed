@@ -53,12 +53,6 @@ export function shareDelta(now: number, before: number, versus = 'the week befor
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** "23:41" for a time in minutes after the 04:00 rollover. */
-export function clock(minuteOfFeedDay: number): string {
-  const m = Math.round(minuteOfFeedDay);
-  return `${pad((Math.floor(m / 60) + DAY_ROLLOVER_HOUR) % 24)}:${pad(m % 60)}`;
-}
-
 /** "08:00" for the hour index counted from the 04:00 rollover. */
 export function hourLabel(hourOfFeedDay: number): string {
   return `${pad((Math.floor(hourOfFeedDay) + DAY_ROLLOVER_HOUR) % 24)}:00`;
