@@ -1,5 +1,5 @@
 // Generated from simple-icons 16.41.0 (CC0). Marks belong to their owners and are used only to name
-// the app the time was spent in. Slack and some Apple apps are absent from Simple Icons and use a letter tile.
+// the app the time was spent in. Slack and some Apple apps are absent from Simple Icons and use a neutral glyph tile.
 export const APP_MARKS: Record<string, { title: string; hex: string; path: string }> = {
   "applenews": {
     "title": "News",
