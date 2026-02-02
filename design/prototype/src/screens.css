@@ -881,8 +881,9 @@
   font-size: 11px;
   font-weight: var(--weight-semibold);
 }
+/* Every row's bar is drawn to one scale: its length is the site's time, its colours the mode mix. */
 .sites-modes {
-  width: 120px;
+  width: max(4px, calc(var(--share, 1) * 120px));
 }
 .sites-action {
   text-align: right !important;
@@ -2288,7 +2289,6 @@
   }
   .sites-modes-inline {
     display: flex;
-    width: max(4px, calc(var(--share, 1) * 120px));
   }
   .sites td,
   .sites tbody th {
