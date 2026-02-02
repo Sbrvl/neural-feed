@@ -56,7 +56,7 @@ if (hidden('instagram', 'reels')) check(!shortVideo('instagram'), 'Instagram: Re
 if (hidden('x', 'foryou')) check(d.platformById('x')!.chosen < 0.5, 'X: For you is hidden but most time was chosen for you');
 for (const r of d.SITE_RULES) {
   const days = d.WEEK_DAYS.map((day) => day.filter((s) => s.site === r.domain));
-  const madeBefore = Date.parse(r.since + ' 2026') <= Date.parse('Dec 7 2026');
+  const madeBefore = Date.parse(r.since + ' 2026') <= Date.parse('7 Dec 2026');
   if (r.kind === 'block') {
     check(days.flat().length === 0 && d.TODAY_SPANS.every((s) => s.site !== r.domain), `${r.domain} is always blocked but has time`);
     check(!d.SESSIONS.some((s) => d.platformById(s.platform)!.host === r.domain), `${r.domain} is always blocked but has sessions`);
@@ -71,9 +71,9 @@ for (const r of d.SITE_RULES) {
   if (r.kind === 'limit') check(r.usedToday === sum(d.TODAY_SPANS.filter((s) => s.site === r.domain).map(len)), `${r.domain}: used today differs from today's log`);
 }
 for (const p of d.PLATFORMS.filter((p) => p.permission === 'needs-permission')) {
-  // Paused on Friday Dec 11: nothing from that day on.
+  // Paused on Friday 11 Dec: nothing from that day on.
   const after = [...d.WEEK_DAYS.slice(4), d.TODAY_SPANS].flat().filter((s) => s.site === p.host);
-  check(after.length === 0, `${p.name} is paused since Dec 11 but has time after it`);
+  check(after.length === 0, `${p.name} is paused since 11 Dec but has time after it`);
 }
 
 // Today and the first week.

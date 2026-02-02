@@ -117,7 +117,7 @@ function InsightCard({ p }: { p: Platform }) {
       <footer className="insight-foot">
         {needs ? (
           <span className="insight-warn">
-            <Icon name="warning" size={14} /> Paused since Dec 11
+            <Icon name="warning" size={14} /> Paused since 11 Dec
           </span>
         ) : (
           <span className="insight-meta num">
@@ -156,7 +156,7 @@ export function PlatformToggles({ compact = false, fresh = false }: { compact?: 
               <span className="toggle-name">{p.name}</span>
               <p className="toggle-note">
                 {st === 'needs-permission'
-                  ? 'Chrome access was removed on Dec 11, so nothing is read. Turn it on to allow access again.'
+                  ? 'Chrome access was removed on 11 Dec, so nothing is read. Turn it on to allow access again.'
                   : st === 'requesting'
                     ? 'Waiting for Chrome. Choose Allow in the dialog.'
                     : st === 'off'
@@ -434,7 +434,7 @@ function SessionsDrill() {
               return (
                 <tr key={i}>
                   <td>
-                    {s.day} <span className="muted">{s.date.replace('Dec ', '')}</span>
+                    {s.day} <span className="muted">{s.date.replace(' Dec', '')}</span>
                     <span className="sessions-time-inline clock">
                       {s.start}–{s.end}
                     </span>
