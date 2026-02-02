@@ -69,6 +69,10 @@ impl Recorder {
     }
 
     fn tick(&self) -> AppResult<()> {
+        if platform::frontmost_is_this_app() {
+            // Looking at the panel: leave the span of the app underneath open.
+            return Ok(());
+        }
         let now = now_ms();
         let (paused, excluded): (bool, HashSet<String>) = {
             let settings = self.settings.lock()?;
