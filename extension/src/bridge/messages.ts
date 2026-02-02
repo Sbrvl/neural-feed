@@ -49,6 +49,7 @@ export const HostMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('stored'), stored: Count, frozen: Count }),
   WireConfigSchema.extend({ type: z.literal('config'), revision: Revision }),
   z.object({ type: z.literal('unchanged'), revision: Revision }),
+  z.object({ type: z.literal('wiped') }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string() }),
   z.object({
     type: z.literal('chunk'),
@@ -76,7 +77,9 @@ export type Request =
   | { type: 'rollups'; rollups: WireRollup[] }
   | { type: 'summary'; day: DayKey; data: MetricValues }
   | { type: 'config'; sinceRevision?: number }
-  | ({ type: 'putConfig'; revision: number } & WireConfig);
+  | ({ type: 'putConfig'; revision: number } & WireConfig)
+  /** Everything this browser sent, and the shared config, deleted in the app. */
+  | { type: 'wipe' };
 
 /** The answer types each request gets; `error` can answer any of them. */
 export const ANSWERS = {
@@ -87,6 +90,7 @@ export const ANSWERS = {
   summary: ['stored'],
   config: ['config', 'unchanged'],
   putConfig: ['config'],
+  wipe: ['wiped'],
 } as const satisfies Record<Request['type'], readonly HostMessage['type'][]>;
 export type Answer<T extends Request['type']> = Extract<
   HostMessage,
