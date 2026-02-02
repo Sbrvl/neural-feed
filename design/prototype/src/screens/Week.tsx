@@ -1,0 +1,590 @@
+import { useState } from 'react';
+import {
+  DAYWEEK, WEEK, WEEK_DAYS, MODES, LAST_WEEK_MODES, SUGGESTED_GOAL, FIRST_WEEK, SITES, TOPICS, LAST_WEEK_TOPICS,
+  UNCLASSIFIED_SHARE, OTHER_TOPICS, DAYS, modeColor, summarise, FOCUS_EFFECTS, FOCUS_WEEK, THEN_VS_NOW,
+} from '../data';
+import { SiteIcon, PlatformMark } from '../logos';
+import { minutes, minutesSpoken, percent, minutesDelta, shareDelta, type Delta } from '../format';
+import { href, navigate } from '../router';
+import { Icon } from '../icons';
+import { Button, LinkButton, Figure, DeltaTag, Definition, Segmented, Skeleton, Notice, useToast } from '../ui';
+import { ModeBar, WeekStrips, Trend, ShareBar, BarList } from '../charts';
+import { PageHeader, WeekActions, SectionHead, Tile, DEFINITIONS, MoreLink } from './shared';
+import { useScopeData } from '../scope';
+import { SpanRow } from './Today';
+
+export type WeekDrill = 'modes' | 'focus' | 'topics';
+export type ViewState = 'normal' | 'first-week' | 'empty' | 'loading' | 'error' | 'four-weeks';
+
+const countDelta = (now: number, before: number, unit: string, units: string): Delta => {
+  const d = now - before;
+  if (d === 0) return { direction: 'flat', amount: 'same', spoken: 'Same as last week' };
+  const abs = Math.abs(d);
+  return { direction: d > 0 ? 'up' : 'down', amount: abs + ' ' + (abs === 1 ? unit : units), spoken: `${abs} ${abs === 1 ? unit : units} ${d > 0 ? 'more' : 'fewer'} than last week` };
+};
+
+const ACTIVE_TREND = [0.38, 0.42, 0.4, 0.36, 0.44, 0.39, 0.41, DAYWEEK.active];
+const TREND_LABELS = ['Oct 19', 'Oct 26', 'Nov 2', 'Nov 9', 'Nov 16', 'Nov 23', 'Nov 30', 'Dec 7'];
+
+export function WeekView({ drill, state }: { drill: WeekDrill | null; state: ViewState }) {
+  if (drill) return <Drill id={drill} />;
+  if (state === 'empty') return <EmptyWeek />;
+  if (state === 'loading') return <LoadingWeek />;
+  if (state === 'error') return <ErrorWeek />;
+  if (state === 'first-week') return <FirstWeek />;
+  return <Readout monthMark={state === 'four-weeks'} />;
+}
+
+function Readout({ monthMark = false }: { monthMark?: boolean }) {
+  const toast = useToast();
+  const [goal, setGoal] = useState<'open' | 'set' | 'dismissed'>('open');
+  const { weekDays, dayweek } = useScopeData();
+  const daily = weekDays.map((d) => summarise(d));
+  const feedMinutes = WEEK.feedMinutes;
+  const effect = FOCUS_EFFECTS[0]!;
+  return (
+    <div className="page">
+      <PageHeader eyebrow={`Week ${WEEK.number} · compared with ${WEEK.previousLabel}`} title={WEEK.label} actions={<WeekActions />} />
+
+      {monthMark && <ThenVsNow />}
+
+      <section className="hero hero-week" aria-labelledby="week-sentence">
+        <div className="hero-figure">
+          <p className="metric-label">
+            <span>Active share</span>
+            <Definition term="Active share">{DEFINITIONS.active}</Definition>
+          </p>
+          <Figure value={percent(dayweek.active)} size="display" />
+          <DeltaTag delta={shareDelta(dayweek.active, dayweek.lastActive)} />
+        </div>
+        <div className="hero-side">
+          <p id="week-sentence" className="hero-sentence">
+            {dayweek.sentence}
+          </p>
+          <div className="hero-trend">
+            <Trend values={ACTIVE_TREND} labels={TREND_LABELS} />
+            <p className="hero-trend-caption">
+              <span>Active share, last 8 weeks</span>
+              <span>
+                {TREND_LABELS[0]} – Dec 13
+              </span>
+            </p>
+          </div>
+        </div>
+        <div className="hero-strip">
+          <p className="hero-onscreen">
+            <span>
+              <strong>{minutes(dayweek.attended)}</strong> on screen <Definition term="On screen">{DEFINITIONS.onScreen}</Definition>
+            </span>
+            <DeltaTag delta={minutesDelta(dayweek.attended, dayweek.lastAttended)} />
+          </p>
+          <ModeBar minutesByMode={dayweek.modes} />
+        </div>
+      </section>
+
+      <section className="tiles tiles-4" aria-label="More numbers">
+        <Tile
+          label="Focus blocks"
+          def={DEFINITIONS.focus}
+          value={String(dayweek.focusBlocks)}
+          delta={countDelta(dayweek.focusBlocks, dayweek.lastFocusBlocks, 'block', 'blocks')}
+          days={daily.map((d) => d.focusBlocks)}
+          format={(v) => v + ' blocks'}
+          to="/week/focus"
+        />
+        <Tile
+          label="Switches per hour"
+          def={DEFINITIONS.switches}
+          value={String(dayweek.switchesPerHour)}
+          delta={countDelta(dayweek.switchesPerHour, dayweek.lastSwitchesPerHour, 'switch', 'switches')}
+          days={dayweek.switchesByDay}
+          format={(v) => v + ' an hour'}
+        />
+        <Tile
+          label="Chosen for you"
+          tag="Feeds"
+          def={DEFINITIONS.chosen}
+          value={percent(WEEK.chosen)}
+          delta={shareDelta(WEEK.chosen, WEEK.lastWeekChosen)}
+          days={[0.66, 0.64, 0.7, 0.81, 0.74, 0.69, 0.61]}
+          format={percent}
+          to="/feeds"
+        />
+        <Tile
+          label="After bedtime"
+          def={DEFINITIONS.bedtime}
+          value={minutes(WEEK.afterBedtime)}
+          valueLabel={minutesSpoken(WEEK.afterBedtime)}
+          delta={minutesDelta(WEEK.afterBedtime, WEEK.lastWeekAfterBedtime)}
+          days={[9, 0, 0, 47, 11, 26, 0]}
+          format={minutes}
+          highlight={3}
+          to="/feeds/hours"
+        />
+      </section>
+
+      {goal !== 'dismissed' && (
+        <section className={`goal-suggest${goal === 'set' ? ' is-set' : ''}`} aria-label="Suggested goal">
+          <span className="goal-suggest-icon" aria-hidden="true">
+            <Icon name={goal === 'set' ? 'check' : 'target'} />
+          </span>
+          <div className="goal-suggest-text">
+            <p className="goal-suggest-eyebrow">{goal === 'set' ? 'Goal set for next week' : 'One goal you could try'}</p>
+            <p className="goal-suggest-title">{SUGGESTED_GOAL.title}</p>
+            <p className="goal-suggest-why">{SUGGESTED_GOAL.why}</p>
+          </div>
+          <div className="goal-suggest-actions">
+            {goal === 'open' ? (
+              <>
+                <Button variant="quiet" onClick={() => setGoal('dismissed')}>
+                  Not now
+                </Button>
+                <Button
+                  onClick={() => {
+                    setGoal('set');
+                    toast({ text: 'Goal set. Progress shows in the popup.', action: { label: 'Undo', run: () => setGoal('open') } });
+                  }}
+                >
+                  Set this goal
+                </Button>
+              </>
+            ) : (
+              <LinkButton href={href('/settings')} variant="quiet" iconAfter="arrowRight">
+                Edit goals
+              </LinkButton>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="section" aria-labelledby="days-title">
+        <SectionHead id="days-title" title="Day by day" sub="08:00 to 04:00. The dotted line is your 23:00 bedtime." action={<MoreLink to="/week/modes">Modes</MoreLink>} />
+        <div className="panel">
+          <WeekStrips days={weekDays} />
+          <ModeLegend />
+        </div>
+      </section>
+
+      <div className="split">
+        <section className="section" aria-labelledby="feeds-title">
+          <SectionHead id="feeds-title" title="Feeds and focus" action={<MoreLink to="/feeds">All feeds</MoreLink>} />
+          <div className="panel panel-feeds">
+            <div className="feeds-figures">
+              <div>
+                <p className="metric-label">
+                  <span>Feed time</span>
+                  <Definition term="Feed time">{DEFINITIONS.feedTime}</Definition>
+                </p>
+                <Figure value={minutes(feedMinutes)} size="title" />
+                <DeltaTag delta={minutesDelta(feedMinutes, WEEK.lastWeekFeedMinutes)} />
+              </div>
+              <div>
+                <p className="metric-label">
+                  <span>Chosen for you</span>
+                  <Definition term="Chosen for you">{DEFINITIONS.chosen}</Definition>
+                </p>
+                <Figure value={percent(WEEK.chosen)} size="title" />
+                <DeltaTag delta={shareDelta(WEEK.chosen, WEEK.lastWeekChosen)} />
+              </div>
+            </div>
+            <ShareBar chosen={WEEK.chosen} sponsored={0.08} unknown={WEEK.unknownSourceShare} size="md" />
+            <a className="feeds-insight" href={href('/focus')}>
+              <span className="feeds-insight-icon" aria-hidden="true">
+                <PlatformMark id="youtube" />
+              </span>
+              <span className="feeds-insight-text">
+                {effect.sentence} <span className="muted">Two weeks against the two before.</span>
+              </span>
+              <Icon name="arrowRight" size={14} />
+            </a>
+            <p className="feeds-focus-line">
+              {FOCUS_WEEK.blockedVisits} visits met a rule this week; you opened {FOCUS_WEEK.overrides} for 5 minutes.
+            </p>
+          </div>
+        </section>
+
+        <section className="section" aria-labelledby="sites-title">
+          <SectionHead id="sites-title" title="Top sites" action={<MoreLink to="/sites">All sites</MoreLink>} />
+          <div className="panel">
+            <ol className="site-mini">
+              {SITES.slice(0, 6).map((s) => (
+                <li key={s.domain}>
+                  <SiteIcon domain={s.domain} size={20} />
+                  <span className="site-mini-domain">{s.domain}</span>
+                  <span className="site-mini-modes" aria-hidden="true">
+                    {Object.entries(s.modes).map(([m, v]) => (
+                      <span key={m} style={{ flexGrow: v, background: modeColor(m as never) }} />
+                    ))}
+                  </span>
+                  <span className="site-mini-min num">{minutes(s.minutes)}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** Four weeks in: the first full week beside the latest, once. */
+function ThenVsNow() {
+  const { then, now } = THEN_VS_NOW;
+  const rows: [string, string, string][] = [
+    ['Active share', percent(then.active), percent(now.active)],
+    ['Focus blocks', String(then.focusBlocks), String(now.focusBlocks)],
+    ['Switches per hour', String(then.switches), String(now.switches)],
+    ['Chosen for you', percent(then.chosen), percent(now.chosen)],
+  ];
+  return (
+    <section className="thennow" aria-labelledby="thennow-title">
+      <div className="thennow-head">
+        <p className="goal-suggest-eyebrow">Four weeks in</p>
+        <h2 id="thennow-title" className="thennow-title">
+          Then and now
+        </h2>
+        <p className="thennow-sub">Your first full week beside this one. Shown once; it stays under Week history.</p>
+      </div>
+      <table className="thennow-table">
+        <thead>
+          <tr>
+            <th scope="col"><span className="visually-hidden">Measure</span></th>
+            <th scope="col">{then.label}</th>
+            <th scope="col">{now.label}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([k, a, b]) => (
+            <tr key={k}>
+              <th scope="row">{k}</th>
+              <td className="num">{a}</td>
+              <td className="num">{b}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export function ModeLegend() {
+  return (
+    <ul className="mode-key" aria-label="Modes">
+      {MODES.map((m) => (
+        <li key={m.id}>
+          <span className="swatch" style={{ background: modeColor(m.id) }} />
+          {m.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* ---------- Drill-downs ---------- */
+
+const DRILLS: { id: WeekDrill; label: string }[] = [
+  { id: 'modes', label: 'Modes' },
+  { id: 'focus', label: 'Focus blocks' },
+  { id: 'topics', label: 'Topics' },
+];
+
+function Drill({ id }: { id: WeekDrill }) {
+  const current = DRILLS.find((x) => x.id === id) ?? DRILLS[0]!;
+  return (
+    <div className="page">
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <a href={href('/week')}>Week {WEEK.number}</a>
+        <Icon name="chevronRight" size={14} />
+        <span aria-current="page">{current.label}</span>
+      </nav>
+      <PageHeader title={current.label} sub={`${WEEK.longLabel}, compared with the week before.`} />
+      <div className="drill-tabs">
+        <Segmented label="Drill-down" value={id} onChange={(v) => navigate('/week/' + v)} options={DRILLS.map((x) => ({ value: x.id, label: x.label }))} />
+      </div>
+      {id === 'modes' && <ModesDrill />}
+      {id === 'focus' && <FocusDrill />}
+      {id === 'topics' && <TopicsDrill />}
+    </div>
+  );
+}
+
+const ptsDelta = (now: number, before: number) => {
+  const d = Math.round(now * 100) - Math.round(before * 100);
+  return d === 0 ? 'same' : (d > 0 ? '+' : '−') + Math.abs(d) + ' pts';
+};
+
+function ModesDrill() {
+  const total = DAYWEEK.attended;
+  const lastTotal = Object.values(LAST_WEEK_MODES).reduce((a, b) => a + b, 0);
+  return (
+    <div className="drill-grid drill-grid-8-4">
+      <div className="panel">
+        <h2 className="panel-title">Share of time on screen</h2>
+        <BarList
+          label="Modes this week, with last week marked"
+          delta={ptsDelta}
+          rows={MODES.map((m) => ({
+            key: m.id,
+            label: (
+              <span className="barlist-label-swatch">
+                <span className="swatch" style={{ background: modeColor(m.id) }} />
+                {m.label}
+                {m.active && <span className="metric-tag">Active</span>}
+              </span>
+            ),
+            value: DAYWEEK.modes[m.id] / total,
+            previous: LAST_WEEK_MODES[m.id] / lastTotal,
+          }))}
+        />
+        <p className="panel-foot legend-inline">
+          <span className="prev-key" aria-hidden="true" /> Last week
+        </p>
+      </div>
+      <div className="panel panel-quiet">
+        <h2 className="panel-title">How each mode is measured</h2>
+        <dl className="defs defs-compact">
+          {MODES.map((m) => (
+            <div key={m.id} className="defs-row">
+              <dt>{m.label}</dt>
+              <dd>{m.def}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+function FocusDrill() {
+  const blocks = WEEK_DAYS.flatMap((spans, d) => summarise(spans).focus.map((s) => ({ ...s, day: d }))).sort(
+    (a, b) => b.end - b.start - (a.end - a.start),
+  );
+  return (
+    <div className="drill">
+      <div className="tiles tiles-3">
+        <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(DAYWEEK.focusBlocks)} delta={countDelta(DAYWEEK.focusBlocks, DAYWEEK.lastFocusBlocks, 'block', 'blocks')} />
+        <Tile label="Time in focus blocks" def="Total length of all focus blocks this week." value={minutes(DAYWEEK.focusMinutes)} />
+        <Tile label="Longest" def="Your longest focus block this week." value={minutes(DAYWEEK.longestFocus)} note={DAYWEEK.longestFocusNote} />
+      </div>
+      <div className="panel panel-flush">
+        <ol className="spans spans-days">
+          {blocks.slice(0, 12).map((b, i) => (
+            <li key={i} className="spans-day-row">
+              <span className="spans-day">{DAYS[b.day]}</span>
+              <ol className="spans spans-inner">
+                <SpanRow span={b} hideFocusTag />
+              </ol>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <p className="panel-foot">Showing the 12 longest of {DAYWEEK.focusBlocks}. Only creating, deep reading and learning count as focus blocks.</p>
+    </div>
+  );
+}
+
+function TopicsDrill() {
+  return (
+    <div className="drill-grid drill-grid-8-4">
+      <div className="panel">
+        <h2 className="panel-title">Share of classified time</h2>
+        <BarList
+          label="Topics this week, with last week marked"
+          delta={ptsDelta}
+          rows={TOPICS.map((t) => ({
+            key: t.name,
+            label: (
+              <span className="barlist-label-swatch">
+                <span className="swatch" style={{ background: `var(${t.token})` }} />
+                {t.name}
+              </span>
+            ),
+            value: t.share,
+            previous: LAST_WEEK_TOPICS[t.name],
+          }))}
+        />
+        <p className="panel-foot legend-inline">
+          <span className="prev-key" aria-hidden="true" /> Last week
+        </p>
+      </div>
+      <div className="panel panel-quiet">
+        <h2 className="panel-title">How topics are found</h2>
+        <p className="prose">Text on the page is read in memory on your device, matched to one of 24 topics, and dropped. Only the topic is kept.</p>
+        <p className="prose">
+          <strong className="em">{percent(UNCLASSIFIED_SHARE)} unclassified.</strong> Pages with too little text, or not in English, aren’t classified yet.
+        </p>
+        <p className="prose">
+          <strong className="em">Other</strong> groups {OTHER_TOPICS.length} topics: {OTHER_TOPICS.join(', ').toLowerCase()}.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- States ---------- */
+
+function FirstWeek() {
+  const days = WEEK_DAYS.slice(0, 3);
+  const s = summarise(days.flat());
+  return (
+    <div className="page">
+      <PageHeader eyebrow={`Your first week · day ${FIRST_WEEK.day} of 7`} title="Dec 14 – 20" actions={<WeekActions first />} />
+      <section className="hero" aria-labelledby="first-sentence">
+        <div className="hero-figure">
+          <p className="metric-label">
+            <span>Active share</span>
+            <Definition term="Active share">{DEFINITIONS.active}</Definition>
+          </p>
+          <Figure value={percent(s.active)} size="display" />
+          <DeltaTag delta={null} />
+        </div>
+        <div className="hero-side">
+          <p id="first-sentence" className="hero-sentence">
+            Three days in: {minutes(s.total)} on screen, and {percent(s.active)} of it creating, reading or learning.
+          </p>
+        </div>
+      </section>
+      <section className="panel" aria-label="Time by mode">
+        <ModeBar minutesByMode={s.mm} />
+      </section>
+      <section className="tiles tiles-4" aria-label="More numbers">
+        <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(s.focusBlocks)} delta={null} />
+        <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(FIRST_WEEK.switchesPerHour)} delta={null} />
+        <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(FIRST_WEEK.chosen)} delta={null} />
+        <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(FIRST_WEEK.afterBedtime)} delta={null} />
+      </section>
+      <section className="section" aria-labelledby="days-first">
+        <SectionHead id="days-first" title="Day by day" />
+        <div className="panel">
+          <WeekStrips days={[...days, [], [], [], []]} />
+          <ModeLegend />
+        </div>
+      </section>
+      <section className="panel" aria-label="What happens next">
+        <ol className="timeline">
+          <li className="is-done">
+            <span className="timeline-dot" aria-hidden="true" />
+            <span className="timeline-title">Totals</span>
+            <span className="timeline-sub">Now: where your time went, by mode</span>
+          </li>
+          <li>
+            <span className="timeline-dot" aria-hidden="true" />
+            <span className="timeline-title">Comparisons</span>
+            <span className="timeline-sub">From Monday: this week against last</span>
+          </li>
+          <li>
+            <span className="timeline-dot" aria-hidden="true" />
+            <span className="timeline-title">Goal suggestions</span>
+            <span className="timeline-sub">After a full week of data</span>
+          </li>
+        </ol>
+      </section>
+    </div>
+  );
+}
+
+function EmptyWeek() {
+  return (
+    <div className="page">
+      <PageHeader eyebrow="Week 51" title="Dec 14 – 20" actions={<WeekActions first />} />
+      <section className="empty-week" aria-labelledby="empty-title">
+        <div className="empty-week-ghost" aria-hidden="true">
+          <WeekStrips days={[[], [], [], [], [], [], []]} interactive={false} />
+        </div>
+        <div className="empty-week-card">
+          <p className="goal-suggest-eyebrow">Recording · on this device</p>
+          <h2 id="empty-title" className="empty-title">
+            Your first readout is 7 minutes away
+          </h2>
+          <div className="empty-progress" role="progressbar" aria-valuemin={0} aria-valuemax={10} aria-valuenow={3} aria-label="Minutes on screen so far">
+            <span style={{ width: '30%' }} />
+          </div>
+          <p className="empty-body">
+            <strong className="num">3 of 10 min</strong> on screen so far. Browse as usual; Today fills in first, then this week.
+          </p>
+          <div className="empty-action">
+            <LinkButton href={href('/today')} variant="primary">
+              Open Today
+            </LinkButton>
+            <LinkButton href={href('/settings')} variant="quiet">
+              What NeuralFeed stores
+            </LinkButton>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** Mirrors the Week layout block for block, so nothing jumps when data arrives. */
+function LoadingWeek() {
+  return (
+    <div className="page" aria-busy="true" aria-label="Loading this week">
+      <header className="page-head">
+        <div className="page-head-text">
+          <Skeleton width={220} height={16} />
+          <Skeleton width={180} height={36} />
+        </div>
+        <div className="page-actions">
+          <Skeleton width={72} height={32} radius={8} />
+          <Skeleton width={84} height={36} radius={8} />
+        </div>
+      </header>
+      <section className="hero hero-week">
+        <div className="hero-figure">
+          <Skeleton width={96} height={16} />
+          <Skeleton width={150} height={64} />
+          <Skeleton width={150} height={16} />
+        </div>
+        <div className="hero-side">
+          <Skeleton width="80%" height={26} />
+          <Skeleton width="55%" height={26} />
+          <Skeleton width="100%" height={56} />
+        </div>
+        <div className="hero-strip">
+          <Skeleton width={200} height={18} />
+          <Skeleton width="100%" height={24} radius={6} />
+          <Skeleton width="100%" height={36} />
+        </div>
+      </section>
+      <section className="tiles tiles-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div className="tile" key={i}>
+            <Skeleton width={110} height={16} />
+            <Skeleton width={64} height={32} />
+            <Skeleton width={120} height={14} />
+            <Skeleton width="100%" height={44} />
+          </div>
+        ))}
+      </section>
+      <section className="panel">
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+          <Skeleton key={i} width="100%" height={22} radius={4} />
+        ))}
+      </section>
+    </div>
+  );
+}
+
+/** The last week that could be read stays on screen, dimmed, under the banner. */
+function ErrorWeek() {
+  return (
+    <div className="page">
+      <Notice
+        tone="attention"
+        title="This week couldn’t be read"
+        action={
+          <Button icon="refresh" onClick={() => navigate('/week')}>
+            Try again
+          </Button>
+        }
+      >
+        The browser’s local database didn’t answer. Nothing was lost, and recording continues. Below is the copy from 08:12 this morning.
+      </Notice>
+      {/* Cached figures stay at full contrast; each card carries the time of the copy instead of being dimmed. */}
+      <div className="stale" style={{ '--as-of': '"As of 08:12"' } as React.CSSProperties}>
+        <Readout />
+      </div>
+    </div>
+  );
+}
