@@ -199,10 +199,10 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                 .iter()
                 .any(|other| *other != label && app.get_webview_window(other).is_some());
             #[cfg(target_os = "macos")]
-            if !others {
-                if let Err(error) = app.set_activation_policy(tauri::ActivationPolicy::Accessory) {
-                    tracing::warn!(%error, "could not leave the Dock");
-                }
+            if !others
+                && let Err(error) = app.set_activation_policy(tauri::ActivationPolicy::Accessory)
+            {
+                tracing::warn!(%error, "could not leave the Dock");
             }
             #[cfg(not(target_os = "macos"))]
             let _ = others;
