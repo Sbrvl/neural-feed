@@ -626,8 +626,10 @@
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
-.heat-cell.is-late {
-  box-shadow: inset 0 -2px 0 var(--text-3);
+/* After bedtime: an empty hour is a filled cell in the same band tint as the chart above, not an outline. */
+.heat-cell.is-late.is-zero {
+  background: var(--surface-sunken);
+  box-shadow: none;
 }
 .heat-key {
   display: flex;
@@ -652,8 +654,7 @@
   width: 12px;
   height: 9px;
   border-radius: 2px;
-  background: var(--data-track);
-  box-shadow: inset 0 -2px 0 var(--text-3);
+  background: var(--surface-sunken);
 }
 
 /* Tables */
@@ -2922,11 +2923,10 @@
   background: var(--surface-sunken);
   color: var(--text-2);
 }
+/* A reminder is the person's own words: it wraps, never cut off. */
 .reminder-line {
   font-size: var(--type-small-size);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .reminder-when {
   font-weight: var(--weight-semibold);
