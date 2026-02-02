@@ -6,7 +6,8 @@ Thanks for helping. Please open an issue to discuss anything larger than a small
 
 | Path | What | Toolchain |
 |---|---|---|
-| `extension/` | Chrome MV3 extension (WXT, TypeScript, React) | Node 22, pnpm; checks: `cd extension && pnpm install && pnpm lint && pnpm typecheck && pnpm test` |
+| `extension/` | Chrome MV3 extension (WXT, TypeScript, React) | Node 22, pnpm workspace; checks from the root: `pnpm install && pnpm lint && pnpm typecheck && pnpm test` |
+| `packages/core/` | `@neuralfeed/core`: the pure scoring core, shared by the extension and the Mac app | Same as `extension/` |
 | `service/` | FastAPI inference service and scoring | Python 3.11, uv; checks: `make lint test` |
 | `docs/` | Architecture, methodology, decisions | Markdown |
 
