@@ -23,6 +23,7 @@ export const MODE_LABELS: Record<Mode, string> = {
 
 /** A duration as figure and unit pairs: 3 h 12 min, 12 min, or 0 min. */
 export function durationParts(ms: number): [value: string, unit: string][] {
+  if (ms > 0 && ms < 60_000) return [['<1', 'min']];
   const minutes = Math.floor(Math.max(0, ms) / 60_000);
   const hours = Math.floor(minutes / 60);
   if (hours === 0) return [[String(minutes), 'min']];
@@ -50,7 +51,8 @@ export function totalMs(byMode: Partial<Record<Mode, number>>): number {
 /** Share of time spent creating, deep reading or learning, 0 to 100, or null with no time. */
 export function activeShare(byMode: Partial<Record<Mode, number>>): number | null {
   const total = totalMs(byMode);
-  if (total === 0) return null;
+  // Under a minute the share swings too much to mean anything.
+  if (total < 60_000) return null;
   const active = ACTIVE_MODES.reduce((sum, mode) => sum + (byMode[mode] ?? 0), 0);
   return Math.round((active / total) * 100);
 }
