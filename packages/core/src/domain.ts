@@ -4,6 +4,7 @@ import { DAY_KEY_PATTERN, type DayKey } from './time';
 import {
   BATCH_MAX_EVENTS,
   CATEGORIES,
+  DOMAIN_PATTERN,
   CREATOR_LIMIT,
   DWELL_BUCKET_EDGES_MS,
   FOCUS_BLOCK_MS,
@@ -45,9 +46,7 @@ export type BatchScope = z.infer<typeof BatchScopeSchema>;
 export const DomainSchema = z
   .string()
   .max(253)
-  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/, {
-    error: 'Expected a lowercase domain name',
-  });
+  .regex(DOMAIN_PATTERN, { error: 'Expected a lowercase domain name' });
 
 export const TopicIdSchema = z.enum([...TOPIC_IDS, UNCLASSIFIED]);
 export type TopicId = z.infer<typeof TopicIdSchema>;
