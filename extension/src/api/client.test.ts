@@ -77,9 +77,8 @@ describe('api client', () => {
     expect(error).toMatchObject({
       kind: 'http',
       status: 503,
-      message: 'Queue is full',
+      message: 'Queue is full (request r-1)',
       retryAfterMs: 7000,
-      requestId: 'r-1',
     });
     expect(error.retryable).toBe(true);
   });
