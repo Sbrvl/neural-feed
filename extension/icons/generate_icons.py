@@ -44,4 +44,4 @@ if __name__ == '__main__':
     script_dir = os.path.dirname(os.path.abspath(__file__))
     for size in [16, 48, 128]:
         make_icon(size, os.path.join(script_dir, f'icon{size}.png'))
-    print("Done. Copy the PNG files to neurafeed/icons/")
+    print("Done. Copy the PNG files to extension/icons/")
