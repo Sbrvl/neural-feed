@@ -53,6 +53,7 @@ pub fn run() -> AppResult<()> {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            neuralfeed_desktop_core::platform::prevent_app_nap();
             launch_at_login_by_default(app.handle())?;
             build_tray(app.handle())?;
             Ok(())
