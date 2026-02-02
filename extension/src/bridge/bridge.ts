@@ -6,7 +6,7 @@ import type { Database } from '../storage/db';
 import { CONFIG_ITEMS, createConfigSync } from './config';
 import { Connection, Disconnected, HostError, type NativePort } from './connection';
 import { ingestAppEvents } from './ingest';
-import { MAX_PULL, PROTOCOL_VERSION, rollupMessages } from './messages';
+import { CLOSE_GRACE_MS, MAX_PULL, PROTOCOL_VERSION, rollupMessages } from './messages';
 
 /** True while a connection to the Mac app is open and past `hello`. */
 export const desktopConnected = storage.defineItem<boolean>('local:desktopConnected', {
@@ -18,7 +18,7 @@ export const desktopLastSyncAt = storage.defineItem<number | null>('local:deskto
 });
 /**
  * Days whose rollups the app hasn't stored yet, with a generation each change bumps. Generation
- * 0 marks the current day once sent: it goes again, closed, once the day is over.
+ * 0 marks an open day once sent: it goes again, closed, CLOSE_GRACE_MS after it ends.
  */
 const unsentDays = storage.defineItem<Record<string, number>>('local:desktopUnsentDays', {
   fallback: {},
@@ -190,14 +190,14 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
   }
 
   async function pushRollups(connection: Connection): Promise<void> {
-    const today = dayKey(deps.now(), await deps.timeZone());
+    const openFrom = dayKey(deps.now() - CLOSE_GRACE_MS, await deps.timeZone());
     const unsent = await unsentDays.getValue();
     const days = (Object.keys(unsent) as DayKey[])
-      .filter((day) => (unsent[day] ?? 0) > 0 || day < today)
+      .filter((day) => (unsent[day] ?? 0) > 0 || day < openFrom)
       .sort();
     if (days.length === 0) return;
     const rollups = (await Promise.all(days.map((day) => deps.rollups.read(day)))).flat();
-    const { messages, skipped } = rollupMessages(rollups, today);
+    const { messages, skipped } = rollupMessages(rollups, openFrom);
     if (skipped > 0)
       console.warn(`NeuralFeed could not send ${skipped} oversized rollups to the Mac app`);
     for (const message of messages) await connection.request(message);
@@ -213,11 +213,11 @@ export function createDesktopBridge(deps: BridgeDeps): DesktopBridge {
     await serialMarks(async () => {
       const now = await unsentDays.getValue();
       const sent = (day: string) => days.includes(day as DayKey) && now[day] === unsent[day];
-      // A day changed again while sending stays marked; the current day waits to be closed.
+      // A day changed again while sending stays marked; an open day waits to be closed.
       await unsentDays.setValue(
         Object.fromEntries(
           Object.entries(now)
-            .filter(([day]) => !(sent(day) && day < today))
+            .filter(([day]) => !(sent(day) && day < openFrom))
             .map(([day, generation]) => [day, sent(day) ? 0 : generation]),
         ),
       );
