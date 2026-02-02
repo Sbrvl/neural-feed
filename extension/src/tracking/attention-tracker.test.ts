@@ -400,6 +400,24 @@ describe('attention tracker modes', () => {
     expect(ofType(page.events, 'activity').every((e) => e.wordCount === undefined)).toBe(true);
   });
 
+  it('sends a sensitive page only as its category hint, never its text', () => {
+    page = openPage({
+      url: 'https://www.lakeside.example/clinic',
+      adapter: null,
+      html:
+        '<script type="application/ld+json">{"@type":"MedicalClinic"}</script>' + articleHtml(900),
+    });
+    page.tracker.start();
+    page.poke();
+    page.advance(DEEP_READ_AFTER_MS);
+    page.tracker.stop();
+    const reports = ofType(page.events, 'activity');
+    expect(reports.length).toBeGreaterThan(0);
+    expect(reports.every((e) => e.categoryHint === 'health' && e.textSample === undefined)).toBe(
+      true,
+    );
+  });
+
   it('does not take a page scrolling itself for input', () => {
     page = openPage({ url: 'https://news.example.com/', adapter: null });
     page.tracker.start();
