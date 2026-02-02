@@ -8,6 +8,9 @@ use crate::model::{Category, DesktopAppEvent, Mode};
 
 /// No input for longer than this means nobody is attending the screen.
 pub const IDLE_LIMIT_SECS: f64 = 60.0;
+/// Watching needs no input: a video player in front, with the system reporting playback, counts
+/// for up to this long without input.
+pub const WATCH_IDLE_LIMIT_SECS: f64 = 3.0 * 3_600.0;
 /// A longer gap between samples means the sampler stopped (sleep, suspend): the span ends at the
 /// last sample instead of stretching over the gap.
 pub const MAX_SAMPLE_GAP_MS: i64 = 5_000;
@@ -21,6 +24,9 @@ pub struct Sample<'a> {
     pub bundle_id: Option<&'a str>,
     /// Seconds since the last keyboard or mouse input.
     pub idle_secs: f64,
+    /// Something is keeping the display awake (video playback), see
+    /// [`crate::platform::display_sleep_prevented`].
+    pub media_playing: bool,
 }
 
 /// What one sample counts as.
@@ -41,18 +47,22 @@ pub fn attended(
     catalogue: &Catalogue,
     excluded: &HashSet<String>,
 ) -> Attention {
-    if sample.idle_secs > IDLE_LIMIT_SECS {
+    let class = sample
+        .bundle_id
+        .filter(|id| !excluded.contains(&id.to_lowercase()))
+        .map(|id| catalogue.classify(id));
+    let limit = match class {
+        Some(AppClass::Track {
+            mode: Mode::Watch, ..
+        }) if sample.media_playing => WATCH_IDLE_LIMIT_SECS,
+        _ => IDLE_LIMIT_SECS,
+    };
+    if sample.idle_secs > limit {
         return Attention::Idle(secs_to_ms(sample.idle_secs));
     }
-    let Some(bundle_id) = sample.bundle_id else {
-        return Attention::Off;
-    };
-    if excluded.contains(&bundle_id.to_lowercase()) {
-        return Attention::Off;
-    }
-    match catalogue.classify(bundle_id) {
-        AppClass::Track { category, mode } => Attention::On(category, mode),
-        AppClass::Ignore => Attention::Off,
+    match class {
+        Some(AppClass::Track { category, mode }) => Attention::On(category, mode),
+        Some(AppClass::Ignore) | None => Attention::Off,
     }
 }
 
@@ -225,6 +235,7 @@ mod tests {
                 Sample {
                     bundle_id: vscode,
                     idle_secs,
+                    media_playing: false,
                 },
                 &catalogue,
                 &none,
@@ -243,6 +254,7 @@ mod tests {
         let sample = |bundle_id| Sample {
             bundle_id,
             idle_secs: 0.0,
+            media_playing: false,
         };
         assert_eq!(
             attended(sample(Some("com.google.Chrome")), &catalogue, &excluded),
@@ -276,6 +288,40 @@ mod tests {
                 (12_000, Attention::Idle(90_000))
             ]),
             vec![]
+        );
+    }
+
+    #[test]
+    fn video_players_count_without_input_while_playing_up_to_three_hours() {
+        let catalogue = Catalogue::bundled().unwrap();
+        let none = HashSet::new();
+        let check = |bundle_id, idle_secs, media_playing| {
+            attended(
+                Sample {
+                    bundle_id: Some(bundle_id),
+                    idle_secs,
+                    media_playing,
+                },
+                &catalogue,
+                &none,
+            )
+        };
+        let watch = Attention::On(Category::Video, Mode::Watch);
+        assert_eq!(check("org.videolan.vlc", 2.0 * 3_600.0, true), watch);
+        assert_eq!(check("org.videolan.vlc", 3.0 * 3_600.0, true), watch);
+        assert_eq!(
+            check("org.videolan.vlc", 3.0 * 3_600.0 + 1.0, true),
+            Attention::Idle(10_801_000)
+        );
+        // Paused video: the normal limit.
+        assert_eq!(
+            check("org.videolan.vlc", 61.0, false),
+            Attention::Idle(61_000)
+        );
+        // Playback elsewhere doesn't keep an editor counting.
+        assert_eq!(
+            check("com.microsoft.VSCode", 61.0, true),
+            Attention::Idle(61_000)
         );
     }
 }
