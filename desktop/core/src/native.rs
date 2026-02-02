@@ -18,6 +18,10 @@
 //! - `putConfig {revision, settings, siteRules, featureBlocks}` -> `config {...}`: a config edited
 //!   in the extension, stored only when `revision` is higher than the app's (last writer wins by
 //!   revision; on a tie the app's copy stays). The answer is the config that won.
+//! - `notify {id, title, body, route}` -> `notified {shown}`: a nudge for the app to post as a
+//!   native notification. It is queued; the app posts the queue each second, so `shown` says
+//!   whether the app is running. When it isn't, the extension shows the nudge in Chrome, and an
+//!   app starting within a minute posts it too.
 //!
 //! App to extension: after the extension has asked for the config once, any newer revision is
 //! pushed as an extra `config` message after the next response.
@@ -31,7 +35,7 @@ use std::io::{ErrorKind, Read, Write};
 use serde::{Deserialize, Serialize};
 
 use crate::model::DesktopAppEvent;
-use crate::store::{BrowserConfig, Rollup, Store};
+use crate::store::{BrowserConfig, Notification, Rollup, Store};
 use crate::{Error, Result};
 
 /// The protocol this host speaks. Bump on a breaking change and keep answering older
@@ -79,6 +83,11 @@ pub enum Request {
         /// The store the extension last synced with; another store's revisions don't count.
         store_id: Option<String>,
     },
+    /// A nudge to show as a native notification, through the app.
+    Notify {
+        #[serde(flatten)]
+        notification: Notification,
+    },
     #[serde(rename = "putConfig")]
     PutConfig {
         revision: i64,
@@ -118,6 +127,11 @@ pub enum Response {
     Unchanged {
         revision: i64,
         store_id: String,
+    },
+    /// `shown`: the app is running and posts it now. Otherwise it is queued for an app that is
+    /// starting, and the extension shows it itself.
+    Notified {
+        shown: bool,
     },
     Error {
         code: ErrorCode,
@@ -202,10 +216,50 @@ fn write_frame(output: &mut impl Write, body: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// The app's bundle id, to tell whether its window process is running.
+pub const APP_BUNDLE_ID: &str = "com.neuralfeed.desktop";
+/// Limits of a notification, in characters: a short title and one line.
+const MAX_NOTIFICATION_TITLE: usize = 120;
+const MAX_NOTIFICATION_BODY: usize = 500;
+
+/// Whether the app's window process is running, so it can post a notification now.
+pub fn app_running() -> bool {
+    crate::platform::running_apps()
+        .iter()
+        .any(|app| app.bundle_id == APP_BUNDLE_ID)
+}
+
 /// One connection's state: the config revision the extension last received, once it asked.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Session {
     sent_revision: Option<i64>,
+    /// Asked once per notification; a parameter so tests need no running app.
+    app_running: fn() -> bool,
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self {
+            sent_revision: None,
+            app_running,
+        }
+    }
+}
+
+fn check_notification(notification: &Notification) -> Result<()> {
+    let length = |text: &str| text.chars().count();
+    let problem = if !(1..=64).contains(&length(&notification.id)) {
+        "the id has 1 to 64 characters"
+    } else if !(1..=MAX_NOTIFICATION_TITLE).contains(&length(&notification.title)) {
+        "the title has 1 to 120 characters"
+    } else if !(1..=MAX_NOTIFICATION_BODY).contains(&length(&notification.body)) {
+        "the body has 1 to 500 characters"
+    } else if !matches!(notification.route.as_str(), "today" | "week") {
+        "the route is today or week"
+    } else {
+        return Ok(());
+    };
+    Err(Error::InvalidNotification(problem.into()))
 }
 
 impl Session {
@@ -233,7 +287,9 @@ impl Session {
             .unwrap_or_else(|problem| {
                 tracing::error!(%problem, "native request failed");
                 let code = match problem {
-                    Error::InvalidRollup(_) | Error::InvalidConfig(_) => ErrorCode::Invalid,
+                    Error::InvalidRollup(_)
+                    | Error::InvalidConfig(_)
+                    | Error::InvalidNotification(_) => ErrorCode::Invalid,
                     _ => ErrorCode::Internal,
                 };
                 error(code, problem.to_string())
@@ -293,6 +349,15 @@ impl Session {
                         self.sent_revision = Some(revision);
                         Response::Unchanged { revision, store_id }
                     }
+                }
+            }
+            Request::Notify { notification } => {
+                check_notification(&notification)?;
+                // Queued either way: the app takes the queue each second, and one starting up
+                // takes what is under a minute old.
+                store.queue_notification(&notification, now)?;
+                Response::Notified {
+                    shown: (self.app_running)(),
                 }
             }
             Request::PutConfig { revision, .. } if revision < 1 => {
@@ -786,6 +851,46 @@ mod tests {
         // No push of the extension's own edit: the next answer is the pull's.
         assert_eq!(out[5]["type"], "events");
         assert_eq!(out.len(), 6);
+    }
+
+    #[test]
+    fn a_notification_is_queued_and_says_whether_the_app_shows_it() {
+        let mut store = Store::open_in_memory().unwrap();
+        let notify = json!({"type": "notify", "id": "n1", "title": "Bedtime",
+                            "body": "Feeds after 23:00", "route": "today"});
+        let mut running = Session {
+            app_running: || true,
+            ..Session::default()
+        };
+        let answer = running.handle(&mut store, notify.to_string().as_bytes(), 1_000);
+        assert_eq!(answer, Response::Notified { shown: true });
+        let mut stopped = Session {
+            app_running: || false,
+            ..Session::default()
+        };
+        let answer = stopped.handle(&mut store, notify.to_string().as_bytes(), 1_000);
+        assert_eq!(answer, Response::Notified { shown: false });
+        assert_eq!(store.take_notifications(0).unwrap().len(), 1);
+
+        for bad in [
+            json!({"type": "notify", "id": "", "title": "t", "body": "b", "route": "today"}),
+            json!({"type": "notify", "id": "n", "title": "t", "body": "b", "route": "settings"}),
+            json!({"type": "notify", "id": "n", "title": "t".repeat(121), "body": "b", "route": "week"}),
+            json!({"type": "notify", "id": "n", "title": "t", "body": "", "route": "week"}),
+        ] {
+            let answer = stopped.handle(&mut store, bad.to_string().as_bytes(), 0);
+            assert!(
+                matches!(
+                    answer,
+                    Response::Error {
+                        code: ErrorCode::Invalid | ErrorCode::Malformed,
+                        ..
+                    }
+                ),
+                "accepted {bad}"
+            );
+        }
+        assert_eq!(store.take_notifications(0).unwrap(), vec![]);
     }
 
     #[test]
