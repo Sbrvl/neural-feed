@@ -132,7 +132,7 @@ await chrome.declarativeNetRequest.getDynamicRules(); // what is applied
 
 1. **Block:** with the rule above, open `https://www.reddit.com/r/anything` and
    `https://old.reddit.com`. Both land on the block page reading "You blocked reddit.com.", and its
-   address holds only `?d=reddit.com&r=block` (no path).
+   address holds only `?d=reddit.com&r=block&n=…` (no path; `n` is the session nonce).
 2. **Pause and override:** "Open for 5 minutes" stays disabled for 5 s with a countdown (and a bar,
    unless the OS has Reduce motion on, where the bar is absent). Pressing it opens
    `https://reddit.com/`; browsing works for 5 minutes, then a new navigation is blocked again.
@@ -142,7 +142,8 @@ await chrome.declarativeNetRequest.getDynamicRules(); // what is applied
    blocks with "… is blocked until HH:MM" and unblocks within about 30 s of the end time without
    any action. Repeat with a window crossing midnight if the clock allows.
 5. **Limit:** `{ kind: 'limit', dailyMinutes: 1 }` on a site with tracking on; after about a minute of
-   attended time the next navigation shows "You set a 1-minute daily limit for …".
+   attended time the next navigation shows "You set a 1-minute daily limit for …". A tab already open on that site
+   is sent to the block page at the same check.
 6. **Focus session:** set `focusList: ['reddit.com']`, then from the popup (or
    `focusSession: { startedAt: Date.now(), endsAt: Date.now() + 120000, domains: ['reddit.com'] }`)
    check reddit is blocked "until HH:MM, when your focus session ends" and free again after it.
@@ -154,7 +155,8 @@ await chrome.declarativeNetRequest.getDynamicRules(); // what is applied
      posts in the feed have no stable marker; note what remains).
    - TikTok: For You and Explore links are gone; opening `tiktok.com` or `/foryou` lands on Following.
    - X: the For you tab, trends and who to follow are gone. X has no Following URL: pick
-     Following once and X keeps it.
+     Following once and X keeps it. On a profile, search or
+     notifications page the first tab stays visible.
    - Reddit: Popular links and recommended posts are gone.
    - LinkedIn: nothing changes in the page (D25).
 8. **Feature blocks** (`feature.*` switches): `instagram.com/reels/` shows "Reels are off. Your
@@ -164,6 +166,9 @@ await chrome.declarativeNetRequest.getDynamicRules(); // what is applied
    hidden only. Redirects catch full page loads; in-app navigation is covered by the hidden entry
    points only.
 9. **Revoked access:** remove a platform's host permission; its hide CSS stops applying on the next
-   page load and blocks stop redirecting.
+   page load and blocks stop redirecting. The settings UI (when it lands)
+   shows it as needing access, from `accessNeeded()` in `src/focus/access.ts`.
 10. **Privacy:** `chrome.storage.local.get()` holds domains, rule and switch ids and timestamps only:
     no URL or path.
+11. **Forged block page:** open `blocked.html?d=reddit.com&r=block` by hand (no `n`): it names the
+    rule but offers only "Close tab". Embedding it in a frame shows a blank frame.
