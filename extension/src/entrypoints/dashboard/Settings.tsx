@@ -102,6 +102,14 @@ export default function Settings() {
     }
     await update({ scope });
   };
+  const saveExport = async (make: () => Promise<string>) => {
+    try {
+      toast({ text: `Saved ${await make()}` });
+    } catch (error) {
+      console.error('NeuralFeed could not export its data', error);
+      toast({ text: 'The export couldn’t be made. Nothing was saved; try again.' });
+    }
+  };
   const deleteEverything = async () => {
     await sendMessage('deleteEverything', undefined);
     await browser.storage.local.clear();
@@ -235,21 +243,17 @@ export default function Settings() {
             <div className="button-row">
               <Button
                 icon="download"
-                onClick={() =>
-                  void exportJson().then((name) => {
-                    toast({ text: `Saved ${name}` });
-                  })
-                }
+                onClick={() => {
+                  void saveExport(exportJson);
+                }}
               >
                 Export JSON
               </Button>
               <Button
                 icon="download"
-                onClick={() =>
-                  void exportCsv().then((name) => {
-                    toast({ text: `Saved ${name}` });
-                  })
-                }
+                onClick={() => {
+                  void saveExport(exportCsv);
+                }}
               >
                 Export CSV
               </Button>
