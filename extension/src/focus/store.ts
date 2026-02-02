@@ -50,6 +50,16 @@ export const overrideCountsItem = storage.defineItem<Record<DayKey, number>>(
 export const changesItem = storage.defineItem<FocusChange[]>('local:focusChanges', {
   fallback: [],
 });
+/** Marks block pages the extension opened; new each browser session. See blockPagePath(). */
+export const nonceItem = storage.defineItem<string>('session:focusNonce', { fallback: '' });
+
+async function ensureNonce(): Promise<string> {
+  const nonce = await nonceItem.getValue();
+  if (nonce !== '') return nonce;
+  const fresh = crypto.randomUUID();
+  await nonceItem.setValue(fresh);
+  return fresh;
+}
 
 /** Keeps the entries that pass `schema`; reports the rest, which are never used. */
 function valid<T>(schema: z.ZodType<T>, values: readonly unknown[], what: string): T[] {
@@ -61,11 +71,12 @@ function valid<T>(schema: z.ZodType<T>, values: readonly unknown[], what: string
 }
 
 export async function loadFocusState(): Promise<FocusState> {
-  const [rules, switches, overrides, session] = await Promise.all([
+  const [rules, switches, overrides, session, nonce] = await Promise.all([
     rulesItem.getValue(),
     switchesItem.getValue(),
     overridesItem.getValue(),
     sessionItem.getValue(),
+    ensureNonce(),
   ]);
   const parsedSession = session === null ? null : FocusSessionSchema.safeParse(session);
   if (parsedSession && !parsedSession.success)
@@ -75,6 +86,7 @@ export async function loadFocusState(): Promise<FocusState> {
     switches: switches.filter(isSwitchId),
     overrides: valid(OverrideSchema, overrides, 'override'),
     session: parsedSession?.success ? parsedSession.data : null,
+    nonce,
   };
 }
 
