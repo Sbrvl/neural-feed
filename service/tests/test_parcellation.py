@@ -1,7 +1,7 @@
 """
 tests/test_parcellation.py — pytest unit tests for parcellation.py
 
-Run: pytest tests/test_parcellation.py -v
+Run: pytest service/tests/test_parcellation.py -v
 """
 
 import numpy as np
