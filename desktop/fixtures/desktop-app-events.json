@@ -1,0 +1,26 @@
+[
+  {
+    "type": "app",
+    "id": "desktop-1766150000000",
+    "appCategory": "work",
+    "mode": "create",
+    "startedAt": 1766150000000,
+    "endedAt": 1766150300000
+  },
+  {
+    "type": "app",
+    "id": "desktop-1766150300000",
+    "appCategory": "longform",
+    "mode": "deep_read",
+    "startedAt": 1766150300000,
+    "endedAt": 1766150420500
+  },
+  {
+    "type": "app",
+    "id": "desktop-1766150421000",
+    "appCategory": "communication",
+    "mode": "communicate",
+    "startedAt": 1766150421000,
+    "endedAt": 1766150422000
+  }
+]

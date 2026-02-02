@@ -1,0 +1,311 @@
+{
+  "groups": [
+    {
+      "class": "track",
+      "category": "work",
+      "mode": "create",
+      "note": "IDEs, editors, terminals, office, design and writing tools",
+      "apps": {
+        "com.microsoft.VSCode": "Visual Studio Code",
+        "com.microsoft.VSCodeInsiders": "Visual Studio Code Insiders",
+        "com.vscodium": "VSCodium",
+        "com.todesktop.230313mzl4w4u92": "Cursor",
+        "dev.zed.Zed": "Zed",
+        "dev.zed.Zed-Preview": "Zed Preview",
+        "com.exafunction.windsurf": "Windsurf",
+        "com.apple.dt.Xcode": "Xcode",
+        "com.google.android.studio": "Android Studio",
+        "com.jetbrains.intellij": "IntelliJ IDEA",
+        "com.jetbrains.intellij.ce": "IntelliJ IDEA CE",
+        "com.jetbrains.pycharm": "PyCharm",
+        "com.jetbrains.pycharm.ce": "PyCharm CE",
+        "com.jetbrains.WebStorm": "WebStorm",
+        "com.jetbrains.goland": "GoLand",
+        "com.jetbrains.rider": "Rider",
+        "com.jetbrains.CLion": "CLion",
+        "com.jetbrains.rubymine": "RubyMine",
+        "com.jetbrains.PhpStorm": "PhpStorm",
+        "com.jetbrains.datagrip": "DataGrip",
+        "com.jetbrains.rustrover": "RustRover",
+        "com.jetbrains.fleet": "Fleet",
+        "com.sublimetext.4": "Sublime Text",
+        "com.sublimetext.3": "Sublime Text 3",
+        "com.sublimemerge": "Sublime Merge",
+        "com.panic.Nova": "Nova",
+        "com.barebones.bbedit": "BBEdit",
+        "com.macromates.TextMate": "TextMate",
+        "org.vim.MacVim": "MacVim",
+        "org.gnu.Emacs": "Emacs",
+        "com.neovide.neovide": "Neovide",
+        "com.apple.TextEdit": "TextEdit",
+        "com.apple.ScriptEditor2": "Script Editor",
+        "com.apple.Terminal": "Terminal",
+        "com.googlecode.iterm2": "iTerm2",
+        "dev.warp.Warp-Stable": "Warp",
+        "net.kovidgoyal.kitty": "kitty",
+        "org.alacritty": "Alacritty",
+        "com.mitchellh.ghostty": "Ghostty",
+        "com.github.wez.wezterm": "WezTerm",
+        "com.apple.iWork.Pages": "Pages",
+        "com.apple.iWork.Numbers": "Numbers",
+        "com.apple.iWork.Keynote": "Keynote",
+        "com.microsoft.Word": "Microsoft Word",
+        "com.microsoft.Excel": "Microsoft Excel",
+        "com.microsoft.Powerpoint": "Microsoft PowerPoint",
+        "com.microsoft.onenote.mac": "OneNote",
+        "org.libreoffice.script": "LibreOffice",
+        "com.figma.Desktop": "Figma",
+        "com.bohemiancoding.sketch3": "Sketch",
+        "com.framer.electron": "Framer",
+        "com.electron.realtimeboard": "Miro",
+        "com.adobe.Photoshop": "Adobe Photoshop",
+        "com.adobe.illustrator": "Adobe Illustrator",
+        "com.adobe.InDesign": "Adobe InDesign",
+        "com.adobe.AfterEffects": "Adobe After Effects",
+        "com.adobe.LightroomClassicCC7": "Lightroom Classic",
+        "com.adobe.xd": "Adobe XD",
+        "com.seriflabs.affinitydesigner2": "Affinity Designer 2",
+        "com.seriflabs.affinityphoto2": "Affinity Photo 2",
+        "com.seriflabs.affinitypublisher2": "Affinity Publisher 2",
+        "com.pixelmatorteam.pixelmator.x": "Pixelmator Pro",
+        "com.omnigroup.OmniGraffle7": "OmniGraffle",
+        "com.apple.FinalCut": "Final Cut Pro",
+        "com.apple.logic10": "Logic Pro",
+        "com.apple.garageband10": "GarageBand",
+        "com.apple.iMovieApp": "iMovie",
+        "com.blackmagic-design.DaVinciResolve": "DaVinci Resolve",
+        "org.blenderfoundation.blender": "Blender",
+        "com.ableton.live": "Ableton Live",
+        "md.obsidian": "Obsidian",
+        "notion.id": "Notion",
+        "com.literatureandlatte.scrivener3": "Scrivener",
+        "com.ulyssesapp.mac": "Ulysses",
+        "net.shinyfrog.bear": "Bear",
+        "com.apple.Notes": "Notes",
+        "com.lukilabs.lukiapp": "Craft",
+        "abnerworks.Typora": "Typora",
+        "com.agiletortoise.Drafts-OSX": "Drafts",
+        "com.logseq.logseq": "Logseq",
+        "com.goodnotesapp.x": "GoodNotes",
+        "com.github.GitHubClient": "GitHub Desktop",
+        "com.fournova.Tower3": "Tower",
+        "com.axosoft.gitkraken": "GitKraken",
+        "com.torusknot.SourceTreeNotMAS": "Sourcetree",
+        "com.postmanlabs.mac": "Postman",
+        "com.insomnia.app": "Insomnia",
+        "com.tinyapp.TablePlus": "TablePlus",
+        "com.sequel-ace.sequel-ace": "Sequel Ace",
+        "org.jkiss.dbeaver.core.product": "DBeaver",
+        "com.mongodb.compass": "MongoDB Compass",
+        "com.docker.docker": "Docker Desktop",
+        "org.jupyter.jupyterlab-desktop": "JupyterLab",
+        "com.rstudio.desktop": "RStudio",
+        "com.wolfram.Mathematica": "Mathematica"
+      }
+    },
+    {
+      "class": "track",
+      "category": "work",
+      "mode": "other",
+      "note": "Planning and file tools: work, but not creating",
+      "apps": {
+        "com.apple.iCal": "Calendar",
+        "com.flexibits.fantastical2.mac": "Fantastical",
+        "com.apple.reminders": "Reminders",
+        "com.culturedcode.ThingsMac": "Things",
+        "com.todoist.mac.Todoist": "Todoist",
+        "com.omnigroup.OmniFocus3": "OmniFocus",
+        "com.omnigroup.OmniFocus4": "OmniFocus 4",
+        "com.linear": "Linear",
+        "com.atlassian.trello": "Trello",
+        "com.clickup.desktop-app": "ClickUp",
+        "com.apple.finder": "Finder"
+      }
+    },
+    {
+      "class": "track",
+      "category": "longform",
+      "mode": "deep_read",
+      "note": "PDF readers and e-book readers",
+      "apps": {
+        "com.apple.Preview": "Preview",
+        "com.apple.iBooksX": "Books",
+        "com.amazon.Lassen": "Kindle",
+        "com.amazon.Kindle": "Kindle Classic",
+        "com.adobe.Reader": "Adobe Acrobat Reader",
+        "com.adobe.Acrobat.Pro": "Adobe Acrobat",
+        "net.sourceforge.skim-app.skim": "Skim",
+        "com.readdle.PDFExpert-Mac": "PDF Expert",
+        "org.zotero.zotero": "Zotero",
+        "net.kovidgoyal.calibre": "calibre",
+        "com.devon-technologies.think3": "DEVONthink"
+      }
+    },
+    {
+      "class": "track",
+      "category": "reference",
+      "mode": "learn",
+      "note": "Dictionaries and documentation browsers",
+      "apps": {
+        "com.apple.Dictionary": "Dictionary",
+        "com.kapeli.dashdoc": "Dash",
+        "com.apple.helpviewer": "Tips and Help"
+      }
+    },
+    {
+      "class": "track",
+      "category": "learning",
+      "mode": "learn",
+      "note": "Study tools",
+      "apps": {
+        "net.ankiweb.dtop": "Anki"
+      }
+    },
+    {
+      "class": "track",
+      "category": "news",
+      "mode": "other",
+      "note": "News and feed readers",
+      "apps": {
+        "com.apple.news": "News",
+        "com.reederapp.5.macOS": "Reeder",
+        "com.ranchero.NetNewsWire-Evergreen": "NetNewsWire"
+      }
+    },
+    {
+      "class": "track",
+      "category": "communication",
+      "mode": "communicate",
+      "note": "Mail, chat and meetings",
+      "apps": {
+        "com.tinyspeck.slackmacgap": "Slack",
+        "com.apple.mail": "Mail",
+        "com.apple.MobileSMS": "Messages",
+        "us.zoom.xos": "Zoom",
+        "com.microsoft.teams2": "Microsoft Teams",
+        "com.microsoft.teams": "Microsoft Teams Classic",
+        "com.microsoft.Outlook": "Outlook",
+        "com.hnc.Discord": "Discord",
+        "net.whatsapp.WhatsApp": "WhatsApp",
+        "desktop.WhatsApp": "WhatsApp Legacy",
+        "ru.keepcoder.Telegram": "Telegram",
+        "org.telegram.desktop": "Telegram Desktop",
+        "org.whispersystems.signal-desktop": "Signal",
+        "com.apple.FaceTime": "FaceTime",
+        "com.readdle.smartemail-Mac": "Spark",
+        "com.superhuman.electron": "Superhuman",
+        "com.mimestream.Mimestream": "Mimestream",
+        "it.bloop.airmail2": "Airmail",
+        "com.cisco.webexmeetingsapp": "Webex",
+        "com.skype.skype": "Skype",
+        "com.facebook.archon": "Messenger",
+        "com.loom.desktop": "Loom",
+        "com.tencent.xinWeChat": "WeChat",
+        "jp.naver.line.mac": "LINE",
+        "com.viber.osx": "Viber",
+        "im.riot.app": "Element",
+        "com.mattermost.desktop": "Mattermost",
+        "org.zulip.zulip-electron": "Zulip",
+        "com.amazon.Amazon-Chime": "Amazon Chime"
+      }
+    },
+    {
+      "class": "track",
+      "category": "ai",
+      "mode": "other",
+      "note": "AI assistants",
+      "apps": {
+        "com.openai.chat": "ChatGPT",
+        "com.anthropic.claudefordesktop": "Claude",
+        "ai.perplexity.mac": "Perplexity"
+      }
+    },
+    {
+      "class": "track",
+      "category": "video",
+      "mode": "watch",
+      "note": "Video players",
+      "apps": {
+        "com.apple.TV": "TV",
+        "org.videolan.vlc": "VLC",
+        "com.colliderli.iina": "IINA",
+        "com.apple.QuickTimePlayerX": "QuickTime Player",
+        "tv.plex.desktop": "Plex",
+        "com.firecore.infuse": "Infuse",
+        "io.mpv": "mpv"
+      }
+    },
+    {
+      "class": "track",
+      "category": "social",
+      "mode": "scroll",
+      "note": "Social apps",
+      "apps": {
+        "com.tapbots.Ivory.mac": "Ivory",
+        "com.thomasricouard.IceCubesApp": "Ice Cubes"
+      }
+    },
+    {
+      "class": "track",
+      "category": "entertainment",
+      "mode": "other",
+      "note": "Music, photos and games",
+      "apps": {
+        "com.apple.Music": "Music",
+        "com.spotify.client": "Spotify",
+        "com.apple.podcasts": "Podcasts",
+        "com.apple.Photos": "Photos",
+        "com.valvesoftware.steam": "Steam",
+        "com.epicgames.EpicGamesLauncher": "Epic Games Launcher",
+        "com.mojang.minecraftlauncher": "Minecraft"
+      }
+    },
+    {
+      "class": "track",
+      "category": "shopping",
+      "mode": "other",
+      "note": "Stores",
+      "apps": {
+        "com.apple.AppStore": "App Store"
+      }
+    },
+    {
+      "class": "ignore",
+      "note": "Browsers: the extension records them",
+      "apps": {
+        "com.google.Chrome": "Google Chrome",
+        "com.google.Chrome.beta": "Google Chrome Beta",
+        "com.google.Chrome.dev": "Google Chrome Dev",
+        "com.google.Chrome.canary": "Google Chrome Canary",
+        "org.chromium.Chromium": "Chromium",
+        "com.apple.Safari": "Safari",
+        "com.apple.SafariTechnologyPreview": "Safari Technology Preview",
+        "org.mozilla.firefox": "Firefox",
+        "org.mozilla.firefoxdeveloperedition": "Firefox Developer Edition",
+        "org.mozilla.nightly": "Firefox Nightly",
+        "com.microsoft.edgemac": "Microsoft Edge",
+        "com.microsoft.edgemac.Beta": "Microsoft Edge Beta",
+        "com.brave.Browser": "Brave",
+        "com.brave.Browser.beta": "Brave Beta",
+        "company.thebrowser.Browser": "Arc",
+        "company.thebrowser.dia": "Dia",
+        "com.operasoftware.Opera": "Opera",
+        "com.operasoftware.OperaGX": "Opera GX",
+        "com.vivaldi.Vivaldi": "Vivaldi",
+        "app.zen-browser.zen": "Zen",
+        "com.kagi.kagimacOS": "Orion",
+        "org.torproject.torbrowser": "Tor Browser"
+      }
+    },
+    {
+      "class": "ignore",
+      "note": "The lock screen, password prompts and this app",
+      "apps": {
+        "com.apple.loginwindow": "Login window",
+        "com.apple.ScreenSaver.Engine": "Screen saver",
+        "com.apple.SecurityAgent": "Password prompt",
+        "com.neuralfeed.desktop": "NeuralFeed"
+      }
+    }
+  ]
+}
