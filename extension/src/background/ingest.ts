@@ -68,7 +68,11 @@ export interface TopicClassifier {
 export interface IngestDeps {
   db: Promise<Database>;
   classifier: TopicClassifier;
-  categories: CategoryLookup;
+  /**
+   * The bundled domain list. Null while it isn't wired: then web-scope batches are dropped, so no
+   * sensitive site (banking, health, adult) can be stored for want of a category (fail closed).
+   */
+  categories: CategoryLookup | null;
   refreshRollups: RollupRefresher;
   newId(): string;
   now(): number;
@@ -124,8 +128,10 @@ export function createIngest(deps: IngestDeps) {
     const settings = await loadTrackingSettings();
     const [seenIds, feeds] = await Promise.all([recentBatchIds.getValue(), tabFeeds.getValue()]);
     if (isPaused(settings, now) || seenIds.includes(batch.id)) return { accepted: 0 };
+    const categories = deps.categories;
+    if (categories === null && batch.scope === 'web') return { accepted: 0 };
     const pageHint = batch.events.find((event) => event.type === 'activity')?.categoryHint;
-    const category: Category = deps.categories.category(pageDomain) ?? pageHint ?? 'other';
+    const category: Category = categories?.category(pageDomain) ?? pageHint ?? 'other';
     if (isExcluded(settings, pageDomain, category)) return { accepted: 0 };
 
     const db = await deps.db;
@@ -154,7 +160,7 @@ export function createIngest(deps: IngestDeps) {
         const topic = await classify(deps.classifier, event.textSample);
         activity.push({
           domain: event.domain,
-          category: deps.categories.category(event.domain) ?? event.categoryHint ?? 'other',
+          category: categories?.category(event.domain) ?? event.categoryHint ?? 'other',
           segments: event.segments,
           ...(event.wordCount !== undefined && { wordCount: event.wordCount }),
           ...(topic !== undefined && { topic: topic.topic }),
