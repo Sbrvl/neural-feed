@@ -7,15 +7,7 @@ import {
 } from '../background/scopes';
 import { SWITCHES, type SwitchId } from '../focus/hide';
 import { MAX_SITE_RULES, RuleDomainSchema, SiteRuleSchema, type SiteRule } from '../focus/rules';
-import {
-  focusListItem,
-  removeRule,
-  rulesItem,
-  saveRule,
-  setFocusList,
-  setSwitch,
-  switchesItem,
-} from '../focus/store';
+import { focusListItem, replaceFocusConfig, rulesItem, switchesItem } from '../focus/store';
 import type { Connection } from './connection';
 import type { ConfigMessage, WireConfig } from './messages';
 
@@ -113,23 +105,20 @@ export function fromWire(wire: WireConfig, local: BrowserConfig): BrowserConfig 
 }
 
 /**
- * Writes a config through the focus store and settings, so rule and switch changes are recorded
- * for effect reporting as if the user made them here.
+ * Writes a config with one write per store, through the focus store so effect reporting records
+ * rule and switch changes as if the user made them here.
  */
-export async function applyConfig(
-  target: BrowserConfig,
-  local: BrowserConfig,
-  now: number,
-): Promise<void> {
-  const wanted = new Map(target.siteRules.map((rule) => [rule.id, rule]));
-  for (const rule of local.siteRules) if (!wanted.has(rule.id)) await removeRule(rule.id, now);
-  const current = new Map(local.siteRules.map((rule) => [rule.id, rule]));
-  for (const rule of target.siteRules)
-    if (canonical(current.get(rule.id)) !== canonical(rule)) await saveRule(rule, now);
-  for (const { id } of SWITCHES) await setSwitch(id, target.featureBlocks[id] === true, now);
+export async function applyConfig(target: BrowserConfig, now: number): Promise<void> {
   const { focusList, ...shared } = target.settings;
+  await replaceFocusConfig(
+    {
+      rules: target.siteRules,
+      switches: SWITCHES.filter(({ id }) => target.featureBlocks[id]).map(({ id }) => id),
+      focusList,
+    },
+    now,
+  );
   await trackingSettings.setValue({ ...(await loadTrackingSettings()), ...shared });
-  await setFocusList(focusList);
 }
 
 /**
@@ -199,7 +188,7 @@ export function createConfigSync(now: () => number) {
           await configSyncItem.setValue({ revision: message.revision, synced: text });
           const ours = sent?.revision === message.revision && sent.config === text;
           // Our own edit coming back is already here, and a later one may be too.
-          if (!ours && text !== canonical(local)) await applyConfig(remote, local, now());
+          if (!ours && text !== canonical(local)) await applyConfig(remote, now());
         }
         await pushIfChanged(connection);
       });
