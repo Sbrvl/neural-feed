@@ -1,0 +1,40 @@
+# Secrets and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+*credentials*.json
+*service-account*.json
+
+# Local tool settings
+.claude/settings.local.json
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Dependencies and builds
+node_modules/
+dist/
+build/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage/
+
+# Data dumps and recordings
+*.webm
+*.mp4
+*.sqlite
+*.db
+*.dump
+data/
