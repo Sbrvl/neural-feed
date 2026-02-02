@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use neuralfeed_desktop_core::location::{self, Registration};
+use neuralfeed_desktop_core::manifest;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -62,7 +64,7 @@ pub fn run() -> AppResult<()> {
                     tracing::error!(%error, "handling a system event failed");
                 }
             });
-            launch_at_login_by_default(app.handle())?;
+            register_from_here(app.handle())?;
             build_tray(app.handle())?;
             Ok(())
         })
@@ -107,19 +109,38 @@ pub fn run() -> AppResult<()> {
     Ok(())
 }
 
-/// D43: the companion starts at login unless the user turned that off. Release builds only, so
-/// development builds never register themselves.
-fn launch_at_login_by_default(app: &AppHandle) -> AppResult<()> {
+/// Keeps the login item (on by default, D43) and the browser links pointing at this copy of the
+/// app: set on first run, set again when the app has moved, and never from the disk image or a
+/// translocated copy, whose path won't last. Release builds only, so development builds never
+/// register themselves.
+fn register_from_here(app: &AppHandle) -> AppResult<()> {
     if cfg!(debug_assertions) {
         return Ok(());
     }
+    let exe = std::env::current_exe().map_err(neuralfeed_desktop_core::Error::from)?;
     let recorder = app.state::<Arc<Recorder>>();
-    if recorder.settings.lock()?.launch_at_login_initialised {
-        return Ok(());
+    let settings = recorder.settings.lock()?.clone();
+    match location::registration(&exe, settings.registered_exe.as_deref()) {
+        Registration::Refuse => {
+            tracing::warn!(path = %exe.display(), "running from a passing path; registering nothing");
+            return Ok(());
+        }
+        Registration::Current => return Ok(()),
+        Registration::Renew => {}
     }
-    app.autolaunch().enable()?;
-    recorder.update_settings(|s| s.launch_at_login_initialised = true)?;
-    tracing::info!("launch at login switched on at first run");
+    let launcher = app.autolaunch();
+    // Enabling rewrites the launch agent with this path.
+    if !settings.launch_at_login_initialised || launcher.is_enabled()? {
+        launcher.enable()?;
+    }
+    if let Some(extension_id) = &settings.extension_id {
+        manifest::install(&exe, extension_id)?;
+    }
+    tracing::info!(path = %exe.display(), "registered the login item and browser links");
+    recorder.update_settings(|s| {
+        s.launch_at_login_initialised = true;
+        s.registered_exe = Some(exe);
+    })?;
     Ok(())
 }
 

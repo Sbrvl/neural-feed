@@ -12,6 +12,8 @@ pub enum AppError {
     Notification(#[from] tauri_plugin_notification::Error),
     #[error("a background thread crashed while holding app state")]
     Poisoned,
+    #[error("move NeuralFeed to Applications and open it from there first")]
+    Misplaced,
 }
 
 /// Commands send errors to the panel as their message.
