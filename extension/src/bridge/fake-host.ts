@@ -24,6 +24,8 @@ export class FakeHost implements NativePort {
   readonly summaries = new Map<string, unknown>();
   config: { revision: number; config: WireConfig } | null = null;
   versions = { min: PROTOCOL_VERSION, max: PROTOCOL_VERSION };
+  /** Random per store, like the app's; a new FakeHost is a reset app. */
+  storeId = crypto.randomUUID();
   /** Every request received, in order. */
   readonly requests: Message[] = [];
   closed = false;
@@ -102,7 +104,12 @@ export class FakeHost implements NativePort {
     if (this.sentRevision === null || this.config === null) return null;
     if (this.config.revision <= this.sentRevision) return null;
     this.sentRevision = this.config.revision;
-    return { type: 'config', revision: this.config.revision, ...this.config.config };
+    return {
+      type: 'config',
+      revision: this.config.revision,
+      storeId: this.storeId,
+      ...this.config.config,
+    };
   }
 
   private answer(request: Message): Message {
@@ -151,9 +158,10 @@ export class FakeHost implements NativePort {
       case 'config': {
         const revision = this.config?.revision ?? 0;
         this.sentRevision = revision;
-        return this.config && request.sinceRevision !== revision
-          ? { type: 'config', revision, ...this.config.config }
-          : { type: 'unchanged', revision };
+        const sameStore = request.storeId === undefined || request.storeId === this.storeId;
+        return this.config && (request.sinceRevision !== revision || !sameStore)
+          ? { type: 'config', revision, storeId: this.storeId, ...this.config.config }
+          : { type: 'unchanged', revision, storeId: this.storeId };
       }
       case 'putConfig': {
         const { revision } = request;
@@ -167,7 +175,12 @@ export class FakeHost implements NativePort {
         if (revision > (this.config?.revision ?? 0)) this.config = { revision, config };
         const winner = this.config ?? { revision, config };
         this.sentRevision = winner.revision;
-        return { type: 'config', revision: winner.revision, ...winner.config };
+        return {
+          type: 'config',
+          revision: winner.revision,
+          storeId: this.storeId,
+          ...winner.config,
+        };
       }
       default:
         return { type: 'error', code: 'malformed', message: 'unknown request' };

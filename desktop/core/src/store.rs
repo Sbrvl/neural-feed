@@ -17,6 +17,7 @@ pub const RETENTION_MS: i64 = 30 * 86_400_000;
 
 pub struct Store {
     conn: Connection,
+    store_id: String,
 }
 
 impl Store {
@@ -57,13 +58,31 @@ impl Store {
                 data TEXT NOT NULL,
                 received_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS browser_config (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 revision INTEGER NOT NULL,
                 config TEXT NOT NULL
             );",
         )?;
-        Ok(Self { conn })
+        conn.execute(
+            "INSERT OR IGNORE INTO meta (key, value) VALUES ('store_id', ?1)",
+            [random_id()],
+        )?;
+        let store_id =
+            conn.query_row("SELECT value FROM meta WHERE key = 'store_id'", [], |row| {
+                row.get(0)
+            })?;
+        Ok(Self { conn, store_id })
+    }
+
+    /// Random per database and kept for its life, so the extension can tell a reset or
+    /// reinstalled app, whose revisions start again, from the one it synced with.
+    pub fn store_id(&self) -> &str {
+        &self.store_id
     }
 
     /// Adds a closed span. Adding the same id again changes nothing.
@@ -341,6 +360,17 @@ impl Store {
     }
 }
 
+/// 128 random bits as hex, from the standard library's randomly keyed hasher.
+fn random_id() -> String {
+    use std::hash::{BuildHasher, RandomState};
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    let high = RandomState::new().hash_one(nanos);
+    let low = RandomState::new().hash_one((nanos, std::process::id()));
+    format!("{high:016x}{low:016x}")
+}
+
 fn parse<T: std::str::FromStr>(value: &str, kind: &'static str) -> Result<T> {
     value.parse().map_err(|_| Error::CorruptRow {
         kind,
@@ -514,6 +544,16 @@ mod tests {
             ));
         }
         assert!(q.rollups("2026-12-18").unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_store_id_is_random_and_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("store.sqlite3");
+        let id = Store::open(&path).unwrap().store_id().to_owned();
+        assert_eq!(id.len(), 32);
+        assert_eq!(Store::open(&path).unwrap().store_id(), id);
+        assert_ne!(Store::open_in_memory().unwrap().store_id(), id);
     }
 
     #[test]

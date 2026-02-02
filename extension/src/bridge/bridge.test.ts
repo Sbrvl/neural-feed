@@ -476,6 +476,43 @@ describe('config', () => {
     expect(host.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
   });
 
+  it('adopts the config of a reset app, whatever the revisions', async () => {
+    const old = new FakeHost();
+    old.setConfig(wire([RULE]));
+    old.setConfig(wire([RULE]));
+    old.setConfig(wire([RULE]));
+    const first = setup({ hosts: [old] });
+    await first.bridge.start();
+    await vi.waitFor(async () => {
+      expect(await configSyncItem.getValue()).toMatchObject({ revision: 3, storeId: old.storeId });
+    });
+    await first.bridge.stop();
+
+    // The app was reinstalled and its new store has revision 1.
+    const reset = new FakeHost();
+    reset.setConfig(wire([OTHER]));
+    const second = setup({ hosts: [reset] });
+    await second.bridge.start();
+    await vi.waitFor(async () => {
+      expect(await configSyncItem.getValue()).toMatchObject({
+        revision: 1,
+        storeId: reset.storeId,
+      });
+    });
+    expect(await rulesItem.getValue()).toEqual([OTHER]);
+    expect(reset.requests.filter((r) => r.type === 'putConfig')).toHaveLength(0);
+    await second.bridge.stop();
+
+    // A reset app with no config yet gets the extension's as revision 1.
+    const empty = new FakeHost();
+    const third = setup({ hosts: [empty] });
+    await third.bridge.start();
+    await vi.waitFor(() => {
+      expect(empty.config?.revision).toBe(1);
+    });
+    expect(empty.config?.config.siteRules).toEqual([OTHER]);
+  });
+
   describe('conflicts: last writer wins by revision', () => {
     async function agreeOn(rules: (typeof RULE)[]) {
       const host = new FakeHost();
