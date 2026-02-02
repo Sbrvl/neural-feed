@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { PLATFORM_LABEL, formatRelative } from '../../ui/format';
+import { PLATFORM_LABEL, formatRelativeShort } from '../../ui/format';
 import type { PlatformFilter, SessionView } from './model';
 
 const FILTERS: { value: PlatformFilter; label: string }[] = [
@@ -18,6 +18,7 @@ interface SessionsSectionProps {
   onQuery: (query: string) => void;
   onPlatform: (platform: PlatformFilter) => void;
   onSelect: (sessionId: string) => void;
+  onClear: () => void;
 }
 
 /** Board: Airbnb (search first, filters as pills). */
@@ -30,7 +31,9 @@ export function SessionsSection({
   onQuery,
   onPlatform,
   onSelect,
+  onClear,
 }: SessionsSectionProps) {
+  const filtered = query !== '' || platform !== 'all';
   return (
     <section id="sessions" className="section" aria-labelledby="sessions-title">
       <h2 id="sessions-title">Sessions</h2>
@@ -61,10 +64,26 @@ export function SessionsSection({
           ))}
         </div>
       </div>
+      <p className="session-count" aria-live="polite">
+        {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'}
+        {filtered && (
+          <>
+            {' · '}
+            <button className="link-button" onClick={onClear}>
+              Clear filters
+            </button>
+          </>
+        )}
+      </p>
       {sessions.length === 0 ? (
         <p className="placeholder">No sessions match.</p>
       ) : (
         <ul className="session-list">
+          <li className="session-head" aria-hidden="true">
+            <span>Session</span>
+            <span>Clips</span>
+            <span>vs usual</span>
+          </li>
           {sessions.map((session) => (
             <li key={session.sessionId}>
               <button
@@ -75,8 +94,20 @@ export function SessionsSection({
                 }}
               >
                 <span>{session.label}</span>
-                <span className="mono session-clips">{session.clips.length} clips</span>
-                <span className="mono session-value">{formatRelative(session.relative)}</span>
+                <span className="mono session-clips">
+                  {session.clips.length}
+                  <span className="visually-hidden"> clips</span>
+                </span>
+                <span
+                  className={
+                    session.relative.state === 'ready' && session.relative.relative < 0
+                      ? 'mono session-value below'
+                      : 'mono session-value'
+                  }
+                >
+                  {formatRelativeShort(session.relative)}
+                  <span className="visually-hidden"> vs your usual</span>
+                </span>
               </button>
             </li>
           ))}

@@ -31,6 +31,12 @@ export default tseslint.config(
     },
   },
   {
+    // Playwright fixtures receive a `use` callback, which is not React's use().
+    files: ['e2e/**'],
+    languageOptions: { globals: globals.node },
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
+  },
+  {
     // expect(mock.method) reads mocks without calling them.
     files: ['**/*.test.{ts,tsx}'],
     rules: { '@typescript-eslint/unbound-method': 'off' },

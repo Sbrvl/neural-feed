@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { SyntheticEvent } from 'react';
+import { Notice } from '../../ui/Notice';
 import { ServerFields } from '../../ui/ServerFields';
 import { loadSetup, saveSetup } from '../../ui/setup';
 import type { SetupChoice, SetupOutcome } from '../../ui/setup';
@@ -14,6 +15,7 @@ export function Options() {
   if (!choice) return <main className="options" aria-busy="true" />;
 
   const update = (patch: Partial<SetupChoice>) => {
+    setOutcome(undefined);
     setChoice({ ...choice, ...patch });
   };
   const submit = (event: SyntheticEvent) => {
@@ -30,6 +32,7 @@ export function Options() {
           <label className="choice">
             <input
               type="radio"
+              name="mode"
               checked={choice.mode === 'demo'}
               onChange={() => {
                 update({ mode: 'demo' });
@@ -43,6 +46,7 @@ export function Options() {
           <label className="choice">
             <input
               type="radio"
+              name="mode"
               checked={choice.mode === 'server'}
               onChange={() => {
                 update({ mode: 'server' });
@@ -75,14 +79,7 @@ export function Options() {
           <button className="button button-primary" type="submit">
             Save
           </button>
-          {outcome && (
-            <p
-              className={outcome.ok ? 'notice notice-success' : 'notice notice-error'}
-              role="status"
-            >
-              {outcome.message}
-            </p>
-          )}
+          {outcome && <Notice ok={outcome.ok}>{outcome.message}</Notice>}
         </div>
       </form>
     </main>
