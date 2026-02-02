@@ -1,5 +1,5 @@
-import { PLATFORMS, type BatchScope, type Platform } from '../core/domain';
-import { PLATFORM_ORIGINS, platformForHost } from '../core/hosts';
+import { PLATFORMS, type BatchScope, type Platform } from '@neuralfeed/core/domain';
+import { PLATFORM_ORIGINS, platformForHost } from '@neuralfeed/core/hosts';
 import { sendMessage } from '../protocol';
 import { loadTrackingSettings, trackingSettings, type TrackingSettings } from './scopes';
 

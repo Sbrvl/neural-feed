@@ -1,5 +1,5 @@
 //! The event the companion sends, mirroring `DesktopAppEventSchema` in
-//! `extension/src/core/domain.ts`. Category and mode names must match that file exactly; a test
+//! `packages/core/src/domain.ts`. Category and mode names must match that file exactly; a test
 //! reads it to catch drift.
 
 use serde::{Deserialize, Serialize};
@@ -135,7 +135,7 @@ mod tests {
     fn categories_and_modes_match_the_extension() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../extension/src/core/domain.ts"
+            "/../../packages/core/src/domain.ts"
         );
         let source = std::fs::read_to_string(path).expect("domain.ts is in the repo");
         assert_eq!(

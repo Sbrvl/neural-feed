@@ -14,5 +14,5 @@ export function adapterForHost(hostname: string): ClipAdapter | undefined {
   return ADAPTERS.find((adapter) => adapter.hostname === hostname);
 }
 
-// v2 code reads the lens platforms as Platform; NeuralFeed 3 code imports Platform from core/domain.
+// v2 code reads the lens platforms as Platform; NeuralFeed 3 code imports Platform from @neuralfeed/core/domain.
 export type { ClipAdapter, ClipPlatform as Platform } from './types';

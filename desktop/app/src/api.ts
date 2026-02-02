@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
-/** Activity modes, in the extension's fixed order (MODES in extension/src/core/domain.ts). */
+/** Activity modes, in the extension's fixed order (MODES in packages/core/src/domain.ts). */
 export const MODES = [
   'create',
   'deep_read',

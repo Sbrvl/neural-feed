@@ -1,4 +1,4 @@
-import type { Format, ItemKey, Platform, Source } from '../core/domain';
+import type { Format, ItemKey, Platform, Source } from '@neuralfeed/core/domain';
 
 /** What an adapter reads from one feed item on the page. */
 export interface ExtractedItem {
