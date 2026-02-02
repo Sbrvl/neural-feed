@@ -132,6 +132,7 @@ Version 1, documented in full in `desktop/core/src/native.rs`:
 | `summary {day, data}` | `stored` |
 | `config {sinceRevision?, storeId?}` | `config {revision, storeId, settings, siteRules, featureBlocks}` or `unchanged {revision, storeId}` |
 | `putConfig {revision, settings, siteRules, featureBlocks}` | `config {...}`: the config that won |
+| `notify {id, title, body, route}` | `notified {shown}`: queued for the app, which posts the queue each second; `shown` is false when the app isn't running, and the extension then shows the nudge in Chrome (an app starting within a minute posts it too) |
 
 Every response carries `"v": 1`, and `hello` is answered whatever version it carries. A
 response over 1 MB (a large config) arrives as `chunk {index, count, data}` messages; join
@@ -181,6 +182,9 @@ permission is granted, and stops when it is revoked.
   database has a random store id, sent with every config: when it differs from the one the
   extension last synced with (the app was reset or reinstalled), the app wins and the extension
   adopts its config, whatever the revisions.
+- **Notifications.** Nudges go to the Mac app while `local:desktopConnected` is true: `notify`
+  runs in a session of its own, or on the dashboard's open connection, and the nudge shows in
+  Chrome instead when the app is not running or can't be reached.
 - **In the app.** The `rollups` command returns the stored rollups for a range of days. The
   extension's rollups already trim desktop time the browser covered, so the sum of a day's
   scopes is the whole day. `browser_config` and `set_browser_config` read and edit the config;
