@@ -599,9 +599,19 @@ export function HourStrip({ minutes: mins, bedtimeIndex, height = 112 }: { minut
       {w > 0 && (
         <svg width={w} height={height + 22} role="img" aria-label={`Feed time by hour. Most at ${hourLabel(peak)}, ${max} minutes over the week.`}>
           <rect x={bx} y={0} width={w - bx} height={height} className="hours-late" />
-          <text x={w - 6} y={14} textAnchor="end" className="hours-late-label">
-            After bedtime
-          </text>
+          {/* A narrow band stacks its label inside itself, so it never runs into the peak's figure. */}
+          {w - bx >= 96 ? (
+            <text x={w - 6} y={14} textAnchor="end" className="hours-late-label">
+              After bedtime
+            </text>
+          ) : (
+            <text x={bx + 5} y={14} className="hours-late-label">
+              <tspan x={bx + 5}>After</tspan>
+              <tspan x={bx + 5} dy={13}>
+                bedtime
+              </tspan>
+            </text>
+          )}
           {mins.map((m, i) => {
             const h = m ? Math.max(2, y(m)) : 0;
             return (

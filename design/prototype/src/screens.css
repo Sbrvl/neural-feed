@@ -613,7 +613,18 @@
 .heat-cell {
   aspect-ratio: 1.3;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--data-ink) calc(var(--v) * 92%), var(--data-track));
+  /* Any minute at all starts at a visible tint, so a quiet hour never looks like an empty one. */
+  background: color-mix(in srgb, var(--data-ink) calc((0.16 + var(--v) * 0.84) * 92%), var(--data-track));
+}
+.heat-cell.is-zero {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--data-track);
+}
+.heat-zero-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .heat-cell.is-late {
   box-shadow: inset 0 -2px 0 var(--text-3);
@@ -2712,25 +2723,20 @@
   border-radius: 2px;
   background: var(--data-ink);
 }
-.stale :is(.hero, .panel, .tile) {
-  position: relative;
-}
-/* Cards get a stamp row of their own so it never sits on a label. */
-.stale :is(.panel, .tile) {
-  padding-top: calc(var(--space-3) + 18px + var(--space-3));
-}
-.stale :is(.hero, .panel, .tile)::after {
-  content: var(--as-of);
-  position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
-  padding: 0 6px;
+/* How old a cached copy is: once, beside the page title. */
+.page-badge {
+  display: inline-block;
+  margin-inline-start: var(--space-3);
+  padding: 0 8px;
   border-radius: var(--radius-xs);
   background: var(--notice-bg);
   color: var(--notice-text);
-  font-size: 11px;
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 22px;
   font-weight: var(--weight-medium);
+  letter-spacing: 0;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 @media (max-width: 1100px) {
   .drill-grid-8-4,
@@ -3544,4 +3550,34 @@ fieldset.field {
 .onboarding-wait-hint {
   color: var(--text-3);
   font-size: var(--type-small-size);
+}
+
+@media (max-width: 760px) {
+  /* "52 h 38 min on screen" stays one line; the delta drops below it if it has to. */
+  .hero-onscreen {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+  .hero-onscreen > span {
+    white-space: nowrap;
+  }
+  /* No ghost chart on a phone: the card alone says what is coming. */
+  .empty-week-ghost {
+    display: none;
+  }
+  .empty-week-card {
+    position: static;
+    transform: none;
+    width: 100%;
+  }
+  /* The intention moves under the time instead of being cut off. */
+  .span-line2 {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    overflow: visible;
+  }
+  .span-intent {
+    flex-basis: 100%;
+    white-space: normal;
+  }
 }

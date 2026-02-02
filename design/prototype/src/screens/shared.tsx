@@ -31,17 +31,23 @@ export function PageHeader({
   title,
   sub,
   actions,
+  badge,
 }: {
   eyebrow?: ReactNode;
   title: string;
   sub?: ReactNode;
   actions?: ReactNode;
+  /** A short status beside the title, such as how old a cached copy is. */
+  badge?: string;
 }) {
   return (
     <header className="page-head">
       <div className="page-head-text">
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-        <h1 className="page-title">{title}</h1>
+        <h1 className="page-title">
+          {title}
+          {badge && <span className="page-badge">{badge}</span>}
+        </h1>
         {sub && <p className="page-sub">{sub}</p>}
       </div>
       {actions && <div className="page-actions">{actions}</div>}
