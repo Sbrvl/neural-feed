@@ -1,0 +1,53 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`synthetic month > matches the golden headline numbers 1`] = `
+{
+  "headline": [
+    {
+      "active_share": 0.401,
+      "after_bedtime": 6076368,
+      "chosen_for_you": 0.75,
+      "focus_blocks": 14,
+      "switches_per_hour": 9.038,
+    },
+    {
+      "active_share": 0.421,
+      "after_bedtime": 4860136,
+      "chosen_for_you": 0.647,
+      "focus_blocks": 16,
+      "switches_per_hour": 9.012,
+    },
+    {
+      "active_share": 0.381,
+      "after_bedtime": 6928418,
+      "chosen_for_you": 0.679,
+      "focus_blocks": 13,
+      "switches_per_hour": 7.766,
+    },
+    {
+      "active_share": 0.347,
+      "after_bedtime": 10117579,
+      "chosen_for_you": 0.73,
+      "focus_blocks": 13,
+      "switches_per_hour": 6.972,
+    },
+    {
+      "active_share": 0.343,
+      "after_bedtime": 19278650,
+      "chosen_for_you": 0.778,
+      "focus_blocks": 15,
+      "switches_per_hour": 6.303,
+    },
+  ],
+  "sentences": {
+    "firstWeek": "This week so far: 33 h 38 min on screen, 40% of it active. Comparisons start next week.",
+    "lastWeek": "More feed time after bedtime than usual, and less of this week was active.",
+    "secondWeek": "Less of your feed time was chosen for you than last week.",
+  },
+  "suggestion": {
+    "id": "suggested-chosen-for-you",
+    "kind": "chosen_for_you_cap",
+    "maxShare": 0.7,
+  },
+}
+`;
