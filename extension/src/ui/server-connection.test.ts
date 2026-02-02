@@ -19,7 +19,7 @@ function serverAnswering(keyStatus: number) {
         '/v1/info',
       )
         ? new Response(JSON.stringify(INFO))
-        : new Response('{}', { status: keyStatus }),
+        : new Response(keyStatus === 204 ? null : '{}', { status: keyStatus }),
     ),
   );
   vi.stubGlobal('fetch', fetchMock);
@@ -49,7 +49,7 @@ describe('checkServer', () => {
       ok: false,
       message: 'This server needs an API key.',
     });
-    serverAnswering(415);
+    serverAnswering(204);
     await expect(
       checkServer({ serverUrl: 'http://localhost:8000/v1', apiKey: '' }),
     ).resolves.toMatchObject({ ok: true, serverUrl: 'http://localhost:8000', apiKey: '' });
