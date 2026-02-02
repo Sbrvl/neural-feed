@@ -199,6 +199,12 @@ export function findFeature(id: string): FeatureBlock | undefined {
   return FEATURE_BLOCKS.find((f) => f.id === id);
 }
 
+export function findSwitchPlatform(id: SwitchId): Platform {
+  const found = SWITCHES.find((s) => s.id === id);
+  if (!found) throw new RangeError(`Unknown switch: ${id}`);
+  return found.platform;
+}
+
 export function isSwitchId(id: string): id is SwitchId {
   return SWITCHES.some((s) => s.id === id);
 }
