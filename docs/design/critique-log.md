@@ -231,3 +231,18 @@ Screens: `design/prototype/screenshots/round-13` (local). The committed set is 4
 - **Share card.** The longest block has an outlined key beside its label, not a leader line through four rows.
 - **Mac sidebar** shows the menu bar glyph (solid segments and a dot), not a thin ring that read as a spinner.
 - **Mac icon at 16 px** is the feed mark alone on whole pixels; 32 px keeps the simplified ring.
+
+## Round 14
+
+The independent round-13 critique passed every screen but the error state. Final round:
+
+1. Error state: the banner and the content name the same week. The cached copy under "This week couldn't be read" is now this week so far (Week 51), badged "As of 08:12".
+2. Day strips run 08:00 to 04:00 to scale on Today, the popup, the menu bar and onboarding. The "→ 04:00" stub is gone; hours still to come are drawn as future.
+3. Strip ticks start at 08:00 and step four hours (08/12/16/20/00/04), eight only under 240 px. They were placed from 04:00 and came out 08/12/20.
+4. Modes: shares are whole percents by largest remainder in two levels (active modes share out the hero's active percent, the rest share out everything else), so the active deltas add up to the hero's +10 pts. check:data fails if they ever disagree.
+5. Mac pop-up buttons read as NSPopUpButton: raised button, accent cap with the up-and-down chevron.
+6. Sites: one bar encoding at every width. Length is the site's time on one scale, colour the mode mix; the column reads "Time by mode".
+7. Creators hero figure labelled "Share of feed time". Hours: an empty hour is the flat track and its "None" swatch the same cell, not an outlined box; empty hours after bedtime are hatched.
+8. Mac welcome: "Apps, and sites with the Chrome extension, sorted into modes ...".
+
+Shots of the affected screens are in `screenshots/round-14`; 21 key WebPs refreshed. Local checks (CI is blocked by billing): tsc clean, check:data "Data agrees", palette-check "All checks pass", 390 layout check "nothing overflows" across all 36 screens.
