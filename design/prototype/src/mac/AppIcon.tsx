@@ -58,10 +58,11 @@ function IconSvg({ size, look, grid, title }: { size: number; look: 'light' | 'd
   const id = useId().replace(/:/g, '');
   const c = LOOKS[look];
   const { arcs, track } = segments();
-  // At 16 and 32 px the mark's three bars read as a menu icon, so the small sizes draw a thicker ring
-  // (one arc for the active share in the Create colour, one for the rest) around a single dot in the
-  // Learn colour: the smallest mark that still reads as "a day, mostly yours". Colours are palette tokens.
+  // At 32 px the full ring and mark turn to mush, so it draws a thicker ring (one arc for the active
+  // share in the Create colour, one for the rest) around a dot in the Learn colour. At 16 px even that
+  // is a blob, so the tile carries the feed mark alone, its bars sized to whole pixels (2 px bars, 1 px gaps).
   const small = size <= 32;
+  const tiny = size <= 16;
   const active = SHARES.reduce((a, s) => a + s, 0) * 2 * Math.PI;
   return (
     <svg
@@ -94,7 +95,13 @@ function IconSvg({ size, look, grid, title }: { size: number; look: 'light' | 'd
           <path d={SQUIRCLE} fill="none" stroke={c.edge} strokeWidth="3" />
         </>
       )}
-      {small ? (
+      {tiny ? (
+        <g fill={c.ink}>
+          <rect x="256" y="256" width="512" height="128" rx="64" />
+          <rect x="256" y="448" width="384" height="128" rx="64" />
+          <rect x="256" y="640" width="256" height="128" rx="64" />
+        </g>
+      ) : small ? (
         <g transform="translate(512 512)">
           <path d={smallRing({ a0: active + 0.12, a1: 2 * Math.PI - 0.12 }) ?? ''} fill={c.track} />
           <path d={smallRing({ a0: 0.12, a1: active - 0.12 }) ?? ''} fill={c.arcs[0]} />
