@@ -34,7 +34,7 @@
     "@wxt-dev/module-react": "^1.1.5",
     "eslint": "^9.39.2",
     "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "fake-indexeddb": "^6.2.5",
     "globals": "^17.3.0",
     "happy-dom": "^20.4.0",
