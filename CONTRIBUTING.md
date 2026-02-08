@@ -6,7 +6,7 @@ Thanks for helping. Please open an issue to discuss anything larger than a small
 
 | Path | What | Toolchain |
 |---|---|---|
-| `extension/` | Chrome MV3 extension | Node 22; tests: `cd extension/tests && npm install && npm test` |
+| `extension/` | Chrome MV3 extension (WXT, TypeScript, React) | Node 22, pnpm; checks: `cd extension && pnpm install && pnpm lint && pnpm typecheck && pnpm test` |
 | `service/` | FastAPI inference service and scoring | Python 3.11; tests: `pytest service/tests` |
 | `docs/` | Architecture, methodology, decisions | Markdown |
 
