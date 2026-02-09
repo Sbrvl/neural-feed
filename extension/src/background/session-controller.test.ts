@@ -99,6 +99,28 @@ describe('session controller', () => {
     vi.mocked(deps.pageAlive).mockResolvedValue(false);
     await controller.verifyPage(7);
     expect(await sessionState.getValue()).toMatchObject({ endReason: 'leftSupportedSite' });
+    expect(deps.stopCapture).toHaveBeenLastCalledWith(true);
+  });
+
+  it('leaves the recorder open while it is still finishing the last clip', async () => {
+    const { deps, controller } = setup();
+    await controller.start();
+    await controller.analysisResult({
+      sessionId: 'id-1',
+      clipId: 'early',
+      platform: 'tiktok',
+      recordedAt: 1,
+      outcome: { ok: true, result: demoResult('early', 0) },
+      pending: 0,
+      capturing: true,
+    });
+    expect(deps.closeRecorder).not.toHaveBeenCalled();
+  });
+
+  it('runs overlapping starts one after the other', async () => {
+    const { deps, controller } = setup();
+    await Promise.all([controller.start(), controller.start()]);
+    expect(deps.openRecorder).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the recorder open while uploads are pending', async () => {
@@ -113,6 +135,7 @@ describe('session controller', () => {
       recordedAt: 1,
       outcome: { ok: true, result: demoResult('c', 0) },
       pending: 0,
+      capturing: false,
     });
     expect(deps.results.add).toHaveBeenCalledWith(expect.objectContaining({ clipId: 'c' }));
     expect(deps.closeRecorder).toHaveBeenCalled();
@@ -127,6 +150,7 @@ describe('session controller', () => {
       recordedAt: 1,
       outcome: { ok: false, error: { kind: 'http', status: 401, message: 'Unauthorized' } },
       pending: 1,
+      capturing: true,
     });
     expect((await sessionState.getValue()).error?.fix).toBe('openOptions');
   });

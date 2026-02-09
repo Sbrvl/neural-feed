@@ -16,7 +16,8 @@ export interface ControllerDeps {
   openRecorder(): Promise<void>;
   closeRecorder(): Promise<void>;
   splitClip(clipId: string): Promise<void>;
-  stopCapture(): Promise<{ pending: number }>;
+  /** `discard` drops the clip in progress instead of uploading it. */
+  stopCapture(discard: boolean): Promise<{ pending: number }>;
   showBadge(clipCount: number | null): Promise<void>;
   results: Pick<ResultsRepository, 'add'>;
   newId(): string;
@@ -28,6 +29,17 @@ type Recording = Extract<SessionState, { status: 'recording' }>;
 export type SessionController = ReturnType<typeof createSessionController>;
 
 export function createSessionController(deps: ControllerDeps) {
+  // Every operation reads, awaits, then writes session state, so they run one at a time.
+  let queue: Promise<unknown> = Promise.resolve();
+  function serial<A extends unknown[], R>(operation: (...args: A) => Promise<R>) {
+    return (...args: A): Promise<R> => {
+      const run = queue.then(() => operation(...args));
+      // The caller receives the rejection; the queue only needs to move on.
+      queue = run.catch(() => undefined);
+      return run;
+    };
+  }
+
   async function recording(): Promise<Recording | undefined> {
     const state = await sessionState.getValue();
     return state.status === 'recording' ? state : undefined;
@@ -116,13 +128,13 @@ export function createSessionController(deps: ControllerDeps) {
     };
     await sessionState.setValue(next);
     await deps.showBadge(null);
-    await finishCapture();
+    await finishCapture(reason === 'leftSupportedSite');
     return next;
   }
 
-  async function finishCapture(): Promise<void> {
+  async function finishCapture(discard: boolean): Promise<void> {
     try {
-      const { pending } = await deps.stopCapture();
+      const { pending } = await deps.stopCapture(discard);
       if (pending === 0) await deps.closeRecorder();
     } catch (error) {
       console.warn(`Recorder did not answer stopCapture, closing it: ${messageOf(error)}`);
@@ -171,7 +183,9 @@ export function createSessionController(deps: ControllerDeps) {
     } else {
       await fail(describeFailure(outcome.error));
     }
-    if (settled.pending === 0 && !(await recording())) await deps.closeRecorder();
+    if (!settled.capturing && settled.pending === 0 && !(await recording())) {
+      await deps.closeRecorder();
+    }
   }
 
   async function verifyPage(tabId: number): Promise<void> {
@@ -190,15 +204,15 @@ export function createSessionController(deps: ControllerDeps) {
   }
 
   return {
-    start,
-    stop,
-    captureConfig,
-    clipChanged,
-    clipRecorded,
-    analysisResult,
-    verifyPage,
-    tabClosed,
-    pageLeft,
+    start: serial(start),
+    stop: serial(stop),
+    captureConfig: serial(captureConfig),
+    clipChanged: serial(clipChanged),
+    clipRecorded: serial(clipRecorded),
+    analysisResult: serial(analysisResult),
+    verifyPage: serial(verifyPage),
+    tabClosed: serial(tabClosed),
+    pageLeft: serial(pageLeft),
   };
 }
 
