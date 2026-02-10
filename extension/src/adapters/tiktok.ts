@@ -1,10 +1,16 @@
-import { defineAdapter, firstMatch, hostOf, playingVideo } from './define-adapter';
+import { defineAdapter, firstMatch, playingVideo } from './define-adapter';
 
 const VIDEO_ID = /\/video\/(\d+)/;
+/** Feeds and video pages. Messages, settings and the rest are never recorded. */
+const CLIP_PAGES = /^\/(?:$|foryou|following|explore|@[^/]+\/video\/)/;
 
 export const tiktok = defineAdapter({
   platform: 'tiktok',
-  matches: (url) => hostOf(url) === 'www.tiktok.com',
+  hostname: 'www.tiktok.com',
+  matches(url) {
+    const parsed = URL.parse(url);
+    return parsed?.hostname === 'www.tiktok.com' && CLIP_PAGES.test(parsed.pathname);
+  },
   clipId(doc, loc) {
     const fromUrl = firstMatch(loc.pathname, VIDEO_ID);
     if (fromUrl) return fromUrl;
