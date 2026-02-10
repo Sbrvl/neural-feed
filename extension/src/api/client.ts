@@ -12,7 +12,6 @@ export class ApiError extends Error {
     message: string,
     readonly status?: number,
     readonly retryAfterMs?: number,
-    readonly requestId?: string,
   ) {
     super(message);
   }
@@ -88,13 +87,12 @@ export function createApiClient(options: ClientOptions): ApiClient {
 function httpError(response: Response, body: unknown): ApiError {
   const parsed = errorBodySchema.safeParse(body);
   const message = parsed.success
-    ? parsed.data.error.message
+    ? `${parsed.data.error.message} (request ${parsed.data.error.request_id})`
     : `Server answered ${response.status} ${response.statusText}`.trim();
   return new ApiError(
     'http',
     message,
     response.status,
     parseRetryAfter(response.headers.get('Retry-After')),
-    parsed.success ? parsed.data.error.request_id : undefined,
   );
 }
