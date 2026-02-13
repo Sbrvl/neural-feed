@@ -13,7 +13,9 @@ export default defineContentScript({
   matches: [
     'https://www.instagram.com/*',
     'https://www.tiktok.com/*',
-    'https://www.youtube.com/shorts/*',
+    // YouTube moves into Shorts without a page load, so the script runs on every page and the
+    // adapter decides which pages show clips.
+    'https://www.youtube.com/*',
   ],
   runAt: 'document_idle',
   main(ctx) {

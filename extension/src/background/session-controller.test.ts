@@ -106,6 +106,7 @@ describe('session controller', () => {
     const { deps, controller } = setup();
     await controller.start();
     await controller.analysisResult({
+      source: 'demo',
       sessionId: 'id-1',
       clipId: 'early',
       platform: 'tiktok',
@@ -123,12 +124,30 @@ describe('session controller', () => {
     expect(deps.openRecorder).toHaveBeenCalledTimes(1);
   });
 
+  it('starts once when start is sent twice without waiting', async () => {
+    const { deps, controller } = setup();
+    const [first, second] = await Promise.all([controller.start(), controller.start()]);
+    expect(deps.streamIdFor).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+  });
+
+  it('rolls back to idle when the recorder cannot open', async () => {
+    const { deps, controller } = setup({
+      openRecorder: () => Promise.reject(new Error('Only a single offscreen document')),
+    });
+    const state = await controller.start();
+    expect(state).toMatchObject({ status: 'idle', error: { fix: 'none' } });
+    expect(await sessionState.getValue()).toEqual(state);
+    expect(deps.showBadge).toHaveBeenLastCalledWith(null);
+  });
+
   it('keeps the recorder open while uploads are pending', async () => {
     const { deps, controller } = setup({ stopCapture: () => Promise.resolve({ pending: 2 }) });
     await controller.start();
     await controller.stop('user');
     expect(deps.closeRecorder).not.toHaveBeenCalled();
     await controller.analysisResult({
+      source: 'demo',
       sessionId: 'id-1',
       clipId: 'c',
       platform: 'tiktok',
@@ -144,6 +163,7 @@ describe('session controller', () => {
   it('shows a failed upload with the action that fixes it', async () => {
     const { controller } = setup();
     await controller.analysisResult({
+      source: 'demo',
       sessionId: 's',
       clipId: 'c',
       platform: 'tiktok',

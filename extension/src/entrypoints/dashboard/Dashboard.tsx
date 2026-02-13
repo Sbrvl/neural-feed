@@ -115,7 +115,11 @@ function History({ clips }: { clips: StoredClip[] }) {
 /** Board: Notion (a left index of sections, one calm column). */
 export function Dashboard() {
   const mode = useStored(modeSetting);
-  const [loaded, retry] = useResults((repo) => repo.listRecent(HISTORY_LIMIT), 'history');
+  // Demo and server results never mix: the dashboard shows the current mode's history.
+  const [loaded, retry] = useResults(
+    async (repo) => repo.listRecent(HISTORY_LIMIT, await modeSetting.getValue()),
+    mode ?? '',
+  );
   const help = useRef<HTMLDialogElement>(null);
   useShortcuts(useMemo(() => ({ '?': () => help.current?.showModal() }), []));
   const clips = loaded.status === 'ready' ? loaded.value : [];
