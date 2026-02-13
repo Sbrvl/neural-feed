@@ -6,6 +6,7 @@ import type { StoredClip } from '../db';
 import { sendMessage } from '../protocol';
 import { ResultsRepository } from '../results';
 import { resultsChangedAt, sessionState } from '../session';
+import { modeSetting } from '../settings';
 import type { SessionState } from '../session';
 
 export function useSessionState(): SessionState | undefined {
@@ -46,10 +47,10 @@ export interface SessionSummary {
 
 export async function summarize(sessionId: string | null): Promise<SessionSummary> {
   const repo = await getRepository();
-  const [clips, recent] = await Promise.all([
-    sessionId === null ? Promise.resolve([]) : repo.listBySession(sessionId),
-    repo.listRecent(BASELINE_WINDOW),
-  ]);
+  const clips = sessionId === null ? [] : await repo.listBySession(sessionId);
+  // Compare a session with earlier results from the same source; with none yet, the current mode.
+  const source = clips[0]?.source ?? (await modeSetting.getValue());
+  const recent = await repo.listRecent(BASELINE_WINDOW, source);
   const shares = (list: StoredClip[]) => list.map((clip) => clip.result.sensory_share);
   return { relative: relativeToUsual(shares(clips), shares(recent)), clips };
 }

@@ -7,10 +7,16 @@ import { ResultsRepository } from './results';
 
 const [result] = DEMO_RESULTS;
 
-function clip(clipId: string, sessionId: string, recordedAt: number): StoredClip {
+function clip(
+  clipId: string,
+  sessionId: string,
+  recordedAt: number,
+  source: StoredClip['source'] = 'server',
+): StoredClip {
   if (!result) throw new Error('No demo result');
   return {
     clipId,
+    source,
     sessionId,
     recordedAt,
     platform: 'tiktok',
@@ -33,11 +39,17 @@ describe('ResultsRepository', () => {
   });
 
   it('lists the most recent clips first, up to the limit', async () => {
-    expect((await repo.listRecent(2)).map((c) => c.clipId)).toEqual(['c', 'b']);
+    expect((await repo.listRecent(2, 'server')).map((c) => c.clipId)).toEqual(['c', 'b']);
+  });
+
+  it('keeps demo results out of the server results that set your usual', async () => {
+    await repo.add(clip('demo', 'd1', 4, 'demo'));
+    expect((await repo.listRecent(10, 'server')).map((c) => c.clipId)).toEqual(['c', 'b', 'a']);
+    expect((await repo.listRecent(10, 'demo')).map((c) => c.clipId)).toEqual(['demo']);
   });
 
   it('deletes everything', async () => {
     await repo.deleteAll();
-    expect(await repo.listRecent(10)).toEqual([]);
+    expect(await repo.listRecent(10, 'server')).toEqual([]);
   });
 });
