@@ -7,7 +7,11 @@ class FakeRecorder extends EventTarget {
   state: RecordingState = 'inactive';
   readonly mimeType = 'video/webm';
 
-  constructor(private readonly bytes: number) {
+  constructor(
+    private readonly bytes: number,
+    /** Real recorders emit their last events after stop() returns. */
+    private readonly stopDelayMs = 0,
+  ) {
     super();
   }
 
@@ -17,6 +21,16 @@ class FakeRecorder extends EventTarget {
 
   stop(): void {
     this.state = 'inactive';
+    if (this.stopDelayMs > 0) {
+      setTimeout(() => {
+        this.emit();
+      }, this.stopDelayMs);
+    } else {
+      this.emit();
+    }
+  }
+
+  private emit(): void {
     const chunk = Object.assign(new Event('dataavailable'), {
       data: new Blob(['x'.repeat(this.bytes)]),
     });
@@ -25,7 +39,7 @@ class FakeRecorder extends EventTarget {
   }
 }
 
-function setup(bytes = MIN_CLIP_BYTES) {
+function setup(bytes = MIN_CLIP_BYTES, stopDelayMs = 0) {
   const clips: RecordedClip[] = [];
   const recorders: FakeRecorder[] = [];
   const recorder = new ClipRecorder(
@@ -36,7 +50,7 @@ function setup(bytes = MIN_CLIP_BYTES) {
     },
     vi.fn(),
     () => {
-      const fake = new FakeRecorder(bytes);
+      const fake = new FakeRecorder(bytes, stopDelayMs);
       recorders.push(fake);
       return fake as unknown as MediaRecorder;
     },
@@ -82,5 +96,21 @@ describe('ClipRecorder', () => {
     expect(clips.map((c) => c.clipId)).toEqual(['long']);
     await recorder.finish();
     expect(recorders).toHaveLength(1);
+  });
+
+  it('waits for a clip the length cap closed when the session stops right after', async () => {
+    const { recorder, clips } = setup(MIN_CLIP_BYTES, 500);
+    recorder.begin('capped');
+    await vi.advanceTimersByTimeAsync(MAX_CLIP_MS);
+    expect(clips).toEqual([]);
+    let stopped = false;
+    void recorder.finish().then(() => {
+      stopped = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopped).toBe(false);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(stopped).toBe(true);
+    expect(clips.map((c) => c.clipId)).toEqual(['capped']);
   });
 });
