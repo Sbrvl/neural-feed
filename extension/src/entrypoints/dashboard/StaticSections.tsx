@@ -52,7 +52,8 @@ function ConfirmDialog({
     <dialog ref={dialog} className="dialog" aria-labelledby="delete-title">
       <h3 id="delete-title">Delete everything?</h3>
       <p>
-        This removes all {clipCount} clips and their results from this browser. It cannot be undone.
+        This removes all {clipCount} results, from demo and server sessions, and any recorded clips
+        still waiting for upload. It cannot be undone.
       </p>
       <form method="dialog" className="dialog-actions">
         <button className="button" value="cancel" autoFocus>
