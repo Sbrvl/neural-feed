@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -63,3 +66,27 @@ def preds_from_networks(
     noise = np.random.default_rng(seed).normal(0, 100, (n_timesteps, int(unassigned.sum())))
     preds[:, unassigned] = noise
     return preds
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+def _ffmpeg(*args: str) -> None:
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], check=True)  # noqa: S603, S607
+
+
+@pytest.fixture(scope="session")
+def clips(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    """Tiny WebM clips generated with ffmpeg's test sources."""
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg is not installed")
+    root = tmp_path_factory.mktemp("clips")
+    video = ["-f", "lavfi", "-i", "testsrc=size=160x120:rate=10"]
+    audio = ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000"]
+    codecs = ["-c:v", "libvpx", "-b:v", "200k", "-c:a", "libopus"]
+    _ffmpeg(*video, *audio, "-t", "2", *codecs, str(root / "av.webm"))
+    _ffmpeg(*video, *audio, "-t", "4", *codecs, str(root / "av_long.webm"))
+    _ffmpeg(*audio, "-t", "2", "-c:a", "libopus", str(root / "audio.webm"))
+    return {path.stem: path for path in root.glob("*.webm")}
