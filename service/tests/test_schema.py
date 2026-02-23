@@ -64,3 +64,10 @@ def test_error_body_shape() -> None:
         {"error": {"code": "queue_full", "message": "Busy.", "request_id": "abc"}}
     )
     assert body.error.code == "queue_full"
+
+
+def test_non_finite_floats_are_rejected() -> None:
+    payload = json.loads(EXAMPLE.read_text())
+    payload["timeseries"]["step_s"] = float("inf")
+    with pytest.raises(ValidationError):
+        AnalysisResult.model_validate(payload)
