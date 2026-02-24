@@ -45,7 +45,7 @@ class InferenceQueue:
         self._worker = asyncio.create_task(self._drain(), name="inference-worker")
 
     async def stop(self) -> None:
-        """Stop the worker and fail every job still waiting, so no request hangs."""
+        """Stop the worker and fail the running job and every waiting one, so no request hangs."""
         if self._worker is not None:
             self._worker.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -70,6 +70,11 @@ class InferenceQueue:
             try:
                 if not future.cancelled():
                     future.set_result(await asyncio.to_thread(job))
+            except asyncio.CancelledError:
+                # stop() during inference: the request gets 503, not a hang.
+                if not future.done():
+                    future.set_exception(QueueClosedError())
+                raise
             except Exception as error:  # noqa: BLE001 - handed to the waiting request
                 if not future.cancelled():
                     future.set_exception(error)
