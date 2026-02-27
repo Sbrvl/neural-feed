@@ -24,6 +24,8 @@ WEBM_MAGIC: Final = b"\x1a\x45\xdf\xa3"
 TRANSCODE_TIMEOUT_S: Final = 120.0
 PROBE_TIMEOUT_S: Final = 15.0
 SAFE_INPUT: Final = ("-nostdin", "-protocol_whitelist", "file")
+# Only the codecs browsers record into WebM reach ffmpeg's decoders.
+WEBM_INPUT: Final = ("-f", "matroska", "-codec_whitelist", "vp8,vp9,av1,h264,opus,vorbis")
 
 
 class MediaError(Exception):
@@ -65,7 +67,7 @@ async def prepare(clip: bytes, workdir: Path, max_duration_s: int) -> PreparedCl
     source.write_bytes(clip)
     await _run(
         [
-            "ffmpeg", *SAFE_INPUT, "-v", "error", "-i", str(source),
+            "ffmpeg", *SAFE_INPUT, *WEBM_INPUT, "-v", "error", "-i", str(source),
             "-t", str(max_duration_s + 1), "-map", "0:v:0?", "-map", "0:a:0?",
             "-vf", "scale=640:-2", "-c:v", "libx264", "-preset", "veryfast",
             "-c:a", "aac", "-movflags", "+faststart", str(target),
@@ -104,9 +106,11 @@ async def _run(args: Sequence[str], timeout_s: float) -> str:
     try:
         stdout, stderr = await asyncio.wait_for(process.communicate(), timeout_s)
     except TimeoutError:
-        process.kill()
-        await process.wait()
         raise MediaError(f"{args[0]} timed out after {timeout_s:.0f} s") from None
+    finally:
+        if process.returncode is None:  # timed out or the request was cancelled
+            process.kill()
+            await process.wait()
     if process.returncode != 0:
         detail = stderr.decode(errors="replace").strip().splitlines()
         raise MediaError(
