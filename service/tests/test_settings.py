@@ -42,3 +42,13 @@ def test_invalid_values_are_rejected(
     monkeypatch.setenv(name, value)
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_transcription_needs_uvx(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BACKEND", "tribe")
+    monkeypatch.setenv("API_KEY", "k" * 32)
+    monkeypatch.setenv("HF_TOKEN", "hf_test")
+    monkeypatch.setenv("TRIBE_TRANSCRIBE", "true")
+    monkeypatch.setenv("PATH", "")
+    with pytest.raises(ValidationError, match="uvx"):
+        Settings()
