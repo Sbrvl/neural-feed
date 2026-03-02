@@ -56,7 +56,7 @@ Environment variables, validated at startup ([`settings.py`](src/neuralfeed/sett
 | `QUEUE_SIZE` | 4 | Clips waiting for the worker before 503 |
 | `CACHE_TTL_S` / `CACHE_MAX_ENTRIES` | 3600 / 256 | Result cache keyed by clip id and bytes |
 | `HF_TOKEN` | none | Hugging Face token; required for `BACKEND=tribe` (the text extractor uses gated Llama 3.2 weights) |
-| `TRIBE_CACHE_DIR` | `/tmp/neuralfeed-tribe` | Feature cache for the real model |
+| `TRIBE_CACHE_DIR` | `/tmp/neuralfeed-tribe` | Scratch folder for features the real model derives from a clip. It is emptied after every clip, so nothing derived from a user's clip outlives the request; use a dedicated directory. |
 | `TRIBE_TRANSCRIBE` | false | Run WhisperX transcription (needs `uvx` and network at request time) |
 | `LOG_LEVEL` | `INFO` | JSON logs with a request id; clip content and URLs are never logged |
 | `DEBUG` | false | Serves `/docs` and `/openapi.json` |
