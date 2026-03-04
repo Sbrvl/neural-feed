@@ -987,7 +987,6 @@ source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "limits" },
-    { name = "nilearn" },
     { name = "numpy" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -1003,6 +1002,9 @@ tribe = [
 ]
 
 [package.dev-dependencies]
+atlas = [
+    { name = "nilearn" },
+]
 dev = [
     { name = "httpx" },
     { name = "mypy" },
@@ -1014,7 +1016,6 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "limits", specifier = ">=4.0" },
-    { name = "nilearn", specifier = ">=0.11" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pydantic", specifier = ">=2.10" },
     { name = "pydantic-settings", specifier = ">=2.8" },
@@ -1027,6 +1028,7 @@ requires-dist = [
 provides-extras = ["tribe"]
 
 [package.metadata.requires-dev]
+atlas = [{ name = "nilearn", specifier = ">=0.11" }]
 dev = [
     { name = "httpx", specifier = ">=0.28" },
     { name = "mypy", specifier = ">=1.15" },
