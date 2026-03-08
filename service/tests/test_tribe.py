@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -131,7 +132,7 @@ def test_missing_extra_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_backend_patches_at_init_and_loads_lazily(
     upstream: SimpleNamespace, tmp_path: Path
 ) -> None:
-    backend = TribeBackend(tmp_path, transcribe=False)
+    backend = TribeBackend(tmp_path / "features", transcribe=False)
     extractor = upstream.wav2vec()
     extractor.model_post_init(None)
     assert extractor.device == "cpu"
@@ -139,7 +140,9 @@ def test_backend_patches_at_init_and_loads_lazily(
 
     first = backend.predict(tmp_path / "clip.mp4", "audiovisual")
     backend.predict(tmp_path / "clip.mp4", "audiovisual")
-    assert upstream.model.loads == [{"repo": "facebook/tribev2", "cache_folder": str(tmp_path)}]
+    assert upstream.model.loads == [
+        {"repo": "facebook/tribev2", "cache_folder": str(tmp_path / "features")}
+    ]
     assert first.values.dtype == np.float32
     assert first.values.shape == (7, FSAVERAGE5_VERTICES)
     assert first.step_s == pytest.approx(1.49)
@@ -149,7 +152,7 @@ def test_backend_patches_at_init_and_loads_lazily(
 def test_audio_clips_are_decoded_to_wav(clips: dict[str, Path], tmp_path: Path) -> None:
     clip = tmp_path / "clip.webm"
     shutil.copy(clips["audio"], clip)
-    backend = TribeBackend(tmp_path, transcribe=False)
+    backend = TribeBackend(tmp_path / "features", transcribe=False)
     backend.predict(clip, "audio")
     model = backend._loaded_model()
     wav = Path(model.events_from["audio_path"])
@@ -194,6 +197,40 @@ def test_tribe_needs_hf_token(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_real_model(clips: dict[str, Path], tmp_path: Path) -> None:
     clip = tmp_path / "clip.webm"
     shutil.copy(clips["av"], clip)
-    prediction = TribeBackend(tmp_path, transcribe=False).predict(clip, "audiovisual")
+    prediction = TribeBackend(tmp_path / "features", transcribe=False).predict(clip, "audiovisual")
     assert prediction.values.shape[1] == FSAVERAGE5_VERTICES
     assert np.isfinite(prediction.values).all()
+
+
+def test_mock_app_starts_without_the_tribe_dependencies() -> None:
+    check = (
+        "import sys; from neuralfeed.main import build_app; build_app(); "
+        "loaded = {'pandas', 'tribev2', 'torch', 'neuralfeed.tribe'} & set(sys.modules); "
+        "assert not loaded, loaded"
+    )
+    env = {**os.environ, "BACKEND": "mock"}
+    result = subprocess.run(  # noqa: S603 - fixed arguments
+        [sys.executable, "-c", check], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_cached_features_are_deleted_after_each_clip(
+    upstream: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache_dir = tmp_path / "features"
+    cache_dir.mkdir()
+    original = FakeModel.predict
+
+    def predict_and_cache(self: FakeModel, events: str, verbose: bool) -> Any:
+        (cache_dir / "exca-step").mkdir()
+        (cache_dir / "exca-step" / "features.npy").write_bytes(b"derived")
+        return original(self, events, verbose)
+
+    monkeypatch.setattr(FakeModel, "predict", predict_and_cache)
+    backend = TribeBackend(cache_dir, transcribe=False)
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"")
+    backend.predict(clip, "audiovisual")
+    assert upstream.model.loads[-1]["cache_folder"] == str(cache_dir)
+    assert list(cache_dir.iterdir()) == []
