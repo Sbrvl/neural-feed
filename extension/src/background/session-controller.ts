@@ -2,7 +2,7 @@ import { adapterFor } from '../adapters';
 import type { CaptureConfig, ClipSettled } from '../protocol';
 import type { ResultsRepository } from '../results';
 import type { UploadFailure } from '../queue';
-import { SESSION_LIMIT_MS, resultsChangedAt, sessionState } from '../session';
+import { SESSION_LIMIT_MS, historyClearedAt, resultsChangedAt, sessionState } from '../session';
 import type { SessionError, SessionState, StopReason } from '../session';
 import { SettingsError, loadConnection } from '../settings';
 
@@ -185,6 +185,14 @@ export function createSessionController(deps: ControllerDeps) {
   }
 
   async function analysisResult(settled: ClipSettled): Promise<void> {
+    // A clip recorded before the user deleted their history: keep nothing of it.
+    if (settled.recordedAt > (await historyClearedAt.getValue())) await record(settled);
+    if (!settled.capturing && settled.pending === 0 && !(await recording())) {
+      await deps.closeRecorder();
+    }
+  }
+
+  async function record(settled: ClipSettled): Promise<void> {
     const { outcome } = settled;
     if (outcome.ok) {
       const { source, sessionId, clipId, platform, recordedAt } = settled;
@@ -195,9 +203,6 @@ export function createSessionController(deps: ControllerDeps) {
       if (state.error) await sessionState.setValue({ ...state, error: null });
     } else {
       await fail(describeFailure(outcome.error));
-    }
-    if (!settled.capturing && settled.pending === 0 && !(await recording())) {
-      await deps.closeRecorder();
     }
   }
 

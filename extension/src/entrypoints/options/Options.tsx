@@ -1,147 +1,89 @@
 import { useEffect, useState } from 'react';
 import type { SyntheticEvent } from 'react';
-import {
-  apiKeySetting,
-  consentAcceptedAtSetting,
-  modeSetting,
-  onboardingDoneSetting,
-  serverUrlSetting,
-} from '../../settings';
-import type { Mode } from '../../settings';
-import { checkServer } from '../../ui/server-connection';
+import { ServerFields } from '../../ui/ServerFields';
+import { loadSetup, saveSetup } from '../../ui/setup';
+import type { SetupChoice, SetupOutcome } from '../../ui/setup';
 import './options.css';
 
-interface Form {
-  mode: Mode;
-  serverUrl: string;
-  apiKey: string;
-  consent: boolean;
-}
-
-async function loadForm(): Promise<Form> {
-  const [mode, serverUrl, apiKey, consentAcceptedAt] = await Promise.all([
-    modeSetting.getValue(),
-    serverUrlSetting.getValue(),
-    apiKeySetting.getValue(),
-    consentAcceptedAtSetting.getValue(),
-  ]);
-  return { mode, serverUrl, apiKey, consent: consentAcceptedAt !== null };
-}
-
-async function saveForm(form: Form): Promise<string> {
-  if (form.mode === 'demo') {
-    await modeSetting.setValue('demo');
-    await onboardingDoneSetting.setValue(true);
-    return 'Saved. Sessions use bundled sample results.';
-  }
-  if (!form.consent) return 'Tick the box to confirm what is sent to your server.';
-  const check = await checkServer(form);
-  if (!check.ok) return check.message;
-  await Promise.all([
-    serverUrlSetting.setValue(check.serverUrl),
-    apiKeySetting.setValue(check.apiKey),
-    consentAcceptedAtSetting.setValue(Date.now()),
-    modeSetting.setValue('server'),
-    onboardingDoneSetting.setValue(true),
-  ]);
-  return `Saved. Server reachable (${check.info.backend} backend, scoring ${check.info.scoring_version}); the API key is checked on the first upload.`;
-}
-
 export function Options() {
-  const [form, setForm] = useState<Form>();
-  const [status, setStatus] = useState('');
+  const [choice, setChoice] = useState<SetupChoice>();
+  const [outcome, setOutcome] = useState<SetupOutcome>();
   useEffect(() => {
-    void loadForm().then(setForm);
+    void loadSetup().then(setChoice);
   }, []);
-  if (!form) return <main aria-busy="true" />;
+  if (!choice) return <main className="options" aria-busy="true" />;
 
-  const update = (patch: Partial<Form>) => {
-    setForm({ ...form, ...patch });
+  const update = (patch: Partial<SetupChoice>) => {
+    setChoice({ ...choice, ...patch });
   };
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
-    void saveForm(form).then(setStatus);
-  };
-  const test = () => {
-    void checkServer(form).then((check) => {
-      setStatus(
-        check.ok
-          ? `Server reachable: ${check.info.backend} backend. The API key is checked on the first upload.`
-          : check.message,
-      );
-    });
+    void saveSetup(choice).then(setOutcome);
   };
 
   return (
     <main className="options">
-      <h1>NeuralFeed options</h1>
+      <h1>Options</h1>
       <form onSubmit={submit}>
-        <fieldset>
-          <legend>Mode</legend>
-          <label>
+        <fieldset className="options-group">
+          <legend>How sessions run</legend>
+          <label className="choice">
             <input
               type="radio"
-              checked={form.mode === 'demo'}
+              checked={choice.mode === 'demo'}
               onChange={() => {
                 update({ mode: 'demo' });
               }}
             />
-            Demo: bundled sample results, nothing leaves the browser
+            <span>
+              <strong>Demo mode</strong>
+              <span>Bundled sample results. Nothing leaves this browser.</span>
+            </span>
           </label>
-          <label>
+          <label className="choice">
             <input
               type="radio"
-              checked={form.mode === 'server'}
+              checked={choice.mode === 'server'}
               onChange={() => {
                 update({ mode: 'server' });
               }}
             />
-            My server
+            <span>
+              <strong>My server</strong>
+              <span>A NeuralFeed service you run, on this machine or a host you choose.</span>
+            </span>
           </label>
         </fieldset>
-        {form.mode === 'server' && (
-          <fieldset>
+        {choice.mode === 'server' && (
+          <fieldset className="options-group">
             <legend>Server</legend>
-            <label>
-              Server URL
-              <input
-                type="url"
-                value={form.serverUrl}
-                placeholder="http://localhost:8000"
-                onChange={(event) => {
-                  update({ serverUrl: event.target.value });
-                }}
-              />
-            </label>
-            <label>
-              API key
-              <input
-                type="password"
-                autoComplete="off"
-                value={form.apiKey}
-                onChange={(event) => {
-                  update({ apiKey: event.target.value });
-                }}
-              />
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={form.consent}
-                onChange={(event) => {
-                  update({ consent: event.target.checked });
-                }}
-              />
-              Send the video and audio of the tab I start a session in to this server, only while a
-              session runs.
-            </label>
-            <button type="button" onClick={test}>
-              Test connection
-            </button>
+            <ServerFields serverUrl={choice.serverUrl} apiKey={choice.apiKey} onChange={update} />
           </fieldset>
         )}
-        <button type="submit">Save</button>
-        <p role="status">{status}</p>
+        <label className="consent">
+          <input
+            type="checkbox"
+            checked={choice.consent}
+            onChange={(event) => {
+              update({ consent: event.target.checked });
+            }}
+          />
+          While a session runs, the video and audio of that tab are recorded and, with a server,
+          sent only to it.
+        </label>
+        <div className="options-save">
+          <button className="button button-primary" type="submit">
+            Save
+          </button>
+          {outcome && (
+            <p
+              className={outcome.ok ? 'notice notice-success' : 'notice notice-error'}
+              role="status"
+            >
+              {outcome.message}
+            </p>
+          )}
+        </div>
       </form>
     </main>
   );

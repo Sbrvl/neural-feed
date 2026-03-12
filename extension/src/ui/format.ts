@@ -1,16 +1,20 @@
 import type { Relative } from '../baseline';
 
+/** "+18%", "−7%" or "±0%". */
+export function formatSigned(ratio: number): string {
+  const percent = Math.round(ratio * 100);
+  const sign = percent > 0 ? '+' : percent < 0 ? '−' : '±';
+  return `${sign}${Math.abs(percent)}%`;
+}
+
 export function formatRelative(relative: Relative): string {
   switch (relative.state) {
     case 'calibrating':
       return `Calibrating · ${relative.clips} of ${relative.needed}`;
     case 'empty':
       return 'No clips yet';
-    case 'ready': {
-      const percent = Math.round(relative.relative * 100);
-      const sign = percent > 0 ? '+' : percent < 0 ? '−' : '±';
-      return `${sign}${Math.abs(percent)}% vs your usual`;
-    }
+    case 'ready':
+      return `${formatSigned(relative.relative)} vs your usual`;
   }
 }
 
@@ -24,8 +28,26 @@ export function formatPercent(share: number): string {
 }
 
 export const PROFILE_LABEL = {
-  sensory_led: 'sensory-led',
-  control_led: 'control-led',
-  default_mode_led: 'default-mode-led',
-  balanced: 'balanced',
+  sensory_led: 'Sensory-led',
+  control_led: 'Control-led',
+  default_mode_led: 'Default-mode-led',
+  balanced: 'Balanced',
 } as const;
+
+export const PLATFORM_LABEL = {
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+  youtube: 'YouTube Shorts',
+} as const;
+
+const dateTime = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+export function formatWhen(timestamp: number): string {
+  return dateTime.format(timestamp);
+}
