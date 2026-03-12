@@ -6,8 +6,8 @@ Thanks for helping. Please open an issue to discuss anything larger than a small
 
 | Path | What | Toolchain |
 |---|---|---|
-| `extension/` | Chrome MV3 extension | Node 22; tests: `cd extension/tests && npm install && npm test` |
-| `service/` | FastAPI inference service and scoring | Python 3.11; tests: `pytest service/tests` |
+| `extension/` | Chrome MV3 extension (WXT, TypeScript, React) | Node 22, pnpm; checks: `cd extension && pnpm install && pnpm lint && pnpm typecheck && pnpm test` |
+| `service/` | FastAPI inference service and scoring | Python 3.11, uv; checks: `make lint test` |
 | `docs/` | Architecture, methodology, decisions | Markdown |
 
 ## Workflow
@@ -19,7 +19,7 @@ Thanks for helping. Please open an issue to discuss anything larger than a small
 
 ## Quality bar
 
-- Type every function signature.
+- Types everywhere: `mypy --strict` and TypeScript `strict`.
 - No dead or commented-out code, no TODO without a linked issue, no silent `except`.
 - New logic comes with a test. A change to scoring output must update `docs/methodology.md` and the scoring tests.
 - Never commit secrets. `.env.example` lists every variable; your real values go in `.env`, which git ignores.
