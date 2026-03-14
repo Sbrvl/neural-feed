@@ -2,12 +2,25 @@
 
 **See what a brain-encoding research model predicts about the short videos you scroll, relative to your own feed, without your clips or history leaving your control.**
 
-![CI: extension](https://github.com/Sbrvl/Neural-Feed/actions/workflows/extension.yml/badge.svg)
-![CI: service](https://github.com/Sbrvl/Neural-Feed/actions/workflows/service.yml/badge.svg)
+[![Extension CI](https://github.com/Sbrvl/Neural-Feed/actions/workflows/extension.yml/badge.svg)](https://github.com/Sbrvl/Neural-Feed/actions/workflows/extension.yml)
+[![Service CI](https://github.com/Sbrvl/Neural-Feed/actions/workflows/service.yml/badge.svg)](https://github.com/Sbrvl/Neural-Feed/actions/workflows/service.yml)
+[![Secret scan](https://github.com/Sbrvl/Neural-Feed/actions/workflows/gitleaks.yml/badge.svg)](https://github.com/Sbrvl/Neural-Feed/actions/workflows/gitleaks.yml)
+![Extension coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Sbrvl/Neural-Feed/badges/extension-coverage.json)
 ![License: MIT](https://img.shields.io/badge/code-MIT-informational)
 ![Model: CC BY-NC 4.0](https://img.shields.io/badge/model-CC%20BY--NC%204.0-lightgrey)
 
-<!-- screenshots -->
+![NeuralFeed demo: onboarding, popup and dashboard in demo mode](docs/screenshots/demo.gif)
+
+<table>
+<tr>
+<td><img src="docs/screenshots/popup-light.png" alt="Popup: one number relative to your usual feed" width="300"></td>
+<td><img src="docs/screenshots/dashboard-light.png" alt="Dashboard overview and trend" width="520"></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/popup-recording-dark.png" alt="Popup while recording, dark mode" width="300"></td>
+<td><img src="docs/screenshots/dashboard-clip-dark.png" alt="Session detail with per-network clip panel, dark mode" width="520"></td>
+</tr>
+</table>
 
 NeuralFeed is a Chrome extension and a small inference service. While you watch Instagram Reels, TikTok or YouTube Shorts, it records the tab you chose, sends each clip to a server **you** pick, and runs Meta's [TRIBE v2](https://github.com/facebookresearch/tribev2), a model that predicts the average fMRI response of the human cortex to video, audio and speech. The extension turns those predictions into one number: how strongly the model's sensory networks respond to what you watched, compared with your usual feed.
 
@@ -59,16 +72,17 @@ In **demo mode** (the default) nothing leaves the browser at all. Full policy: [
 
 Demo mode needs no server: install the extension and choose *Demo* in onboarding.
 
-To run the full pipeline locally with the mock backend (real scoring, synthetic predictions, no GPU):
+To run the full pipeline locally with the mock backend (real scoring code, synthetic predictions, no GPU, no key). Needs Docker and Node 22 with pnpm:
 
 ```bash
 git clone https://github.com/Sbrvl/Neural-Feed && cd Neural-Feed
-cp .env.example .env            # set API_KEY: openssl rand -hex 32
-docker compose up               # service on http://localhost:8000
-cd extension && pnpm install && pnpm build
+docker compose up -d                         # service on http://localhost:8000
+cd extension && pnpm install && pnpm build   # builds extension/.output/chrome-mv3
 ```
 
-Load `extension/.output/chrome-mv3` at `chrome://extensions` (Developer mode → Load unpacked), choose *Use my server*, enter `http://localhost:8000` and your key.
+Open `chrome://extensions`, turn on Developer mode, click *Load unpacked* and pick `extension/.output/chrome-mv3`. In onboarding choose *Use my server* and enter `http://localhost:8000` (the mock backend needs no key).
+
+Run every check: `make test` (service) and `cd extension && pnpm lint && pnpm typecheck && pnpm test && pnpm e2e`.
 
 Real inference: `docker compose --profile gpu up` on an NVIDIA GPU (see below). Every deploy option: [docs/deploy.md](docs/deploy.md).
 
@@ -76,12 +90,16 @@ Real inference: `docker compose --profile gpu up` on an NVIDIA GPU (see below). 
 
 | Variable | What it does | Default |
 |---|---|---|
-| `API_KEY` | Shared secret the extension sends as `Authorization: Bearer`. Required unless `BACKEND=mock`. | — |
+| `API_KEY` | Shared secret the extension sends as `Authorization: Bearer`. Required unless `BACKEND=mock`. | empty |
 | `BACKEND` | `mock` (synthetic predictions) or `tribe` (real model) | `mock` |
 | `HF_TOKEN` | Hugging Face token; needed for `tribe` because TRIBE v2 uses the gated Llama 3.2 weights | — |
 | `ALLOWED_ORIGINS` | Comma-separated `chrome-extension://<id>` origins for CORS | — |
 | `MAX_UPLOAD_MB` / `MAX_DURATION_S` | Clip limits | `25` / `90` |
-| `RATE_LIMIT` | Requests per client, e.g. `30/hour` | `30/hour` |
+| `RATE_LIMIT` | Requests per client IP, e.g. `30/hour` | `30/hour` |
+| `QUEUE_SIZE` | Clips that may wait for the worker before the API answers 503 | `4` |
+| `CACHE_TTL_S` / `CACHE_MAX_ENTRIES` | In-memory result cache, keyed by clip id and bytes | `3600` / `256` |
+| `TRIBE_TRANSCRIBE` | Run WhisperX speech transcription inside TRIBE | `false` |
+| `DEBUG` | Serve `/docs` and `/openapi.json` | `false` |
 
 Full list with comments: [.env.example](.env.example).
 
@@ -104,6 +122,17 @@ Full list with comments: [.env.example](.env.example).
 - **English speech only** is within what the model was validated on.
 - **Site changes break detection.** Adapters are isolated per platform so a fix touches one file.
 - **Platform terms.** Instagram, TikTok and YouTube restrict downloading or extracting content. NeuralFeed only processes a tab you choose to record, transiently, and never stores or redistributes media. You are responsible for using it within the terms that apply to you.
+
+## Testing
+
+| Suite | What it covers | Command |
+|---|---|---|
+| Service unit and API tests | scoring invariants, regression fixtures pinned to `SCORING_VERSION`, auth, limits, queue, cache, media validation | `make test` |
+| Extension unit and component tests | adapters, queue and backoff, baseline, storage, session controller, popup and dashboard states | `cd extension && pnpm test` |
+| End-to-end (Playwright) | the built extension in Chromium against the mock service: onboarding, server connection, popup states, dashboard, delete-all, a real capture → analyze round trip | `cd extension && pnpm e2e` |
+| Image smoke test | builds the Docker image and calls `/healthz`, `/v1/info` and `/v1/analyze` | CI |
+
+How scoring quality is measured: [docs/evals.md](docs/evals.md).
 
 ## Licenses and credit
 
