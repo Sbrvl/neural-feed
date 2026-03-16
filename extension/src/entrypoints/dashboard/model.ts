@@ -1,3 +1,4 @@
+import { CALIBRATION_CLIPS, median } from '../../baseline';
 import type { Relative } from '../../baseline';
 import type { StoredClip } from '../../db';
 import { groupSessions, sessionRelative, usualWindow } from '../../sessions';
@@ -17,6 +18,8 @@ export interface SessionView extends SessionRecord {
 export interface DashboardModel {
   sessions: SessionView[];
   usual: StoredClip[];
+  /** Median sensory share of your usual; null until it is calibrated. */
+  usualShare: number | null;
   clipCount: number;
 }
 
@@ -36,7 +39,11 @@ export function buildModel(clips: readonly StoredClip[]): DashboardModel {
       searchText: [label, ...profiles].join(' ').toLowerCase(),
     };
   });
-  return { sessions, usual, clipCount: clips.length };
+  const usualShare =
+    usual.length >= CALIBRATION_CLIPS
+      ? median(usual.map((clip) => clip.result.sensory_share))
+      : null;
+  return { sessions, usual, usualShare, clipCount: clips.length };
 }
 
 export type PlatformFilter = Platform | 'all';
@@ -52,4 +59,12 @@ export function filterSessions(
       (platform === 'all' || session.platform === platform) &&
       words.every((word) => session.searchText.includes(word)),
   );
+}
+
+/** The selected session if the filters still show it, else the first one they show. */
+export function pickSession(
+  visible: readonly SessionView[],
+  selectedId: string | undefined,
+): SessionView | undefined {
+  return visible.find((session) => session.sessionId === selectedId) ?? visible[0];
 }
