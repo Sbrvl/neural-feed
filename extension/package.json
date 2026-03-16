@@ -41,11 +41,11 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "fake-indexeddb": "^6.2.5",
     "globals": "^17.3.0",
-    "happy-dom": "^20.6.1",
+    "happy-dom": "^20.6.2",
     "playwright": "1.58.2",
     "prettier": "^3.8.1",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.55.0",
+    "typescript-eslint": "^8.56.0",
     "vitest": "^4.0.18",
     "wxt": "^0.20.17"
   }
