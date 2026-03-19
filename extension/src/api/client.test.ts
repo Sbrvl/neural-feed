@@ -116,7 +116,7 @@ describe('api client', () => {
     const accepted = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
     const good = createApiClient({ serverUrl: SERVER, apiKey: 'k1', fetch: accepted });
     await expect(good.checkKey()).resolves.toBe(true);
-    expect(String(accepted.mock.calls[0]?.[0])).toMatch(/[^/]\/v1\/auth-check$/);
+    expect(accepted.mock.calls[0]?.[0]).toMatch(/[^/]\/v1\/auth-check$/);
     expect(accepted.mock.calls[0]?.[1]).toMatchObject({
       method: 'GET',
       headers: { Authorization: 'Bearer k1' },
