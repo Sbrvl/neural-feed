@@ -14,6 +14,94 @@ async function open(context, id, path, width, height) {
   return page;
 }
 
+/* global chrome -- these callbacks run inside the extension's service worker. */
+async function setSession(worker, state) {
+  await worker.evaluate(async (value) => {
+    await chrome.storage.session.set({ state: value });
+  }, state);
+}
+
+async function onboarding(context, id, scheme) {
+  const page = await open(context, id, 'onboarding.html', 960, 720);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}/onboarding-${scheme}.png` });
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await page.getByText('You are set').waitFor();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}/onboarding-done-${scheme}.png` });
+  await page.close();
+}
+
+async function dashboard(context, id, scheme) {
+  const page = await open(context, id, 'dashboard.html', 1280, 800);
+  await page.getByRole('button', { name: 'Load sample history' }).waitFor();
+  if (scheme === 'light') await page.screenshot({ path: `${out}/dashboard-empty-${scheme}.png` });
+  await page.getByRole('button', { name: 'Load sample history' }).click();
+  await page.locator('.big-number').waitFor();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}/dashboard-${scheme}.png` });
+  await page.locator('#sessions').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}/dashboard-sessions-${scheme}.png` });
+  await page.keyboard.press('j');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}/dashboard-clip-${scheme}.png` });
+  await page.keyboard.press('Escape');
+  if (scheme === 'light') {
+    await page.locator('#data').scrollIntoViewIfNeeded();
+    await page.getByRole('button', { name: 'Delete everything' }).click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${out}/dashboard-delete-${scheme}.png` });
+    await page.keyboard.press('Escape');
+    const mobile = await open(context, id, 'dashboard.html', 390, 844);
+    await mobile.locator('.big-number').waitFor();
+    await mobile.waitForTimeout(600);
+    await mobile.screenshot({ path: `${out}/dashboard-mobile-${scheme}.png`, fullPage: true });
+    await mobile.close();
+  }
+  await page.close();
+}
+
+async function popup(context, id, worker, scheme) {
+  const page = await open(context, id, 'popup.html', 360, 600);
+  await page.getByText('vs your usual').waitFor();
+  await page.waitForTimeout(400);
+  await page.locator('main').screenshot({ path: `${out}/popup-${scheme}.png` });
+  await setSession(worker, {
+    status: 'recording',
+    sessionId: 'sample-session-5',
+    tabId: 1,
+    platform: 'tiktok',
+    startedAt: Date.now() - 187_000,
+    clipId: 'shot',
+    streamId: 'shot',
+    clipCount: 8,
+    error: null,
+  });
+  await page.reload();
+  await page.getByText('Recording').waitFor();
+  await page.waitForTimeout(400);
+  await page.locator('main').screenshot({ path: `${out}/popup-recording-${scheme}.png` });
+  await setSession(worker, {
+    status: 'idle',
+    lastSessionId: 'sample-session-5',
+    endReason: 'user',
+    error: {
+      message: 'Your server rejected the API key. Check it in Options.',
+      fix: 'openOptions',
+    },
+  });
+  await page.reload();
+  await page.getByRole('alert').waitFor();
+  await page.waitForTimeout(300);
+  await page.locator('main').screenshot({ path: `${out}/popup-error-${scheme}.png` });
+  await setSession(worker, { status: 'idle', lastSessionId: null, endReason: null, error: null });
+  await page.close();
+}
+
 async function shootScheme(scheme) {
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
@@ -23,48 +111,9 @@ async function shootScheme(scheme) {
   });
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   const id = new URL(worker.url()).host;
-
-  const dashboard = await open(context, id, 'dashboard.html', 1280, 800);
-  await dashboard.getByRole('button', { name: 'Load sample history' }).click();
-  await dashboard.getByText('vs your usual, last session').waitFor();
-  await dashboard.waitForTimeout(600);
-  await dashboard.screenshot({ path: `${out}/dashboard-${scheme}.png` });
-  await dashboard.locator('#sessions').scrollIntoViewIfNeeded();
-  await dashboard.keyboard.press('j');
-  await dashboard.waitForTimeout(400);
-  await dashboard.screenshot({ path: `${out}/dashboard-clip-${scheme}.png` });
-
-  const popup = await open(context, id, 'popup.html', 360, 600);
-  await popup.getByText('vs your usual').waitFor();
-  await popup.waitForTimeout(400);
-  await popup.locator('main').screenshot({ path: `${out}/popup-${scheme}.png` });
-
-  /* global chrome -- this callback runs inside the extension's service worker. */
-  await worker.evaluate(async (startedAt) => {
-    await chrome.storage.session.set({
-      state: {
-        status: 'recording',
-        sessionId: 'sample-session-5',
-        tabId: 1,
-        platform: 'tiktok',
-        startedAt,
-        clipId: 'shot',
-        streamId: 'shot',
-        clipCount: 8,
-        error: null,
-      },
-    });
-  }, Date.now() - 187_000);
-  await popup.reload();
-  await popup.getByText('Recording').waitFor();
-  await popup.waitForTimeout(400);
-  await popup.locator('main').screenshot({ path: `${out}/popup-recording-${scheme}.png` });
-
-  const onboarding = await open(context, id, 'onboarding.html', 960, 720);
-  await onboarding.getByRole('button', { name: 'Continue' }).click();
-  await onboarding.waitForTimeout(400);
-  await onboarding.screenshot({ path: `${out}/onboarding-${scheme}.png` });
-
+  await onboarding(context, id, scheme);
+  await dashboard(context, id, scheme);
+  await popup(context, id, worker, scheme);
   await context.close();
 }
 

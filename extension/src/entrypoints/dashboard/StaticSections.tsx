@@ -1,11 +1,29 @@
 import { useRef } from 'react';
 import type { ReactNode } from 'react';
+import { Notice } from '../../ui/Notice';
+import { ShortcutHint } from '../../ui/ShortcutHint';
 
-export function AboutModel() {
+/** Board: Aesop (an editorial column: lead paragraph, hairline rules, measured line length). */
+export function AboutModel({ collapsed }: { collapsed: boolean }) {
   return (
     <section id="about" className="section prose" aria-labelledby="about-title">
       <h2 id="about-title">About the model</h2>
-      <p>
+      {collapsed ? (
+        <details>
+          <summary>How the estimate works, and its limits</summary>
+          <AboutBody />
+        </details>
+      ) : (
+        <AboutBody />
+      )}
+    </section>
+  );
+}
+
+function AboutBody() {
+  return (
+    <div className="about-body">
+      <p className="about-lead">
         TRIBE v2, a research model from Meta, predicts the fMRI response of an average brain to a
         video from its images, sound and speech. NeuralFeed groups those predictions into the seven
         networks of the Schaefer 2018 atlas. Sensory share is the visual and motor networks&apos;
@@ -35,7 +53,7 @@ export function AboutModel() {
         H., King, J.-R. (2026). A foundation model of vision, audition, and language for in-silico
         neuroscience. arXiv:2605.04326.
       </p>
-    </section>
+    </div>
   );
 }
 
@@ -59,8 +77,8 @@ function ConfirmDialog({
         <button className="button" value="cancel" autoFocus>
           Cancel
         </button>
-        <button className="button button-primary" value="delete" onClick={onConfirm}>
-          Delete everything
+        <button className="button button-danger" value="delete" onClick={onConfirm}>
+          Delete {clipCount} {clipCount === 1 ? 'result' : 'results'}
         </button>
       </form>
     </dialog>
@@ -80,14 +98,10 @@ export function DataSection(props: {
         Results stay in this browser. Export them as JSON, or delete them all.
       </p>
       <div className="data-actions">
-        <button className="button" onClick={props.onExport} disabled={props.clipCount === 0}>
+        <button className="button" onClick={props.onExport}>
           Export JSON
         </button>
-        <button
-          className="button"
-          disabled={props.clipCount === 0}
-          onClick={() => dialog.current?.showModal()}
-        >
+        <button className="button button-danger" onClick={() => dialog.current?.showModal()}>
           Delete everything
         </button>
       </div>
@@ -101,8 +115,7 @@ export function EmptyState({ demo, onLoadSample }: { demo: boolean; onLoadSample
     <section id="overview" className="section empty" aria-labelledby="empty-title">
       <h2 id="empty-title">No sessions yet</h2>
       <p className="section-lead">
-        Open Instagram, TikTok or YouTube Shorts and press <kbd className="kbd">Alt</kbd>{' '}
-        <kbd className="kbd">Shift</kbd> <kbd className="kbd">R</kbd> to start a session.
+        Open Instagram, TikTok or YouTube Shorts and press <ShortcutHint /> to start a session.
       </p>
       {demo && (
         <button className="button button-primary" onClick={onLoadSample}>
@@ -129,12 +142,14 @@ export function LoadingState() {
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <section className="section" role="alert">
+    <section className="section">
       <h2>Your history could not be read</h2>
-      <p className="notice notice-error">{message}</p>
-      <button className="button" onClick={onRetry}>
-        Try again
-      </button>
+      <Notice ok={false}>
+        <p>{message}</p>
+        <button className="button" onClick={onRetry}>
+          Try again
+        </button>
+      </Notice>
     </section>
   );
 }
@@ -143,7 +158,7 @@ const SHORTCUTS: [ReactNode, string][] = [
   [<kbd className="kbd">j</kbd>, 'Next clip'],
   [<kbd className="kbd">k</kbd>, 'Previous clip'],
   [<kbd className="kbd">/</kbd>, 'Search sessions'],
-  [<kbd className="kbd">Esc</kbd>, 'Close the clip panel'],
+  [<kbd className="kbd">Esc</kbd>, 'Close a panel or dialog'],
   [<kbd className="kbd">?</kbd>, 'Show these shortcuts'],
 ];
 

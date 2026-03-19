@@ -128,10 +128,13 @@ export function createSessionController(deps: ControllerDeps) {
   async function stop(reason: StopReason, message?: string): Promise<SessionState> {
     const current = await recording();
     if (!current) return sessionState.getValue();
+    // A stop the user asked for ends the session cleanly; other stops keep the reason visible.
     const error: SessionError | null =
       reason === 'captureError'
         ? { message: message ?? 'Tab capture stopped unexpectedly.', fix: 'none' }
-        : current.error;
+        : reason === 'user'
+          ? null
+          : current.error;
     const next: SessionState = {
       status: 'idle',
       lastSessionId: current.sessionId,

@@ -24,6 +24,8 @@ export class ApiError extends Error {
 
 export interface ApiClient {
   info(): Promise<ServerInfo>;
+  /** Whether the server accepts this key (or needs none), without uploading anything. */
+  checkKey(): Promise<boolean>;
   analyze(clip: { clipId: string; video: Blob }): Promise<AnalysisResult>;
 }
 
@@ -49,14 +51,26 @@ export function createApiClient(options: ClientOptions): ApiClient {
   const doFetch = options.fetch ?? fetch.bind(globalThis);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit): Promise<T> {
-    let response: Response;
+  const auth: Record<string, string> = options.apiKey
+    ? { Authorization: `Bearer ${options.apiKey}` }
+    : {};
+
+  async function send(path: string, init: RequestInit): Promise<Response> {
     try {
-      response = await doFetch(base + path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      return await doFetch(base + path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (cause) {
-      const reason = cause instanceof Error ? cause.message : String(cause);
-      throw new ApiError('network', `Could not reach ${base}: ${reason}`);
+      const timedOut = cause instanceof DOMException && cause.name === 'TimeoutError';
+      throw new ApiError(
+        'network',
+        timedOut
+          ? `${base} did not answer within ${String(Math.round(timeoutMs / 1000))} s.`
+          : `No server answered at ${base}. Is it running?`,
+      );
     }
+  }
+
+  async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit): Promise<T> {
+    const response = await send(path, init);
     const body: unknown = await response.json().catch(() => undefined);
     if (!response.ok) throw httpError(response, body);
     const parsed = schema.safeParse(body);
@@ -71,13 +85,20 @@ export function createApiClient(options: ClientOptions): ApiClient {
 
   return {
     info: () => request('/v1/info', infoSchema, { method: 'GET' }),
+    checkKey: async () => {
+      // /v1/auth-check is not rate-limited, so checking a key never spends the analyze quota.
+      const response = await send('/v1/auth-check', { method: 'GET', headers: auth });
+      if (response.status === 204) return true;
+      if (response.status === 401 || response.status === 403) return false;
+      throw httpError(response, await response.json().catch(() => undefined));
+    },
     analyze: ({ clipId, video }) => {
       const form = new FormData();
       form.append('clip', video, `${clipId}.webm`);
       form.append('clip_id', clipId);
       return request('/v1/analyze', analysisResultSchema, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${options.apiKey}` },
+        headers: auth,
         body: form,
       });
     },
