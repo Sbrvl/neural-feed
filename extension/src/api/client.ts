@@ -86,10 +86,9 @@ export function createApiClient(options: ClientOptions): ApiClient {
   return {
     info: () => request('/v1/info', infoSchema, { method: 'GET' }),
     checkKey: async () => {
-      // The key is checked before the body, so an empty upload is refused as the wrong media
-      // type (415) when the key is fine, and as unauthorized (401) when it is not.
-      const response = await send('/v1/analyze', { method: 'POST', headers: auth });
-      if (response.status === 415) return true;
+      // /v1/auth-check is not rate-limited, so checking a key never spends the analyze quota.
+      const response = await send('/v1/auth-check', { method: 'GET', headers: auth });
+      if (response.status === 204) return true;
       if (response.status === 401 || response.status === 403) return false;
       throw httpError(response, await response.json().catch(() => undefined));
     },
