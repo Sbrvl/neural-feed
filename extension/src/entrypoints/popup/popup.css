@@ -17,12 +17,6 @@ body {
   height: 28px;
 }
 
-.wordmark {
-  font-size: var(--text-15);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.01em;
-}
-
 .chip {
   padding: 0 var(--space-2);
   border-radius: var(--radius-4);
@@ -45,7 +39,7 @@ body {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--recording) 35%, var(--border));
   border-radius: var(--radius-8);
   font-size: var(--text-13);
   font-weight: var(--weight-medium);
@@ -81,15 +75,20 @@ body {
   font-size: var(--text-15);
 }
 
+.headline-context {
+  color: var(--text-2);
+  font-size: var(--text-13);
+}
+
 .headline-calibrating {
-  font-size: var(--text-24);
+  font-size: var(--text-21);
   font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
 
-.headline-calibrating .mono {
+.headline-calibrating .count {
   color: var(--text-2);
-  font-size: var(--text-21);
   font-weight: var(--weight-regular);
 }
 
@@ -124,12 +123,6 @@ body {
   font-size: var(--text-12);
 }
 
-.popup-error {
-  display: grid;
-  gap: var(--space-2);
-  justify-items: start;
-}
-
 .popup-actions {
   display: grid;
   gap: var(--space-1);
@@ -138,11 +131,7 @@ body {
 .toggle {
   height: 40px;
   justify-content: space-between;
-}
-
-.shortcut {
-  display: inline-flex;
-  gap: 2px;
+  font-size: var(--text-15);
 }
 
 @keyframes enter {

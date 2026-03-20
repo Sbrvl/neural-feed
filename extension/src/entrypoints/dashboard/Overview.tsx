@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
 import type { Relative } from '../../baseline';
-import { median } from '../../baseline';
 import { networkDeltas } from '../../sessions';
-import { formatPercent, formatSigned } from '../../ui/format';
+import { PLATFORM_LABEL, formatDay, formatPercent, formatSigned } from '../../ui/format';
 import { describeSession } from '../../ui/sentence';
 import type { DashboardModel } from './model';
 import { TrendChart } from './TrendChart';
@@ -12,8 +11,8 @@ function BigNumber({ relative }: { relative: Relative }) {
     return (
       <p className="big-number big-number-calibrating">
         Calibrating{' '}
-        <span className="mono">
-          · {relative.clips} of {relative.needed}
+        <span className="count">
+          {relative.clips}/{relative.needed}
         </span>
       </p>
     );
@@ -21,7 +20,7 @@ function BigNumber({ relative }: { relative: Relative }) {
   return (
     <p className="big-number">
       {relative.state === 'ready' ? formatSigned(relative.relative) : '—'}
-      <span>vs your usual, last session</span>
+      <span>vs your usual</span>
     </p>
   );
 }
@@ -30,10 +29,14 @@ export function Overview({ model }: { model: DashboardModel }) {
   const latest = model.sessions[0];
   const relative: Relative = latest?.relative ?? { state: 'empty' };
   const deltas = latest ? networkDeltas(latest.clips, model.usual) : null;
-  const usualShare = median(model.usual.map((clip) => clip.result.sensory_share));
   return (
     <section id="overview" className="section" aria-labelledby="overview-title">
       <h2 id="overview-title">Overview</h2>
+      {latest && (
+        <p className="overview-context">
+          Last session · {PLATFORM_LABEL[latest.platform]} · {formatDay(latest.startedAt)}
+        </p>
+      )}
       <BigNumber relative={relative} />
       <p className="section-lead">{describeSession(relative, deltas)}</p>
       <div className="tiles">
@@ -47,15 +50,15 @@ export function Overview({ model }: { model: DashboardModel }) {
         </div>
         <div className="tile">
           <span>Your usual sensory share</span>
-          <strong className="mono">{model.usual.length ? formatPercent(usualShare) : '—'}</strong>
+          <strong className="mono">
+            {model.usualShare === null ? '—' : formatPercent(model.usualShare)}
+          </strong>
         </div>
       </div>
       <p className="caveat">Model estimate, not a measurement.</p>
     </section>
   );
 }
-
-const shortDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
 export function Trend({ model }: { model: DashboardModel }) {
   const points = useMemo(
@@ -64,7 +67,7 @@ export function Trend({ model }: { model: DashboardModel }) {
         .reverse()
         .flatMap((session) =>
           session.relative.state === 'ready'
-            ? [{ label: shortDate.format(session.startedAt), relative: session.relative.relative }]
+            ? [{ label: formatDay(session.startedAt), relative: session.relative.relative }]
             : [],
         ),
     [model],
