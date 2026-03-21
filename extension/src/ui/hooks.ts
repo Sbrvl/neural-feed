@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WxtStorageItem } from '@wxt-dev/storage';
-import { openDatabase } from '../db';
+import { openDatabase } from '../storage/db';
 import { sendMessage } from '../protocol';
 import { ResultsRepository } from '../results';
 import { resultsChangedAt, sessionState } from '../session';

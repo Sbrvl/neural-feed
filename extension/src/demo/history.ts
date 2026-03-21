@@ -1,5 +1,5 @@
 import type { Platform } from '../adapters';
-import type { StoredClip } from '../db';
+import type { StoredClip } from '../storage/db';
 import { demoResult } from './fixtures';
 
 const DAY_MS = 24 * 60 * 60_000;
