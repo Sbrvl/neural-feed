@@ -155,3 +155,23 @@ The extension drops tab capture and the lens. `service/` stays as a documented, 
 
 ## D32. Nudges ask, never scold
 Nudges are opt-in, come at most once per 15 minutes, have no modal, and use copy like "20 minutes so far. Keep going?". (Product and science reviews.)
+
+## D33. Scope: the whole browser day, not only feeds
+The owner wants to see whether their day was effortful or passive across everything they read. Every attended second goes to one mode (Create, Deep read, Learn, Scroll, Watch, Communicate, Other). The headline becomes **Active share**: creating, deep reading and learning. *Wording:* behaviour only ("active", "deep reading"), never a brain or cognitive claim (D31).
+
+## D34. Only counts and categories at rest
+For non-feed sites the store keeps the registrable domain, category, mode durations, word-count bucket and topic. Keystrokes are counted, never captured, and password fields are ignored. Banking, health and adult sites are excluded by default, and any domain can be excluded.
+
+## D35. Two tracking scopes
+"Feeds only" uses per-platform permissions. "Whole browser" adds optional `https://*/*`. The user chooses at onboarding and can change it later. *Why:* broad host access deserves an explicit, separate choice.
+
+## D36. Desktop companion with Tauri 2
+An optional macOS menu-bar app records the frontmost app's category, never titles or screen contents. It feeds the same store through native messaging. *Why:* "content you read on your computer" includes PDFs, e-books and IDEs. *Alternative rejected:* a pure Swift app (macOS-only forever, and no code shared with the Rust tooling).
+
+## D37. UI technology
+- Radix UI primitives for accessibility.
+- Motion for interactions.
+- Hand-built SVG charts on `d3-scale` and `d3-shape`, replacing Chart.js, which limits the typographic control the design boards ask for.
+
+## D38. Reading detection with Mozilla Readability
+Readability's main-content extraction gives word counts and tells articles apart from app pages. It runs in the content script, and the extracted text is dropped once measured.
