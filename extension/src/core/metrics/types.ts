@@ -1,23 +1,29 @@
 import type { DailyRollup } from '../domain';
 
-export const METRIC_IDS = [
-  'feed_time',
+/** The five headline numbers (D19, amended by D33). */
+export const HEADLINE_METRIC_IDS = [
+  'active_share',
+  'focus_blocks',
+  'switches_per_hour',
   'chosen_for_you',
-  'quick_skips',
-  'longest_session',
   'after_bedtime',
 ] as const;
+
+/** Numbers shown in the Feeds drill-down. */
+export const FEED_METRIC_IDS = ['feed_time', 'quick_skips', 'longest_feed_session'] as const;
+
+export const METRIC_IDS = [...HEADLINE_METRIC_IDS, ...FEED_METRIC_IDS] as const;
 export type MetricId = (typeof METRIC_IDS)[number];
 
-/** `ms` is a duration; `share` is a fraction from 0 to 1. */
-export type MetricUnit = 'ms' | 'share';
+/** `ms` is a duration, `share` a fraction from 0 to 1, `count` a whole number, `per_hour` a rate. */
+export type MetricUnit = 'ms' | 'share' | 'count' | 'per_hour';
 
-/** The rollups for a window (a day, a week), any platforms. Metrics see nothing else. */
+/** The rollups for a window (a day, a week), any scopes. Metrics see nothing else. */
 export interface MetricInput {
   rollups: readonly DailyRollup[];
 }
 
-/** One of the five headline numbers (D19), computed by a pure function at SCORING_VERSION. */
+/** One number, computed by a pure function at SCORING_VERSION. */
 export interface Metric {
   id: MetricId;
   unit: MetricUnit;

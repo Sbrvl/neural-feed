@@ -7,7 +7,8 @@ export const TICK_MS = 250;
 export const IDLE_AFTER_MS = 60_000;
 
 export interface AttentionTrackerDeps {
-  adapter: PlatformAdapter;
+  /** The platform's adapter, or null on any other site: then only page activity is reported. */
+  adapter: PlatformAdapter | null;
   /** The page's document; the tracker owns every observer and listener on it. */
   document: Document;
   /** Receives events in order; the batcher sends them to the background (D28). */
@@ -19,10 +20,12 @@ export interface AttentionTrackerDeps {
 }
 
 /**
- * Content-side attention tracking on one page. Every attended tick goes to exactly one focal
- * item, so the sum of dwell never exceeds attended wall-clock time. Emits `item` when an item
- * first comes into focus, `impression` when a focal visit of at least MIN_IMPRESSION_MS ends,
- * `expand` when its item opens, and `page` when the tab's state changes.
+ * Content-side attention tracking on one page. Every attended tick goes to exactly one mode and,
+ * on feed pages, one focal item, so neither sum exceeds attended wall-clock time (D21, D33).
+ * Emits `activity` with mode time, keystroke counts and word counts on every site; on feed
+ * pages also `item` when an item first comes into focus, `impression` when a focal visit of at
+ * least MIN_IMPRESSION_MS ends, `expand` when its item opens, and `page` when the tab's state
+ * changes.
  */
 export interface AttentionTracker {
   /** Starts observing; calling it twice does nothing. */
