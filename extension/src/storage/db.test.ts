@@ -52,6 +52,7 @@ const impression: Impression = {
   itemKey: 'reddit:t3_abc',
   sessionId: 'session-1',
   platform: 'reddit',
+  source: 'suggested',
   day: '2026-12-19',
   startedAt: 1_700_000_000_000,
   endedAt: 1_700_000_004_000,
@@ -67,6 +68,7 @@ const session: Session = {
   endedAt: 1_700_000_004_000,
   attendedMs: 4_000,
   impressions: 1,
+  fastPasses: 0,
 };
 
 const rollup = (scope: DailyRollup['scope']): DailyRollup => ({
@@ -75,6 +77,7 @@ const rollup = (scope: DailyRollup['scope']): DailyRollup => ({
   scoringVersion: '3.0.0',
   attendedMs: 4_000,
   impressions: 1,
+  itemsSeen: 1,
   dwellHistogram: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
   msBySource: { followed: 0, suggested: 4_000, sponsored: 0, searched: 0, unknown: 0 },
   msByTopic: { science: 4_000 },
@@ -105,15 +108,7 @@ const visit: Visit = {
   day: '2026-12-19',
   startedAt: 1_700_000_000_000,
   endedAt: 1_700_000_060_000,
-  msByMode: {
-    create: 0,
-    deep_read: 0,
-    learn: 60_000,
-    scroll: 0,
-    watch: 0,
-    communicate: 0,
-    other: 0,
-  },
+  segments: [{ mode: 'learn', startedAt: 1_700_000_000_000, endedAt: 1_700_000_060_000 }],
   source: 'browser',
 };
 
