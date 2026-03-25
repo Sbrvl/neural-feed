@@ -74,6 +74,38 @@ flowchart TB
 
 **Hardening.** Constant-time key comparison; CORS limited to configured extension origins (CORS is not authentication); ffmpeg with `-nostdin -protocol_whitelist file`, timeouts and a per-request temporary directory deleted in `finally`; generic 500 bodies with a request id; structured JSON logs that never include clip content; API docs disabled unless `DEBUG`.
 
+## NeuralFeed 3 contracts
+
+NeuralFeed 3 (see `docs/superpowers/specs/2026-12-19-attention-diet-design.md`, section 14 for the whole-browser amendment, and D17 to D38 in `docs/decisions.md`) is built in parallel pull requests against these contracts. It covers the whole browser day: feeds in depth on six platforms, and modes and categories on every other site. The v2 lens keeps working beside these contracts until its removal.
+
+| Module | Owns | May import |
+|---|---|---|
+| `src/core/` | `domain.ts` (zod schemas and types for items, impressions, sessions, visits, daily rollups, content events and desktop app events), `hosts.ts` (platform origins, registrable domains), `time.ts` (day keys and `dayStart` with the 04:00 rollover), `taxonomy.ts` (24 topics), `metrics/types.ts` (the five headline numbers and the Feeds drill-down) | `zod` and itself |
+| `src/adapters/` | `PlatformAdapter`: reads one feed platform's DOM. No timers, observers or page changes. | `core` |
+| `src/tracking/` | `AttentionTracker`: the content-side timers and observers that drive an adapter (none on other sites) and emit `ContentEvent`s | `core`, `adapters` |
+| `src/storage/` | `db.ts`: IndexedDB version 2 (`items`, `impressions`, `sessions`, `visits`, `daily`, plus the v2 `clips` and `uploads`) | `core` |
+| `src/background/` | `ingest`: `validateBatch` checks each batch before anything is stored | everything but `entrypoints` |
+
+**`core` is pure (D27).** It runs without a browser: ESLint forbids browser, storage and UI imports and globals in `src/core/**`, and `pnpm typecheck` also compiles it against `tsconfig.core.json`, which has the ECMAScript library only. Every exported function in it has tests, with fast-check properties where there is an invariant.
+
+**Data flow.** The content script's tracker emits `activity` events (ordered mode segments, keystroke and word counts, and a text sample on long-form pages) on every tracked site, and `item`, `impression` and `page` events on feeds. Every event and batch has an id made in the page, so retries are stored once. The batcher sends them as one `ingest` message (at most 50 events, every 5 s and on hide). The desktop companion sends `DesktopAppEvent`s over native messaging.
+
+**Ingest.** `validateBatch` parses the batch with `BatchSchema`, then checks it against the sending page and the background clock:
+- a platform batch must come from one of that platform's hosts;
+- every activity domain must equal the page's registrable domain;
+- no event may be ahead of the clock (more than 5 minutes) or older than the 30-day retention.
+
+Ingest stores only the parsed output, never the raw message. Sensitive categories (banking, health, adult) are dropped before storage unless the user opts in. Item and long-form text is classified in memory and dropped.
+
+**Days and rollups.** Times are wall-clock `Date.now()` at the event; `performance.now()` only measures durations. A day runs from 04:00 to 04:00 local time (`dayKey`), and the background splits sessions and visits at `dayStart` so each belongs to one day. Rollups hold sums, histograms and lists per `[day, scope]`, where a scope is one of the six platforms, `web` or `desktop`. Each is stamped with `SCORING_VERSION`. The current day's rollup is recomputed from raw data and closed days are frozen. Raw visits keep ordered mode segments, so switches and focus blocks can be rebuilt from 30 days of raw data after a scoring change. Metrics read rollups only.
+
+**Rules that hold across modules.**
+- Only counts and categories are stored for other sites (D34): a registrable domain, never a URL, path, title, text or keystroke.
+- Post text never reaches storage (D22): `ExtractedItem.text`, `ItemSeen.text` and `PageActivityEvent.textSample` are transient, and stored records have no text field.
+- Rollups store creators as `hashHandle(platform, handle)`, never as raw handles.
+- Every attended tick belongs to one mode and, on feeds, one focal item, so neither sum exceeds attended time (D21, D33).
+- Every focal visit is reported. Those under 1 s are fast passes: they count as items seen and quick skips, but get no impression record.
+
 ## Decisions and trade-offs
 
 Each decision, the alternatives and the reasoning are in [decisions.md](decisions.md). The most consequential:

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { StoredClip } from '../../db';
+import type { StoredClip } from '../../storage/db';
 import { sampleHistory } from '../../demo/history';
 import { resultsChangedAt } from '../../session';
 import { modeSetting } from '../../settings';
