@@ -202,3 +202,25 @@ Feed time, quick skips and longest feed session move into the Feeds drill-down.
 - Mozilla Readability, for main-content and word counts, run in the content script with the result dropped after measuring.
 - Astro, for the landing site.
 - Tauri 2 and Rust, for the companion.
+
+
+## 15. Amendment 2026-12-19: focus tools (block sites, hide recommendations)
+
+The owner wants NeuralFeed to help people be more present, not only show them how they spend time. Every focus tool is opt-in and set by the user.
+
+- **Site rules:** for any registrable domain, the user picks one of:
+  - **Block:** always.
+  - **Limit:** a daily budget in minutes, counted from the same attended time the tracker measures.
+  - **Schedule:** blocked during focus hours, for example weekdays 09:00–12:00.
+
+  A blocked navigation goes to an extension page through `declarativeNetRequest` dynamic rules, so the page never loads. The block page is calm, never shaming: it names the rule, shows a short pause, and offers "Open for 5 minutes" and "Close tab". Overrides are counted and shown in the week view.
+- **Hide recommendations:** per-platform switches inject CSS that hides algorithmic surfaces. Hiding is done with `scripting.insertCSS` and `registerContentScripts` CSS, so no page script runs.
+  - **YouTube:** home feed, Shorts shelf and tab, related videos, end screens.
+  - **Instagram:** Reels and Explore.
+  - **TikTok:** For You, redirected to Following.
+  - **X:** the For You tab (Following is opened by default), trends, and who to follow.
+  - **Reddit:** Popular and home recommendations.
+  - **LinkedIn:** no in-page hiding (D25). Only site rules apply, for example a schedule or a limit on `/feed`, through a redirect to the block page.
+- **Focus session:** a one-tap "Focus for 25/50/90 min" from the popup. It applies the user's chosen block list until it ends, then reports how the time was spent.
+- **Effect reporting:** when a rule or hide switch is turned on, the readout compares the following two weeks with the two weeks before. For example: "Since hiding Shorts, scrolling on YouTube fell 40%." It reports behaviour only.
+- **Permissions:** `declarativeNetRequestWithHostAccess`, which acts only on hosts the user has granted.
