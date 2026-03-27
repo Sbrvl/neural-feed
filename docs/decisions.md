@@ -181,3 +181,12 @@ A focus block is 25 min or more of creating, deep reading or learning, with gaps
 
 ## D40. Focus tools: block, limit, schedule, hide recommendations
 This reverses the earlier non-goal "blocking sites" at the owner's request. Blocking uses `declarativeNetRequest` redirects to a calm block page with a short pause and a 5-minute override. Recommendations are hidden with injected CSS, per platform. On LinkedIn there are only site rules and no in-page hiding (D25). *Why:* being more present needs a lever, not only a mirror. Research on brief-pause friction (one sec, PNAS 2023) supports a pause over a hard wall.
+
+## D41. Feature blocks
+Users can switch off single features (Instagram Reels, YouTube Shorts, TikTok For You and others) without blocking the site. URL redirects through `declarativeNetRequest` and CSS-hidden entry points. LinkedIn gets URL-level blocks only.
+
+## D42. Reminders
+Users set three kinds: time, interval (attended screen time) and behaviour (time in a mode, or opening a site). At most one every 10 minutes, one line, behavioural copy. Delivered by Chrome notification, or the in-page card where allowed.
+
+## D43. Always on
+Tracking starts once enabled and never needs a timer. Outside Chrome, the desktop companion covers the gap: it starts at login by default and syncs on reconnect. *Limit:* a browser extension cannot run while Chrome is closed; the companion is the honest way to cover that time.
