@@ -44,6 +44,7 @@ Record what you saw in the platform's row of the PR or issue that asked for the 
 | `youtube.com/feed/subscriptions` | Every item `followed`. |
 | `youtube.com/results?search_query=…` | Results `searched`, ads `sponsored`. |
 | `youtube.com/shorts/…` | The Short on screen is identified, `short_video`, `suggested`, with `mediaMs` once it plays. Shorts further down may be `unidentified` until they load. |
+| `m.youtube.com/` (mobile layout, from references) | Videos identified with author and length, ads `sponsored`. |
 | `youtube.com/watch?v=…` | One item, the video, `long_video` (or `live`), `unknown` source, author set. Opening the description sets `expanded`. |
 
 ### TikTok
@@ -93,6 +94,7 @@ Built from public references, not yet verified live: the ad marker
 | `reddit.com/r/popular/` | Everything `suggested` except ads. |
 | A community you joined, `reddit.com/r/…/` | `followed`. One you haven't joined: `unknown`. |
 | `reddit.com/search/?q=…` | Results `searched`. |
+| `old.reddit.com/` | Posts identified from `data-fullname`, `followed`; promoted posts `sponsored`. |
 
 Built from public references, not yet verified live: the `recommendation-source` and
 `subscribed` attributes, the search result unit and the video player's shadow root.
