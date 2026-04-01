@@ -45,6 +45,7 @@ describe('x feed adapter', () => {
   });
 
   it('reads the home tab from the page: For you is suggested, Following is followed', () => {
+    document.documentElement.lang = 'en';
     document.body.innerHTML = home;
     const source = () => x.surfaceSource(new URL(`${SITE}/home`));
     expect(source()).toBe('suggested');
@@ -54,6 +55,27 @@ describe('x feed adapter', () => {
     expect(source()).toBe('unknown');
     expect(x.surfaceSource(new URL(`${SITE}/search?q=a`))).toBe('searched');
     expect(x.surfaceSource(new URL(`${SITE}/a/status/1`))).toBe('unknown');
+  });
+
+  it('reads the tab by its link or its text, not its position', () => {
+    const post =
+      '<article data-testid="tweet"><a href="/a/status/1"><time>now</time></a></article>';
+    const source = (lang: string, tab: string) => {
+      const doc = pageAt(
+        `${SITE}/home`,
+        `<html lang="${lang}"><body><div data-testid="primaryColumn"><div role="tablist">${tab}</div>${post}</div></body></html>`,
+      );
+      return x.extract(x.items(doc)[0] as Element)?.source;
+    };
+    const tab = (href: string, text: string) =>
+      `<a role="tab" aria-selected="false" href="/home">Other</a><a role="tab" aria-selected="true" href="${href}">${text}</a>`;
+    expect(source('en', tab('/home', 'Following'))).toBe('followed');
+    expect(source('en', tab('/home', 'For you'))).toBe('suggested');
+    expect(source('en', tab('/i/lists/123', 'Makers'))).toBe('followed');
+    expect(source('fr', tab('/home', 'Pour vous'))).toBe('suggested');
+    expect(source('fr', tab('/home', 'Abonnements'))).toBe('followed');
+    expect(source('ja', tab('/home', 'おすすめ'))).toBe('unknown');
+    expect(source('en', tab('/home', 'Bookmarks'))).toBe('unknown');
   });
 
   it('reads home posts: video, ads, photos, link cards, and skips who-to-follow cells', () => {
@@ -76,6 +98,11 @@ describe('x feed adapter', () => {
         text: 'Deploy in one click.',
       },
       expect.objectContaining({
+        key: 'x:1800000000000000005',
+        source: 'sponsored',
+        author: '@SyntheticShoes',
+      }),
+      expect.objectContaining({
         key: 'x:1800000000000000003',
         format: 'carousel',
         source: 'suggested',
@@ -94,6 +121,7 @@ describe('x feed adapter', () => {
     selectTab(doc, 1);
     expect(items.map((el) => x.extract(el)?.source)).toEqual([
       'followed',
+      'sponsored',
       'sponsored',
       'followed',
       'followed',

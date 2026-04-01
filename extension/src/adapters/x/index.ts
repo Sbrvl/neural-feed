@@ -12,6 +12,7 @@ import {
   videoFormat,
   videoMs,
 } from '../dom';
+import { labelsFor } from '../labels';
 
 const FEED_PAGES = /^\/(?:home|search|[\w]+\/status\/\d+)\/?$/;
 const POST = 'article[data-testid="tweet"]';
@@ -46,24 +47,30 @@ function format(el: Element, mediaMs: number | undefined): Format {
 
 /**
  * Ads sit inside a placementTracking wrapper. The same test id also wraps video players inside
- * ordinary posts, so only an ancestor counts.
+ * ordinary posts, so only an ancestor counts. Backed up by the Ad label X prints in the post's
+ * header row, read in the page's language and never in the post text.
  */
 function isAd(el: Element): boolean {
-  return (
-    el.closest('[data-testid="placementTracking"]') !== null ||
-    hasLabel(el, ['Ad', 'Promoted'], POST_TEXT)
-  );
+  if (el.closest('[data-testid="placementTracking"]') !== null) return true;
+  const labels = labelsFor(el);
+  const header = el.querySelector('[data-testid="User-Name"]')?.parentElement?.parentElement;
+  return labels !== null && header != null && hasLabel(header, labels.sponsored, POST_TEXT);
 }
 
 /**
- * Home keeps one URL for every tab. The first tab is For you; the others (Following, pinned
- * lists) show accounts the user picked. Position, not the label, so any language works.
+ * Home keeps one URL for every tab, so the selected tab says who chose the posts: For you is
+ * suggested; Following and pinned lists (links to /i/lists/) hold accounts the user picked.
+ * The tab is read by its link, then its text in the page's language; otherwise `unknown`.
  */
 function homeTabSource(doc: Document): Source {
-  const tabs = Array.from(doc.querySelectorAll('[data-testid="primaryColumn"] [role="tab"]'));
-  const selected = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
-  if (selected === -1) return 'unknown';
-  return selected === 0 ? 'suggested' : 'followed';
+  const tab = doc.querySelector('[data-testid="primaryColumn"] [role="tab"][aria-selected="true"]');
+  if (!tab) return 'unknown';
+  if (tab.getAttribute('href')?.startsWith('/i/lists/')) return 'followed';
+  const labels = labelsFor(tab);
+  const text = tab.textContent.trim();
+  if (labels?.forYou.includes(text)) return 'suggested';
+  if (labels?.following.includes(text)) return 'followed';
+  return 'unknown';
 }
 
 function sourceIn(doc: Document, url: URL): Source {
@@ -77,6 +84,7 @@ export const xAdapter: PlatformAdapter = {
   platform: 'x',
   origins: PLATFORM_ORIGINS.x,
   isFeedPage: (url) => platformForHost(url.hostname) === 'x' && FEED_PAGES.test(url.pathname),
+  // The tracker asks about the page it runs in; extract reads each item's own document.
   surfaceSource: (url) => sourceIn(document, url),
   items: (root) => outermost(root.querySelectorAll(POST), POST),
   extract(el) {
