@@ -38,11 +38,11 @@ export interface FocusBlock {
  * Sorts segments by start and trims each to begin where the one before ends, so the timeline
  * never counts the same instant twice. Segments left empty are dropped.
  */
-export function normaliseTimeline(segments: readonly TimelineSegment[]): TimelineSegment[] {
+export function normaliseTimeline<T extends TimelineSegment>(segments: readonly T[]): T[] {
   const sorted = [...segments].sort(
     (a, b) => a.startedAt - b.startedAt || a.endedAt - b.endedAt || a.site.localeCompare(b.site),
   );
-  const timeline: TimelineSegment[] = [];
+  const timeline: T[] = [];
   let lastEnd = -Infinity;
   for (const segment of sorted) {
     if (segment.attendedMs <= 0 || segment.endedAt <= lastEnd) continue;
