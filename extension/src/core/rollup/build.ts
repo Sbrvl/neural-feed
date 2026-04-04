@@ -1,24 +1,22 @@
 import {
   dwellBucket,
   hashHandle,
-  MODES,
+  PLATFORMS,
   QUICK_SKIP_MS,
   SCOPES,
-  type Category,
   type DailyRollup,
   type DesktopAppEvent,
   type FeedItem,
   type Impression,
   type ItemKey,
-  type Mode,
   type Platform,
   type Scope,
   type Session,
   type Visit,
 } from '../domain';
+import { PLATFORM_ORIGINS, registrableDomain } from '../hosts';
 import { UNCLASSIFIED } from '../taxonomy';
-import { dayKey, type DayKey } from '../time';
-import { apportion } from './apportion';
+import { addDays, dayKey, dayStart, type DayKey } from '../time';
 import { assertMinuteOfDay, isAfterBedtime, localSlices, ROLLOVER_MINUTE } from './clock';
 import { capCreators, emptyRollup } from './merge';
 import {
@@ -38,69 +36,52 @@ export interface RollupSettings {
 /** Everything recorded for one feed day. Records of other days are ignored. */
 export interface DayRecords {
   impressions: readonly Impression[];
-  /**
-   * The items behind those impressions. An impression whose item is missing counts as source
-   * `unknown`, `unclassified`, with no format or creator.
-   */
+  /** The items behind those impressions, for topic, format and creator. */
   items: ReadonlyMap<ItemKey, FeedItem>;
+  /** Sessions, for their lengths and fast passes. */
   sessions: readonly Session[];
-  /** Browser visits and desktop visits (see visitFromAppEvent). */
+  /** Browser visits and desktop visits (see visitsFromAppEvent). */
   visits: readonly Visit[];
 }
 
-const PLATFORM_DOMAINS: Readonly<Record<string, Platform>> = {
-  'youtube.com': 'youtube',
-  'tiktok.com': 'tiktok',
-  'instagram.com': 'instagram',
-  'linkedin.com': 'linkedin',
-  'x.com': 'x',
-  'twitter.com': 'x',
-  'reddit.com': 'reddit',
-};
+/** Each platform's registrable domains, from its feed origins. */
+const PLATFORM_BY_DOMAIN = new Map<string, Platform>(
+  PLATFORMS.flatMap((platform) =>
+    PLATFORM_ORIGINS[platform].flatMap((origin) => {
+      const domain = registrableDomain(origin.replace(/^https:\/\//, '').replace(/\/\*$/, ''));
+      return domain === null ? [] : [[domain, platform] as const];
+    }),
+  ),
+);
 
 /** The rollup scope for a registrable domain: its feed platform, or `web`. */
 export function scopeForDomain(domain: string): Scope {
-  return PLATFORM_DOMAINS[domain] ?? 'web';
+  return PLATFORM_BY_DOMAIN.get(domain) ?? 'web';
 }
 
 /**
- * The mode a desktop app's time goes to, by its category (D36): an IDE or editor is creating, a
- * PDF reader or e-book app is deep reading, chat is communicating. The companion sees only which
- * app is in front, so this is a default per category, not a measurement.
+ * The stored visits for a desktop app interval, split at each 04:00 rollover so every visit
+ * belongs to one day. The first keeps the event's id; later parts add `~1`, `~2`...
  */
-export const DESKTOP_MODE_BY_CATEGORY: Readonly<Record<Category, Mode>> = {
-  social: 'scroll',
-  news: 'other',
-  longform: 'deep_read',
-  reference: 'learn',
-  learning: 'learn',
-  video: 'watch',
-  work: 'create',
-  communication: 'communicate',
-  ai: 'other',
-  shopping: 'other',
-  entertainment: 'other',
-  other: 'other',
-};
-
-/** A full mode record with every mode at zero but the ones given. */
-export function modeRecord(ms: Partial<Record<Mode, number>> = {}): Record<Mode, number> {
-  return Object.fromEntries(MODES.map((mode) => [mode, ms[mode] ?? 0])) as Record<Mode, number>;
-}
-
-/** The stored visit for a desktop app interval; the whole interval goes to the category's mode. */
-export function visitFromAppEvent(event: DesktopAppEvent, id: string, timeZone: string): Visit {
-  return {
-    id,
-    category: event.appCategory,
-    day: dayKey(event.startedAt, timeZone),
-    startedAt: event.startedAt,
-    endedAt: event.endedAt,
-    msByMode: modeRecord({
-      [DESKTOP_MODE_BY_CATEGORY[event.appCategory]]: event.endedAt - event.startedAt,
-    }),
-    source: 'desktop',
-  };
+export function visitsFromAppEvent(event: DesktopAppEvent, timeZone: string): Visit[] {
+  const visits: Visit[] = [];
+  let startedAt = event.startedAt;
+  while (startedAt < event.endedAt) {
+    const day = dayKey(startedAt, timeZone);
+    const endedAt = Math.min(event.endedAt, dayStart(addDays(day, 1), timeZone));
+    const part = visits.length;
+    visits.push({
+      id: part === 0 ? event.id : `${event.id.slice(0, 60)}~${part}`,
+      category: event.appCategory,
+      day,
+      startedAt,
+      endedAt,
+      segments: [{ mode: event.mode, startedAt, endedAt }],
+      source: 'desktop',
+    });
+    startedAt = endedAt;
+  }
+  return visits;
 }
 
 interface Interval {
@@ -108,7 +89,7 @@ interface Interval {
   endedAt: number;
 }
 
-/** Parts of `interval` not covered by `cover` (sorted by start, may overlap). */
+/** Parts of `interval` not covered by `cover` (sorted by start; may overlap). */
 function subtract(interval: Interval, cover: readonly Interval[]): Interval[] {
   const parts: Interval[] = [];
   let at = interval.startedAt;
@@ -122,72 +103,97 @@ function subtract(interval: Interval, cover: readonly Interval[]): Interval[] {
   return parts;
 }
 
-/** The mode with the most time; ties go to the earlier mode in MODES. */
-function dominantMode(msByMode: Readonly<Record<Mode, number>>): Mode {
-  return MODES.reduce((best, mode) => (msByMode[mode] > msByMode[best] ? mode : best));
-}
-
-interface Piece extends Interval {
-  scope: Scope;
-  site: string;
-  category: Category;
-  msByMode: Record<Mode, number>;
+interface Piece extends TimelineSegment {
+  category: Visit['category'];
 }
 
 /**
- * Turns visits into non-overlapping pieces. Desktop time is trimmed wherever a browser visit
- * covers it, because the browser reports that time in more detail; a trimmed desktop visit keeps
- * the share of its attended time that matches the share of its interval left.
+ * Every attended mode segment of the day as a timeline piece. Desktop segments are trimmed where
+ * the browser reports attended time, because the browser knows that time in more detail.
  */
 function piecesOf(visits: readonly Visit[]): Piece[] {
   const browser = visits
     .filter((visit) => visit.source === 'browser')
+    .flatMap((visit) => visit.segments)
     .sort((a, b) => a.startedAt - b.startedAt);
-  const pieces: Piece[] = [];
-  for (const visit of visits) {
+  return visits.flatMap((visit) => {
     const site = visit.domain ?? `app:${visit.category}`;
     const scope = visit.domain === undefined ? 'desktop' : scopeForDomain(visit.domain);
-    const base = { scope, site, category: visit.category };
-    if (visit.source === 'browser') {
-      pieces.push({
-        ...base,
-        startedAt: visit.startedAt,
-        endedAt: visit.endedAt,
-        msByMode: modeRecord(visit.msByMode),
-      });
-      continue;
-    }
-    const wall = visit.endedAt - visit.startedAt;
-    const parts = subtract(visit, browser);
-    const kept = parts.reduce((sum, part) => sum + part.endedAt - part.startedAt, 0);
-    const modeMs = MODES.map((mode) => visit.msByMode[mode]);
-    const attended = modeMs.reduce((sum, ms) => sum + ms, 0);
-    const keptAttended = wall > 0 ? Math.round((attended * kept) / wall) : 0;
-    const perPart = apportion(
-      keptAttended,
-      parts.map((part) => part.endedAt - part.startedAt),
+    return visit.segments.flatMap((segment) =>
+      (visit.source === 'browser' ? [segment] : subtract(segment, browser)).map((part) => ({
+        scope,
+        site,
+        category: visit.category,
+        mode: segment.mode,
+        startedAt: part.startedAt,
+        endedAt: part.endedAt,
+        attendedMs: part.endedAt - part.startedAt,
+      })),
     );
-    parts.forEach((part, index) => {
-      const split = apportion(perPart[index] ?? 0, modeMs);
-      const msByMode = modeRecord(
-        Object.fromEntries(MODES.map((mode, at) => [mode, split[at] ?? 0])),
-      );
-      pieces.push({ ...base, ...part, msByMode });
-    });
-  }
-  return pieces;
+  });
 }
 
 const bump = (values: number[], index: number, by: number) => {
   values[index] = (values[index] ?? 0) + by;
 };
 
+/** Mode time, category, hours and after-bedtime time for each piece. */
+function foldVisits(
+  pieces: readonly Piece[],
+  rollupFor: (scope: Scope) => DailyRollup,
+  settings: RollupSettings,
+) {
+  const cuts = [settings.bedtimeMinute, ROLLOVER_MINUTE];
+  for (const piece of pieces) {
+    const rollup = rollupFor(piece.scope);
+    rollup.attendedMs += piece.attendedMs;
+    rollup.msByMode[piece.mode] += piece.attendedMs;
+    rollup.msByCategory[piece.category] =
+      (rollup.msByCategory[piece.category] ?? 0) + piece.attendedMs;
+    for (const slice of localSlices(piece.startedAt, piece.endedAt, settings.timeZone, cuts)) {
+      bump(rollup.msByHour, slice.hour, slice.ms);
+      if (isAfterBedtime(slice.minute, settings.bedtimeMinute)) rollup.afterBedtimeMs += slice.ms;
+    }
+  }
+}
+
+/** Items seen, dwell, sources, topics, formats and creators from impressions. */
+function foldImpressions(
+  impressions: readonly Impression[],
+  items: ReadonlyMap<ItemKey, FeedItem>,
+  rollupFor: (scope: Scope) => DailyRollup,
+) {
+  const creators = new Map<Platform, Record<string, number>>();
+  for (const impression of impressions) {
+    const rollup = rollupFor(impression.platform);
+    const item = items.get(impression.itemKey);
+    const ms = impression.attendedMs;
+    rollup.impressions += 1;
+    rollup.itemsSeen += 1;
+    bump(rollup.dwellHistogram, dwellBucket(ms), 1);
+    if (ms < QUICK_SKIP_MS) rollup.quickSkips += 1;
+    rollup.msBySource[impression.source] += ms;
+    const topic = item?.topic ?? UNCLASSIFIED;
+    rollup.msByTopic[topic] = (rollup.msByTopic[topic] ?? 0) + ms;
+    if (item === undefined) continue;
+    rollup.msByFormat[item.format] = (rollup.msByFormat[item.format] ?? 0) + ms;
+    if (item.author === undefined) continue;
+    const byCreator = creators.get(impression.platform) ?? {};
+    const key = hashHandle(impression.platform, item.author);
+    byCreator[key] = (byCreator[key] ?? 0) + ms;
+    creators.set(impression.platform, byCreator);
+  }
+  for (const [platform, byCreator] of creators)
+    rollupFor(platform).creatorMs = capCreators(byCreator);
+}
+
 /**
  * Folds one feed day's raw records into a rollup per scope that has any data, in SCOPES order.
- * Attended time comes from visits, split into local hours and the after-bedtime window
- * (bedtime to the 04:00 rollover, by the local clock, so DST changes are safe). Feed fields come
- * from impressions and sessions. Switches and focus blocks come from the day's timeline across
- * every scope.
+ * Attended time comes from visits' mode segments, cut into local hours and the after-bedtime
+ * window (bedtime to the 04:00 rollover, on the local clock, so DST changes are safe). Feed
+ * fields come from impressions, with sessions adding their lengths and fast passes. Switches and
+ * focus blocks come from the day's timeline across every scope. Deterministic, so the current
+ * day can be rebuilt from raw data at any time.
  */
 export function buildDailyRollups(
   day: DayKey,
@@ -204,63 +210,20 @@ export function buildDailyRollups(
     }
     return rollup;
   };
+  const onDay = <T extends { day: DayKey }>(records: readonly T[]) =>
+    records.filter((record) => record.day === day);
 
-  const segments: TimelineSegment[] = [];
-  const cuts = [settings.bedtimeMinute, ROLLOVER_MINUTE];
-  for (const piece of piecesOf(records.visits.filter((visit) => visit.day === day))) {
-    const attended = MODES.reduce((sum, mode) => sum + piece.msByMode[mode], 0);
-    if (attended === 0) continue;
-    const rollup = rollupFor(piece.scope);
-    rollup.attendedMs += attended;
-    for (const mode of MODES) rollup.msByMode[mode] += piece.msByMode[mode];
-    rollup.msByCategory[piece.category] = (rollup.msByCategory[piece.category] ?? 0) + attended;
-    const slices = localSlices(piece.startedAt, piece.endedAt, settings.timeZone, cuts);
-    const shares = apportion(
-      attended,
-      slices.map((slice) => slice.ms),
-    );
-    slices.forEach((slice, index) => {
-      const ms = shares[index] ?? 0;
-      bump(rollup.msByHour, slice.hour, ms);
-      if (isAfterBedtime(slice.minute, settings.bedtimeMinute)) rollup.afterBedtimeMs += ms;
-    });
-    segments.push({
-      scope: piece.scope,
-      site: piece.site,
-      mode: dominantMode(piece.msByMode),
-      startedAt: piece.startedAt,
-      endedAt: piece.endedAt,
-      attendedMs: attended,
-    });
+  const pieces = piecesOf(onDay(records.visits));
+  foldVisits(pieces, rollupFor, settings);
+  foldImpressions(onDay(records.impressions), records.items, rollupFor);
+  for (const session of onDay(records.sessions)) {
+    const rollup = rollupFor(session.platform);
+    rollup.sessionMs.push(session.attendedMs);
+    rollup.itemsSeen += session.fastPasses;
+    rollup.quickSkips += session.fastPasses;
+    bump(rollup.dwellHistogram, 0, session.fastPasses);
   }
-
-  const creators = new Map<Platform, Record<string, number>>();
-  for (const impression of records.impressions) {
-    if (impression.day !== day) continue;
-    const rollup = rollupFor(impression.platform);
-    const item = records.items.get(impression.itemKey);
-    const ms = impression.attendedMs;
-    rollup.impressions += 1;
-    bump(rollup.dwellHistogram, dwellBucket(ms), 1);
-    if (ms < QUICK_SKIP_MS) rollup.quickSkips += 1;
-    rollup.msBySource[item?.source ?? 'unknown'] += ms;
-    const topic = item?.topic ?? UNCLASSIFIED;
-    rollup.msByTopic[topic] = (rollup.msByTopic[topic] ?? 0) + ms;
-    if (item === undefined) continue;
-    rollup.msByFormat[item.format] = (rollup.msByFormat[item.format] ?? 0) + ms;
-    if (item.author === undefined) continue;
-    const byCreator = creators.get(impression.platform) ?? {};
-    const key = hashHandle(impression.platform, item.author);
-    byCreator[key] = (byCreator[key] ?? 0) + ms;
-    creators.set(impression.platform, byCreator);
-  }
-  for (const [platform, byCreator] of creators)
-    rollupFor(platform).creatorMs = capCreators(byCreator);
-
-  for (const session of records.sessions)
-    if (session.day === day) rollupFor(session.platform).sessionMs.push(session.attendedMs);
-
-  const timeline = normaliseTimeline(segments);
+  const timeline = normaliseTimeline(pieces);
   for (const [scope, count] of countSwitches(timeline)) rollupFor(scope).switches += count;
   for (const block of detectFocusBlocks(timeline))
     rollupFor(block.scope).focusBlocks.push(block.ms);
