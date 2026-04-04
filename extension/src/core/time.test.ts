@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { addDays, dayKey, hourOfDay, minuteOfDay, type DayKey } from './time';
+import { addDays, dayKey, dayStart, hourOfDay, minuteOfDay, type DayKey } from './time';
 
 const ZONES = [
   'UTC',
@@ -114,6 +114,31 @@ describe('dayKey', () => {
         expect(dayKey(start - 1, zone)).toBe(addDays(target, -1));
       }),
       { numRuns: 200 },
+    );
+  });
+});
+
+describe('dayStart', () => {
+  it('is local 04:00, also on DST change days', () => {
+    expect(dayStart('2026-06-11', 'UTC')).toBe(at('2026-06-11T04:00:00Z'));
+    expect(dayStart('2026-03-08', 'America/New_York')).toBe(at('2026-03-08T08:00:00Z'));
+    expect(dayStart('2026-11-01', 'America/New_York')).toBe(at('2026-11-01T09:00:00Z'));
+    expect(dayStart('2026-06-11', 'Asia/Kolkata')).toBe(at('2026-06-10T22:30:00Z'));
+  });
+
+  it('rejects malformed days', () => {
+    expect(() => dayStart('2026-6-1', 'UTC')).toThrow(RangeError);
+  });
+
+  it('is the first instant of its day in every zone', async () => {
+    await fc.assert(
+      fc.property(day, fc.constantFrom(...ZONES), (target, zone) => {
+        const start = dayStart(target, zone);
+        expect(start).toBe(rolloverInstant(target, zone));
+        expect(dayKey(start, zone)).toBe(target);
+        expect(dayKey(start - 1, zone)).toBe(addDays(target, -1));
+      }),
+      { numRuns: 100 },
     );
   });
 });
