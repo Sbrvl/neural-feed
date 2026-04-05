@@ -67,6 +67,25 @@ describe('generateSyntheticData', () => {
   });
 });
 
+describe('synthetic realism', () => {
+  it('switches 6 to 12 times an hour on an average work day, and rarely at weekends', () => {
+    const data = generateSyntheticData();
+    const rollups = syntheticRollups(data);
+    const rate = (weekend: boolean) => {
+      const days = data.days.filter(
+        (day) => [0, 6].includes(new Date(day).getUTCDay()) === weekend,
+      );
+      return (
+        computeMetrics({ rollups: rollups.filter((rollup) => days.includes(rollup.day)) })
+          .switches_per_hour ?? 0
+      );
+    };
+    expect(rate(false)).toBeGreaterThanOrEqual(6);
+    expect(rate(false)).toBeLessThanOrEqual(12);
+    expect(rate(true)).toBeLessThan(5);
+  });
+});
+
 describe('golden synthetic month', () => {
   const data = generateSyntheticData();
   const rollups = syntheticRollups(data);

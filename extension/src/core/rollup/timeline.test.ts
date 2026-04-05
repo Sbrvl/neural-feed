@@ -6,6 +6,7 @@ import {
   detectFocusBlocks,
   normaliseTimeline,
   SWITCH_MAX_GAP_MS,
+  SWITCH_MIN_DWELL_MS,
   type TimelineSegment,
 } from './timeline';
 
@@ -62,6 +63,26 @@ describe('countSwitches', () => {
       segment(14, 2, 'scroll', 'news.example'),
     ];
     expect(Object.fromEntries(countSwitches(timeline))).toEqual({ web: 2, x: 1 });
+  });
+
+  it('ignores a flicker shorter than SWITCH_MIN_DWELL_MS, even many times over', () => {
+    const flicker = (start: number) =>
+      segment(start, SWITCH_MIN_DWELL_MS / MINUTE / 3, 'communicate', 'mail.google.com');
+    const timeline = [segment(0, 10, 'create', 'docs.google.com')];
+    for (let i = 0; i < 20; i++) {
+      timeline.push(flicker(10 + i), segment(10 + i + 0.2, 0.8, 'create', 'docs.google.com'));
+    }
+    expect(countSwitches(timeline).size).toBe(0);
+  });
+
+  it('counts a change once the new stretch holds SWITCH_MIN_DWELL_MS, summed over its segments', () => {
+    const timeline = [
+      segment(0, 10, 'create', 'docs.google.com'),
+      segment(10, 0.25, 'communicate', 'mail.google.com'),
+      segment(10.25, 0.25, 'communicate', 'mail.google.com'),
+      segment(10.5, 5, 'create', 'docs.google.com'),
+    ];
+    expect(Object.fromEntries(countSwitches(timeline))).toEqual({ web: 2 });
   });
 
   it('treats a change after a long pause as a fresh start', () => {

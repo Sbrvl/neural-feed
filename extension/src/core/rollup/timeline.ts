@@ -54,21 +54,40 @@ export function normaliseTimeline<T extends TimelineSegment>(segments: readonly 
   return timeline;
 }
 
+/** A change counts as a switch only once the new site and mode have held this long. */
+export const SWITCH_MIN_DWELL_MS = 30_000;
+
 /**
- * Counts changes of site or mode between neighbouring segments that are less than
- * SWITCH_MAX_GAP_MS apart, keyed by the scope switched to.
+ * Counts changes of site or mode, keyed by the scope switched to. Neighbouring segments on the
+ * same site in the same mode form one stretch; a stretch counts as a switch when it holds at least
+ * SWITCH_MIN_DWELL_MS and differs from the last stretch that did, so a brief flicker away and back
+ * is no switch at all. After a pause of SWITCH_MAX_GAP_MS or more, the next stretch is a fresh
+ * start. Expects a normalised timeline.
  */
 export function countSwitches(timeline: readonly TimelineSegment[]): Map<Scope, number> {
-  const switches = new Map<Scope, number>();
-  timeline.forEach((segment, index) => {
-    const previous = timeline[index - 1];
+  const stretches: TimelineSegment[] = [];
+  for (const segment of timeline) {
+    const last = stretches.at(-1);
     if (
-      previous !== undefined &&
-      segment.startedAt - previous.endedAt < SWITCH_MAX_GAP_MS &&
-      (segment.site !== previous.site || segment.mode !== previous.mode)
-    )
-      switches.set(segment.scope, (switches.get(segment.scope) ?? 0) + 1);
-  });
+      last?.site === segment.site &&
+      last.mode === segment.mode &&
+      segment.startedAt - last.endedAt < SWITCH_MAX_GAP_MS
+    ) {
+      last.endedAt = segment.endedAt;
+      last.attendedMs += segment.attendedMs;
+    } else stretches.push({ ...segment });
+  }
+  const switches = new Map<Scope, number>();
+  let settled: TimelineSegment | null = null;
+  let lastEnd = -Infinity;
+  for (const stretch of stretches) {
+    if (stretch.startedAt - lastEnd >= SWITCH_MAX_GAP_MS) settled = null;
+    lastEnd = stretch.endedAt;
+    if (stretch.attendedMs < SWITCH_MIN_DWELL_MS) continue;
+    if (settled !== null && (settled.site !== stretch.site || settled.mode !== stretch.mode))
+      switches.set(stretch.scope, (switches.get(stretch.scope) ?? 0) + 1);
+    settled = stretch;
+  }
   return switches;
 }
 
