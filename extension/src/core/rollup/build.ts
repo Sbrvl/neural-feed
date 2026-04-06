@@ -18,7 +18,7 @@ import {
 import { PLATFORM_ORIGINS, registrableDomain } from '../hosts';
 import { UNCLASSIFIED } from '../taxonomy';
 import { addDays, dayKey, dayStart, type DayKey } from '../time';
-import { assertMinuteOfDay, isAfterBedtime, localSlices, ROLLOVER_MINUTE } from './clock';
+import { assertBedtimeMinute, isAfterBedtime, localSlices, ROLLOVER_MINUTE } from './clock';
 import { capCreators, emptyRollup } from './merge';
 import {
   countSwitches,
@@ -30,7 +30,7 @@ import {
 export interface RollupSettings {
   /** The user's IANA time zone, such as `Europe/Paris`. */
   timeZone: string;
-  /** Local minute of the day the user's bedtime starts, 0 to 1439 (23:00 is 1380). */
+  /** Local minute of the day the user's bedtime starts, 18:00 to 03:59 (23:00 is 1380). */
   bedtimeMinute: number;
 }
 
@@ -218,7 +218,7 @@ export function buildDailyRollups(
   records: DayRecords,
   settings: RollupSettings,
 ): DailyRollup[] {
-  assertMinuteOfDay(settings.bedtimeMinute);
+  assertBedtimeMinute(settings.bedtimeMinute);
   const rollups = new Map<Scope, DailyRollup>();
   const rollupFor = (scope: Scope): DailyRollup => {
     let rollup = rollups.get(scope);

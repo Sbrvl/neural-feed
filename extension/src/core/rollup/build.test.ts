@@ -104,8 +104,8 @@ describe('buildDailyRollups', () => {
     expect(buildDailyRollups(DAY, none, UTC)).toEqual([]);
   });
 
-  it('rejects a bedtime outside the day', () => {
-    expect(() => buildDailyRollups(DAY, none, { ...UTC, bedtimeMinute: 1_440 })).toThrow(
+  it('rejects a 04:00 bedtime, which would leave no window', () => {
+    expect(() => buildDailyRollups(DAY, none, { ...UTC, bedtimeMinute: 4 * 60 })).toThrow(
       RangeError,
     );
   });
@@ -335,7 +335,7 @@ describe('buildDailyRollups', () => {
       fc.property(
         fc.array(visitArb, { maxLength: 30 }),
         fc.constantFrom('UTC', 'Europe/Paris', 'America/New_York', 'Asia/Kathmandu'),
-        fc.integer({ min: 0, max: 1_439 }),
+        fc.oneof(fc.integer({ min: 0, max: 239 }), fc.integer({ min: 18 * 60, max: 1_439 })),
         (steps, timeZone, bedtimeMinute) => {
           const origin = Date.parse('2026-12-01T10:00:00Z');
           const day = dayKey(origin, timeZone);
