@@ -367,6 +367,27 @@ exports[`golden synthetic month > matches the golden metrics, readouts and sugge
     "sentence": "This week so far: 33 h 38 min on screen, 40% of it active. Comparisons start next week.",
     "state": "first_week",
   },
+  "lastDay": {
+    "method": "robust_z",
+    "movers": [
+      {
+        "baseline": 0.4370984501517805,
+        "current": 0.11514368850735307,
+        "direction": "down",
+        "id": "active_share",
+        "score": -3.750850397944235,
+      },
+      {
+        "baseline": 8.32731952868902,
+        "current": 2.021804285601072,
+        "direction": "down",
+        "id": "switches_per_hour",
+        "score": -2.3796718110136705,
+      },
+    ],
+    "sentence": "Less of that day was active than usual: 3 h 45 min of scrolling, watching and messaging, and fewer switches.",
+    "state": "moved",
+  },
   "lastDayRollups": [
     {
       "afterBedtimeMs": 0,
@@ -1009,27 +1030,6 @@ exports[`golden synthetic month > matches the golden metrics, readouts and sugge
       "maxShare": 0.7,
     },
     "reason": "Last week 78% of your feed time was chosen for you.",
-  },
-  "today": {
-    "method": "robust_z",
-    "movers": [
-      {
-        "baseline": 0.4370984501517805,
-        "current": 0.11514368850735307,
-        "direction": "down",
-        "id": "active_share",
-        "score": -3.750850397944235,
-      },
-      {
-        "baseline": 8.32731952868902,
-        "current": 2.021804285601072,
-        "direction": "down",
-        "id": "switches_per_hour",
-        "score": -2.3796718110136705,
-      },
-    ],
-    "sentence": "Less of today was active than usual: 3 h 45 min of scrolling, watching and messaging, and fewer switches.",
-    "state": "moved",
   },
   "weekMetrics": [
     {
