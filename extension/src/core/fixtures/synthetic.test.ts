@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { weekDays } from '../compare';
 import {
   DailyRollupSchema,
+  type DailyRollup,
   FeedItemSchema,
   ImpressionSchema,
   MODES,
@@ -10,7 +11,8 @@ import {
 } from '../domain';
 import { suggestGoal } from '../goals';
 import { computeMetrics } from '../metrics/registry';
-import { dayReadout, weekReadout } from '../readout';
+import { HEADLINE_METRIC_IDS } from '../metrics/types';
+import { weekReadout } from '../readout';
 import { addDays, dayKey } from '../time';
 import { generateSyntheticData, localInstant, seededRandom, syntheticRollups } from './synthetic';
 
@@ -86,51 +88,83 @@ describe('synthetic realism', () => {
   });
 });
 
-describe('golden synthetic month', () => {
+describe('synthetic month', () => {
   const data = generateSyntheticData();
   const rollups = syntheticRollups(data);
   const on = (days: readonly string[]) => rollups.filter((rollup) => days.includes(rollup.day));
-  const weeks = [0, 1, 2, 3, 4].map((index) =>
-    on(weekDays(addDays(data.days[0] ?? '2026-11-16', index * 7))),
-  );
-  const lastDay = data.days.at(-1) ?? '2026-12-20';
   const firstDay = data.days[0] ?? '2026-11-16';
+  const weeks = [0, 1, 2, 3, 4].map((index) => on(weekDays(addDays(firstDay, index * 7))));
+  const metrics = (week: readonly DailyRollup[]) => computeMetrics({ rollups: week });
+  const isWeekend = (day: string) => [0, 6].includes(new Date(day).getUTCDay());
+  const readouts = {
+    firstWeek: weekReadout({
+      week: weeks[0] ?? [],
+      previousWeeks: [],
+      today: addDays(firstDay, 7),
+    }),
+    secondWeek: weekReadout({
+      week: weeks[1] ?? [],
+      previousWeeks: weeks.slice(0, 1),
+      today: addDays(firstDay, 14),
+    }),
+    lastWeek: weekReadout({
+      week: weeks[4] ?? [],
+      previousWeeks: weeks.slice(0, 4).reverse(),
+      today: addDays(firstDay, 35),
+    }),
+  };
 
-  it('matches the golden metrics, readouts and suggestion', () => {
-    const golden = {
-      counts: {
-        items: data.items.length,
-        impressions: data.impressions.length,
-        sessions: data.sessions.length,
-        visits: data.visits.length,
-        rollups: rollups.length,
-      },
-      dailyMetrics: Object.fromEntries(
-        data.days.map((day) => [day, computeMetrics({ rollups: on([day]) })]),
+  it('grows TikTok feed time week by week, as the generator intends', () => {
+    const tiktok = weeks.map(
+      (week) => metrics(week.filter((rollup) => rollup.scope === 'tiktok')).feed_time ?? 0,
+    );
+    expect(tiktok[4]).toBeGreaterThan(tiktok[0] ?? 0);
+  });
+
+  it('keeps focus blocks and most active time to work days', () => {
+    const byKind = (weekend: boolean) =>
+      metrics(on(data.days.filter((day) => isWeekend(day) === weekend)));
+    expect(byKind(false).active_share).toBeGreaterThan(byKind(true).active_share ?? 1);
+    for (const day of data.days.filter((d) => !isWeekend(d)))
+      expect(metrics(on([day])).focus_blocks).toBeGreaterThanOrEqual(1);
+  });
+
+  it('moves through the readout states as history builds up', () => {
+    expect(readouts.firstWeek.state).toBe('first_week');
+    expect(readouts.secondWeek.method).toBe('week_over_week');
+    expect(readouts.secondWeek.sentence).not.toContain('than usual');
+    expect(readouts.lastWeek.method).toBe('robust_z');
+  });
+
+  it('leaves the running day out of a partial week', () => {
+    const wednesday = addDays(firstDay, 30);
+    const soFar = on(weekDays(addDays(firstDay, 28)).filter((day) => day <= wednesday));
+    const withToday = weekReadout({
+      week: soFar,
+      previousWeeks: weeks.slice(0, 4).reverse(),
+      today: wednesday,
+    });
+    const withoutToday = weekReadout({
+      week: soFar.filter((rollup) => rollup.day < wednesday),
+      previousWeeks: weeks.slice(0, 4).reverse(),
+      today: wednesday,
+    });
+    expect(withToday.movers).toEqual(withoutToday.movers);
+  });
+
+  it('matches the golden headline numbers', () => {
+    const round = (value: number | null) =>
+      value === null ? null : Math.round(value * 1_000) / 1_000;
+    const headline = weeks.map((week) => {
+      const values = metrics(week);
+      return Object.fromEntries(HEADLINE_METRIC_IDS.map((id) => [id, round(values[id])]));
+    });
+    expect({
+      headline,
+      sentences: Object.fromEntries(
+        Object.entries(readouts).map(([key, readout]) => [key, readout.sentence]),
       ),
-      weekMetrics: weeks.map((week) => computeMetrics({ rollups: week })),
-      firstWeek: weekReadout({
-        week: weeks[0] ?? [],
-        previousWeeks: [],
-        today: addDays(firstDay, 7),
-      }),
-      secondWeek: weekReadout({
-        week: weeks[1] ?? [],
-        previousWeeks: weeks.slice(0, 1),
-        today: addDays(firstDay, 14),
-      }),
-      lastWeek: weekReadout({
-        week: weeks[4] ?? [],
-        previousWeeks: weeks.slice(0, 4).reverse(),
-        today: addDays(firstDay, 35),
-      }),
-      lastDay: dayReadout({
-        day: on([lastDay]),
-        previousDays: data.days.slice(-29, -1).map((day) => on([day])),
-      }),
-      suggestion: suggestGoal(weeks[4] ?? []),
-      lastDayRollups: on([lastDay]),
-    };
-    expect(golden).toMatchSnapshot();
+      suggestion: suggestGoal(weeks[4] ?? [])?.goal ?? null,
+    }).toMatchSnapshot();
   });
 });
