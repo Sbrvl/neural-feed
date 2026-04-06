@@ -93,40 +93,45 @@ export function countSwitches(timeline: readonly TimelineSegment[]): Map<Scope, 
 
 /**
  * Finds stretches of at least FOCUS_BLOCK_MS attended in one active mode (creating, deep reading
- * or learning, D39), where every time away from
- * that mode (in another mode, or not attended) is shorter than FOCUS_GAP_MS. Scans left to right
- * and resumes after each block, so blocks never overlap. Expects a normalised timeline.
+ * or learning, D39), where every time away from that mode (in another mode, or not attended) is
+ * shorter than FOCUS_GAP_MS. One pass keeps an open run per active mode; finished runs long enough
+ * to count are then taken earliest first, skipping any that overlap one already taken, so blocks
+ * never overlap. Linear in the timeline, plus a sort of the few candidates. Expects a normalised
+ * timeline.
  */
 export function detectFocusBlocks(timeline: readonly TimelineSegment[]): FocusBlock[] {
-  const blocks: FocusBlock[] = [];
-  let index = 0;
-  while (index < timeline.length) {
-    const [first, ...rest] = timeline.slice(index);
-    if (first === undefined || !ACTIVE_MODES.includes(first.mode)) {
-      index += 1;
-      continue;
-    }
-    let endedAt = first.endedAt;
-    let ms = first.attendedMs;
-    let resume = index + 1;
-    for (const [offset, segment] of rest.entries()) {
-      if (segment.startedAt - endedAt >= FOCUS_GAP_MS) break;
-      if (segment.mode === first.mode) {
-        endedAt = segment.endedAt;
-        ms += segment.attendedMs;
-        resume = index + offset + 2;
-      } else if (segment.endedAt - endedAt >= FOCUS_GAP_MS) break;
-    }
-    if (ms >= FOCUS_BLOCK_MS) {
-      blocks.push({
-        mode: first.mode,
-        scope: first.scope,
-        startedAt: first.startedAt,
-        endedAt,
-        ms,
+  const candidates: FocusBlock[] = [];
+  const open = new Map<Mode, FocusBlock>();
+  const close = (run: FocusBlock) => {
+    if (run.ms >= FOCUS_BLOCK_MS) candidates.push(run);
+    open.delete(run.mode);
+  };
+  for (const segment of timeline) {
+    for (const run of open.values())
+      if (
+        segment.startedAt - run.endedAt >= FOCUS_GAP_MS ||
+        (segment.mode !== run.mode && segment.endedAt - run.endedAt >= FOCUS_GAP_MS)
+      )
+        close(run);
+    if (!ACTIVE_MODES.includes(segment.mode)) continue;
+    const run = open.get(segment.mode);
+    if (run === undefined)
+      open.set(segment.mode, {
+        mode: segment.mode,
+        scope: segment.scope,
+        startedAt: segment.startedAt,
+        endedAt: segment.endedAt,
+        ms: segment.attendedMs,
       });
-      index = resume;
-    } else index += 1;
+    else {
+      run.endedAt = segment.endedAt;
+      run.ms += segment.attendedMs;
+    }
   }
+  for (const run of open.values()) close(run);
+  candidates.sort((a, b) => a.startedAt - b.startedAt);
+  const blocks: FocusBlock[] = [];
+  for (const candidate of candidates)
+    if (candidate.startedAt >= (blocks.at(-1)?.endedAt ?? -Infinity)) blocks.push(candidate);
   return blocks;
 }
