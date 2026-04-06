@@ -12,12 +12,8 @@ export const SCORE_CAP = 10;
 export const MIN_DAYS_FOR_Z = 7;
 /** How many past weeks the robust z-score looks at. */
 export const HISTORY_WEEKS = 4;
-/** Metrics that add up over a window; weeks compare them per day with data. */
-export const CUMULATIVE_METRICS: readonly MetricId[] = [
-  'feed_time',
-  'focus_blocks',
-  'after_bedtime',
-];
+/** The week readout uses z-scores once this many comparable earlier days exist (D20). */
+export const MIN_DAILY_POINTS_FOR_Z = 14;
 
 const clamp = (score: number) => Math.max(-SCORE_CAP, Math.min(SCORE_CAP, score));
 
@@ -131,13 +127,15 @@ export function rankByChange(
   );
 }
 
-/** Cumulative metrics divided by the number of days, so a partial week compares fairly. */
-export function perDay(values: MetricValues, days: number): MetricValues {
-  if (!(days > 0)) throw new RangeError(`Not a number of days: ${days}`);
+/** Each metric's mean over a set of daily values, skipping days where it is missing. */
+export function meanValues(days: readonly MetricValues[]): MetricValues {
   return Object.fromEntries(
     METRIC_IDS.map((id) => {
-      const value = values[id];
-      return [id, value !== null && CUMULATIVE_METRICS.includes(id) ? value / days : value];
+      const present = days.flatMap((values) => (values[id] === null ? [] : [values[id]]));
+      return [
+        id,
+        present.length === 0 ? null : present.reduce((a, b) => a + b, 0) / present.length,
+      ];
     }),
   ) as Record<MetricId, number | null>;
 }
