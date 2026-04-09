@@ -6,8 +6,9 @@ import { REPO_ROOT, sha256 } from '../lib/files.ts';
 
 export const DATASET_PATH = join(REPO_ROOT, 'docs', 'evals', 'topics.jsonl');
 export const LABELS: readonly TopicId[] = [...TOPIC_IDS, UNCLASSIFIED];
-const SPLITS = ['train', 'dev', 'test'] as const;
-const STYLES = ['linkedin', 'tweet', 'reddit', 'caption', 'lede'] as const;
+/** `realistic`: feed-like snippets with noise (hashtags, truncation), scored separately. */
+const SPLITS = ['train', 'dev', 'test', 'realistic'] as const;
+const STYLES = ['linkedin', 'tweet', 'reddit', 'caption', 'lede', 'article'] as const;
 
 export interface Example {
   id: string;
@@ -40,8 +41,5 @@ export async function loadDataset(): Promise<{ examples: Example[]; hash: string
       }
       return { id, topic, split, style, text };
     });
-  if (examples.some((example) => example.topic === UNCLASSIFIED && example.split === 'train')) {
-    throw new Error('Unclassified examples belong in dev and test only');
-  }
   return { examples, hash: sha256(raw).slice(0, 8) };
 }
