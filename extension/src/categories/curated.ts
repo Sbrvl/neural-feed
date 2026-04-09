@@ -587,6 +587,7 @@ export const CURATED_BY_CATEGORY: Readonly<Record<Category, readonly string[]>> 
   ],
   adult: [],
   other: [
+    'microsoft.com',
     'google.com',
     'bing.com',
     'duckduckgo.com',
