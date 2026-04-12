@@ -1,0 +1,7 @@
+/* Hide recommendations on TikTok: the For You and Explore links (DNR sends For You to Following). */
+[data-e2e='nav-foryou'],
+[data-e2e='nav-explore'],
+a[href='/foryou'],
+a[href='/explore'] {
+  display: none !important;
+}
