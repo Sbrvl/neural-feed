@@ -66,9 +66,20 @@ const FIXTURES: { id: SwitchId; html: string; hidden: string[] }[] = [
     id: 'hide.instagram',
     html: `
       <nav><a id="home" href="/"></a><a id="reels" href="/reels/"></a><a id="explore" href="/explore/"></a><a id="inbox" href="/direct/inbox/"></a></nav>
-      <div id="suggested"><a href="/explore/people/">See all</a></div>
+      <div id="sidebar">
+        <div id="suggested"><div id="heading"><span>Suggested for you</span><a href="/explore/people/">See all</a></div>
+          <div id="account"><a href="/stranger/">stranger</a><button>Follow</button></div></div>
+        <div id="footer"></div>
+      </div>
       <main><article id="post"><a href="/someone/">someone</a></article></main>`,
-    hidden: ['explore', 'reels', 'suggested'],
+    hidden: ['account', 'explore', 'heading', 'reels'],
+  },
+  {
+    id: 'hide.instagram',
+    html: `
+      <section aria-label="Suggestions pour vous" id="labelled"><div id="account"></div></section>
+      <div id="feed"><div id="row"><a href="/explore/people/">Voir tout</a></div><div id="posts"><article id="post"></article></div></div>`,
+    hidden: ['account', 'labelled', 'row'],
   },
   {
     id: 'hide.tiktok',
