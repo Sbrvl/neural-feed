@@ -44,7 +44,7 @@ async function syncFocus(usage: UsageProvider): Promise<void> {
  * Keeps site rules, feature blocks and hidden recommendations applied: on service worker start,
  * on any change to them or to host permissions, and on an alarm at the next boundary.
  */
-export function registerFocusTools(deps: { usage: UsageProvider }): void {
+export function registerFocusTools(deps: { usage: UsageProvider }): () => Promise<void> {
   let queue = Promise.resolve();
   // Syncs run one at a time, so two never diff against the same rules.
   const sync = () => {
@@ -54,7 +54,10 @@ export function registerFocusTools(deps: { usage: UsageProvider }): void {
         console.error('Could not apply focus rules', error);
       });
   };
-  // Registration runs on every service worker start, browser startup included.
+  // Registration runs on every service worker start; startup and install sync again in case
+  // the worker was already running or the rules were cleared by an update.
+  browser.runtime.onStartup.addListener(sync);
+  browser.runtime.onInstalled.addListener(sync);
   browser.permissions.onAdded.addListener(sync);
   browser.permissions.onRemoved.addListener(sync);
   browser.alarms.onAlarm.addListener((alarm) => {
@@ -62,4 +65,6 @@ export function registerFocusTools(deps: { usage: UsageProvider }): void {
   });
   for (const item of [rulesItem, switchesItem, sessionItem, overridesItem]) item.watch(sync);
   sync();
+  // Resolves once every sync queued so far has finished; for tests and callers that must wait.
+  return () => queue;
 }
