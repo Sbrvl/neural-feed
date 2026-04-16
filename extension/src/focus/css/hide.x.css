@@ -1,0 +1,11 @@
+/* Hide recommendations on X: the For you tab, trends and who to follow. */
+/* The first tab of the home timeline only; scripts/x-home.js marks that page. */
+html[data-nf-x-home]
+  [data-testid='primaryColumn']
+  [role='tablist']
+  [role='presentation']:first-child,
+[aria-label='Timeline: Trending now'],
+[data-testid='trend'],
+aside[aria-label='Who to follow'] {
+  display: none !important;
+}

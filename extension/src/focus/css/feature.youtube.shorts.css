@@ -1,0 +1,8 @@
+ytd-rich-shelf-renderer[is-shorts],
+ytd-reel-shelf-renderer,
+ytm-reel-shelf-renderer,
+ytd-guide-entry-renderer:has(> a[title='Shorts']),
+ytd-mini-guide-entry-renderer[aria-label='Shorts'],
+a[href^='/shorts/'] {
+  display: none !important;
+}

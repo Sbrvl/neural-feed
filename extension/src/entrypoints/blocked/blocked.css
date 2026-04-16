@@ -1,0 +1,51 @@
+/* Minimal and calm; the final design comes from the design system. */
+.blocked {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-12) var(--space-6);
+}
+
+.blocked-title {
+  font-size: var(--text-21);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+}
+
+.blocked-hint,
+.blocked-count,
+.blocked-wait {
+  color: var(--text-2);
+  font-size: var(--text-13);
+}
+
+.blocked-pause {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-4);
+  background: var(--surface-2);
+}
+
+.blocked-pause-bar {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  animation: blocked-pause 5s linear forwards;
+}
+
+@keyframes blocked-pause {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.blocked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

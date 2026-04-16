@@ -18,6 +18,13 @@ export default defineConfig({
       'scripting',
       'alarms',
       'notifications',
+      // Site rules and feature blocks; acts only on hosts the user has granted.
+      'declarativeNetRequestWithHostAccess',
+    ],
+    // Blocked navigations are redirected here, which needs the page to be web accessible. A
+    // dynamic URL keeps sites from probing for the extension through it.
+    web_accessible_resources: [
+      { resources: ['blocked.html'], matches: ['<all_urls>'], use_dynamic_url: true },
     ],
     incognito: 'not_allowed',
     // For the desktop companion (D36), requested only when the user installs it.
