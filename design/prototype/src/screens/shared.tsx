@@ -1,0 +1,132 @@
+import type { ReactNode } from 'react';
+import { href } from '../router';
+import { Icon } from '../icons';
+import { Figure, DeltaTag, Definition, IconButton, LinkButton } from '../ui';
+import { DayColumns } from '../charts';
+import type { Delta } from '../format';
+
+/** One-sentence definitions, shown one tap away from every number (D31). */
+export const DEFINITIONS = {
+  active: 'Share of time on screen spent creating, deep reading or learning.',
+  focus: 'Stretches of 25 minutes or more creating, deep reading or learning, with gaps under 60 seconds.',
+  switches: 'Changes between modes that last at least 30 seconds, per hour on screen.',
+  chosen: 'Share of feed time spent on posts you didn’t follow or search for (suggested or sponsored).',
+  bedtime: 'Minutes on screen after the bedtime you set (23:00).',
+  feedTime: 'Minutes a feed was on screen while you were active.',
+  quickSkips: 'Share of feed posts you moved past within 3 seconds.',
+  longest: 'Your longest continuous time in one feed.',
+  onScreen: 'Time a page was visible and you were active, from mouse, keys or a playing video.',
+};
+
+export function PageHeader({
+  eyebrow,
+  title,
+  sub,
+  actions,
+}: {
+  eyebrow?: ReactNode;
+  title: string;
+  sub?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <header className="page-head">
+      <div className="page-head-text">
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+        <h1 className="page-title">{title}</h1>
+        {sub && <p className="page-sub">{sub}</p>}
+      </div>
+      {actions && <div className="page-actions">{actions}</div>}
+    </header>
+  );
+}
+
+export function WeekActions({ first }: { first?: boolean }) {
+  return (
+    <>
+      <div className="stepper" role="group" aria-label="Choose week">
+        <IconButton icon="chevronLeft" label="Previous week" disabled={first} />
+        <IconButton icon="chevronRight" label="Next week" disabled />
+      </div>
+      {!first && (
+        <LinkButton href={href('/share')} icon="share">
+          Share
+        </LinkButton>
+      )}
+    </>
+  );
+}
+
+export function SectionHead({ id, title, sub, action }: { id: string; title: string; sub?: string; action?: ReactNode }) {
+  return (
+    <div className="section-head">
+      <div>
+        <h2 id={id} className="section-title">
+          {title}
+        </h2>
+        {sub && <p className="section-sub">{sub}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export function MoreLink({ to, children, label }: { to: string; children: ReactNode; label?: string }) {
+  return (
+    <a className="more-link" href={href(to)} aria-label={label}>
+      {children}
+      <Icon name="arrowRight" size={14} />
+    </a>
+  );
+}
+
+export function Tile({
+  label,
+  def,
+  value,
+  valueLabel,
+  delta,
+  days,
+  format,
+  note,
+  highlight,
+  tag,
+  to,
+}: {
+  label: string;
+  def: string;
+  value: string;
+  valueLabel?: string;
+  delta?: Delta | null;
+  days?: number[];
+  format?: (v: number) => string;
+  note?: ReactNode;
+  highlight?: number;
+  tag?: string;
+  /** Where the tile's drill-down lives; the label becomes a link to it. */
+  to?: string;
+}) {
+  return (
+    <div className="tile">
+      <p className="metric-label">
+        {to ? (
+          <a className="tile-link" href={href(to)}>
+            {label}
+          </a>
+        ) : (
+          <span>{label.slice(0, label.lastIndexOf(' ') + 1)}</span>
+        )}
+        {/* The last word and the info icon never part, so the icon cannot sit alone on a line. */}
+        <span className="nowrap">
+          {!to && label.slice(label.lastIndexOf(' ') + 1)}
+          <Definition term={label}>{def}</Definition>
+        </span>
+        {tag && <span className="metric-tag">{tag}</span>}
+      </p>
+      <Figure value={value} label={valueLabel} />
+      {delta !== undefined && <DeltaTag delta={delta} />}
+      {days && format && <DayColumns values={days} format={format} highlight={highlight} />}
+      {note && <p className="tile-note">{note}</p>}
+    </div>
+  );
+}

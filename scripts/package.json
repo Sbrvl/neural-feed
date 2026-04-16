@@ -15,9 +15,9 @@
     "build:psl": "tsx categories/build-psl.ts"
   },
   "devDependencies": {
-    "@huggingface/transformers": "^3.8.1",
-    "@types/node": "^25.3.3",
+    "@huggingface/transformers": "^4.0.1",
+    "@types/node": "^25.5.2",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "typescript": "^6.0.2"
   }
 }
