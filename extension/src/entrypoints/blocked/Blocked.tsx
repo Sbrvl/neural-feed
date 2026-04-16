@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { dayKey } from '../../core/time';
-import { parseBlockPage, type BlockTarget } from '../../focus/block-page';
-import { overrideCountsItem } from '../../focus/store';
+import { pageNonce, parseBlockPage, type BlockTarget } from '../../focus/block-page';
+import { nonceItem, overrideCountsItem } from '../../focus/store';
 import { useStored } from '../../ui/hooks';
 import { Notice } from '../../ui/Notice';
 
@@ -46,6 +46,11 @@ export function Blocked({ search, actions }: { search: string; actions: BlockedA
   const [busy, setBusy] = useState(false);
   const reducedMotion = useReducedMotion();
   const counts = useStored(overrideCountsItem);
+  const storedNonce = useStored(nonceItem);
+  // Only a page the extension's redirect opened may record an override.
+  const redirected =
+    storedNonce !== undefined && storedNonce !== '' && pageNonce(search) === storedNonce;
+  const [framed] = useState(() => window.top !== window.self);
   const [today] = useState(() =>
     dayKey(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone),
   );
@@ -71,6 +76,9 @@ export function Blocked({ search, actions }: { search: string; actions: BlockedA
     });
   };
 
+  // Inside a frame another site could dress the page up; show nothing and record nothing.
+  if (framed) return null;
+
   return (
     <main className="blocked">
       <h1 className="blocked-title">{headline(target)}</h1>
@@ -80,7 +88,7 @@ export function Blocked({ search, actions }: { search: string; actions: BlockedA
           Opened {opensToday} {opensToday === 1 ? 'time' : 'times'} today.
         </p>
       )}
-      {target !== null && !reducedMotion && secondsLeft > 0 && (
+      {target !== null && redirected && !reducedMotion && secondsLeft > 0 && (
         <div className="blocked-pause" aria-hidden="true">
           <div className="blocked-pause-bar" />
         </div>
@@ -96,7 +104,7 @@ export function Blocked({ search, actions }: { search: string; actions: BlockedA
         >
           Close tab
         </button>
-        {target !== null && (
+        {target !== null && redirected && (
           <button
             type="button"
             className="button"
@@ -110,7 +118,7 @@ export function Blocked({ search, actions }: { search: string; actions: BlockedA
           </button>
         )}
       </div>
-      {target !== null && (
+      {target !== null && redirected && (
         <p id="blocked-wait" className="blocked-wait">
           {secondsLeft > 0 ? `Available in ${secondsLeft} s` : 'Available now'}
         </p>
