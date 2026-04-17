@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { TODAY_NOW, TODAY, TYPICAL_DAY, FIRST_WEEK_ARC, MODES, summarise, modeColor, modeLabel, modeVerb, intentionLabel, PLATFORMS, type Span } from '../data';
+import { TODAY_NOW, TODAY, TYPICAL_DAY, FIRST_WEEK_ARC, FIRST_WEEK, MODES, summarise, modeColor, modeLabel, modeVerb, intentionLabel, PLATFORMS, type Span } from '../data';
 import { minutes, percent } from '../format';
 import { Figure, Definition, Button, useTween } from '../ui';
 import { DayStrip, ModeBar, type Range } from '../charts';
 import { SiteIcon, AppTile, appIdFor } from '../logos';
 import { useScopeData } from '../scope';
 import { Icon } from '../icons';
-import { PageHeader, SectionHead, Tile, DEFINITIONS, MoreLink } from './shared';
+import { PageHeader, SectionHead, Tile, DEFINITIONS, MoreLink, ScopeTag } from './shared';
 
 export const clock = (m: number) => {
   const h = (Math.floor(m / 60) + 4) % 24;
@@ -19,8 +19,9 @@ const clip = (spans: Span[], r: Range | null): Span[] =>
 
 export function TodayView({ state }: { state?: string }) {
   const first = state === 'first-week';
-  const { scope, todaySpans } = useScopeData();
-  const spans = first ? todaySpans.slice(0, 9) : todaySpans;
+  const { scope, todaySpans: spans, todaySwitches } = useScopeData();
+  // Day 3 of the first week: the feed insight arrives on day 5, so its tile waits until then.
+  const feedsOpen = !first || FIRST_WEEK.day >= FEED_INSIGHT_DAY;
   const [range, setRange] = useState<Range | null>(null);
   const s = summarise(clip(spans, range));
   const whole = summarise(spans);
@@ -44,6 +45,7 @@ export function TodayView({ state }: { state?: string }) {
           <p className="metric-label">
             <span>{range ? `Active share, ${clock(range.from)}–${clock(range.to)}` : 'Active share'}</span>
             {!range && <Definition term="Active share">{DEFINITIONS.active}</Definition>}
+            <ScopeTag />
           </p>
           <Figure value={Math.round(shown) + '%'} size="display" label={percent(s.active)} />
           <p className="hero-caption">
@@ -88,9 +90,13 @@ export function TodayView({ state }: { state?: string }) {
 
       <section className="tiles tiles-4" aria-label="Today’s numbers">
         <Tile label="Focus blocks" def={DEFINITIONS.focus} value={String(whole.focusBlocks)} note={minutes(whole.focusMinutes) + ' in total'} />
-        <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(TODAY.switchesPerHour)} note={'Fewest from ' + TODAY.calmest} />
-        <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(TODAY.chosen)} note={minutes(TODAY.feedMinutes) + ' of feeds today'} />
-        <Tile label="After bedtime" def={DEFINITIONS.bedtime} value="0 min" note="Bedtime 23:00" />
+        <Tile label="Switches per hour" def={DEFINITIONS.switches} value={String(todaySwitches)} note={'Fewest from ' + TODAY.calmest} />
+        {feedsOpen ? (
+          <Tile label="Chosen for you" tag="Feeds" def={DEFINITIONS.chosen} value={percent(TODAY.chosen)} note={minutes(TODAY.feedMinutes) + ' of feeds today'} />
+        ) : (
+          <LockedTile label="Chosen for you" day={FEED_INSIGHT_DAY} />
+        )}
+        <Tile label="After bedtime" def={DEFINITIONS.bedtime} value={minutes(TODAY.afterBedtime)} note="Bedtime 23:00" />
       </section>
 
       <section className="section" aria-labelledby="order-title">
@@ -108,6 +114,22 @@ export function TodayView({ state }: { state?: string }) {
           </ol>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** The first-week day the feed insight arrives, from the arc shown in onboarding and on Today. */
+export const FEED_INSIGHT_DAY = FIRST_WEEK_ARC.find((a) => a.title === 'First feed insight')!.day;
+
+/** A tile whose figure hasn't arrived yet in the first week: it says when, not a blank. */
+export function LockedTile({ label, day }: { label: string; day: number }) {
+  return (
+    <div className="tile tile-locked">
+      <p className="metric-label">
+        <span>{label}</span>
+      </p>
+      <p className="tile-locked-value">Day {day}</p>
+      <p className="tile-note">Arrives with the first feed insight.</p>
     </div>
   );
 }

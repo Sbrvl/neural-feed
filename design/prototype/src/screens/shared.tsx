@@ -4,6 +4,8 @@ import { Icon } from '../icons';
 import { Figure, DeltaTag, Definition, IconButton, LinkButton } from '../ui';
 import { DayColumns } from '../charts';
 import type { Delta } from '../format';
+import { SCOPE_LABEL } from '../data';
+import { useScopeData } from '../scope';
 
 /** One-sentence definitions, shown one tap away from every number (D31). */
 export const DEFINITIONS = {
@@ -17,6 +19,12 @@ export const DEFINITIONS = {
   longest: 'Your longest continuous time in one feed.',
   onScreen: 'Time a page was visible and you were active, from mouse, keys or a playing video.',
 };
+
+/** What a figure covers: "in Chrome" from the extension, "whole Mac" from the app or once the app is connected. */
+export function ScopeTag() {
+  const { scope } = useScopeData();
+  return <span className="metric-tag metric-tag-scope">{SCOPE_LABEL[scope]}</span>;
+}
 
 export function PageHeader({
   eyebrow,
