@@ -72,7 +72,7 @@ function ToolbarDemo() {
           type="button"
           className="toolbar-ring"
           aria-expanded={open}
-          aria-label="NeuralFeed: 61% active today. Open popup"
+          aria-label={`NeuralFeed: ${percent(summarise(TODAY_SPANS).active)} active today in Chrome. Open popup`}
           onClick={() => setOpen((o) => !o)}
         >
           <ModeRing
@@ -186,7 +186,9 @@ export function Popup({
       ) : (
         <>
           <section className="popup-hero" aria-label="Today so far">
-            <p className="metric-label">Active share</p>
+            <p className="metric-label">
+              Active share <span className="metric-tag metric-tag-scope">in Chrome</span>
+            </p>
             <Figure value={percent(s.active)} size="popup" />
             <p className="popup-sub">
               {minutes(s.total)} on screen · {s.focusBlocks} focus blocks
@@ -285,7 +287,7 @@ export function Popup({
                 </span>
                 <p className="focus-running-text">
                   <strong className="num">18 min left</strong>
-                  <span>of 50, until 19:00</span>
+                  <span>of 50, until 18:58</span>
                 </p>
                 <Button
                   size="sm"
