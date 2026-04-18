@@ -17,7 +17,7 @@ const GROUPS: { title: string; items: [string, string, string][] }[] = [
       ['/feeds/sessions', 'Feeds · Sessions', 'Drill-down'],
       ['/feeds/creators', 'Feeds · Creators', 'Drill-down'],
       ['/feeds/formats', 'Feeds · Formats', 'Drill-down'],
-      ['/focus', 'Focus', 'Site rules, feature blocks, hidden suggestions, what changed'],
+      ['/focus', 'Limits', 'Site rules, hidden features and suggestions, the focus timer, before and after'],
       ['/settings', 'Settings', 'Scope, companion, goals, notifications, reminders, privacy'],
     ],
   },
@@ -36,7 +36,7 @@ const GROUPS: { title: string; items: [string, string, string][] }[] = [
     title: 'Mac app (D44)',
     items: [
       ['/mac/today', 'Window · Today', 'The shared views in the app window, translucent sidebar'],
-      ['/mac/focus', 'Window · Focus', 'Apps hidden during the focus timer, then site rules'],
+      ['/mac/focus', 'Window · Limits', 'Apps hidden during the focus timer, then site rules'],
       ['/mac/menubar', 'Menu bar panel', 'The ring, today, focus and pause from the menu bar'],
       ['/mac/notifications', 'Native notifications', 'Sent by NeuralFeed, even with Chrome closed'],
       ['/mac/icon', 'App icon', 'Concept on the macOS grid, light and dark, sizes, Dock'],
