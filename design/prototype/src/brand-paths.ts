@@ -1,6 +1,6 @@
 // Brand marks from Simple Icons 16.41.0 (simpleicons.org), CC0 1.0. Generated; do not edit by hand.
 // The marks are trademarks of their owners and are used only to identify each service (docs/design/system.md, "Logos").
-// LinkedIn, Amazon, Slack and OpenAI are not in Simple Icons at their owners' request, so they fall back to a letter tile.
+// LinkedIn, Amazon, Slack and OpenAI are not in Simple Icons at their owners' request, so they fall back to a neutral category-glyph tile.
 
 export interface BrandPath { title: string; hex: string; path: string }
 
