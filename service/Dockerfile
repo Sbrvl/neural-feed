@@ -2,7 +2,7 @@
 # NeuralFeed service. Default build: mock backend, small image, runs on any CPU.
 # With --build-arg WITH_TRIBE=true it adds TRIBE v2 and torch for NVIDIA GPUs.
 
-FROM ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 FROM python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254 AS build
 ARG WITH_TRIBE=false
