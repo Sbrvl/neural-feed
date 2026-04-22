@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { motion, useReducedMotion, LayoutGroup } from 'motion/react';
-import { TODAY_SPANS, TODAY_NOW, FEED_NOTE } from '../data';
+import { TODAY_SPANS, TODAY_NOW, FEED_NOTE, summarise } from '../data';
 import { href, isCapture } from '../router';
 import { Icon, Mark } from '../icons';
 import { LinkButton, Button, useTween } from '../ui';
@@ -48,13 +48,13 @@ export function Onboarding({ step }: { step: number }) {
 /** Show the product, not a description of it: a sample day draws in while its share counts up. */
 function StepOne() {
   const [target, setTarget] = useState(0);
-  useEffect(() => setTarget(61), []);
+  useEffect(() => setTarget(Math.round(summarise(TODAY_SPANS).active * 100)), []);
   const shown = useTween(target, 900);
   return (
     <>
       <h1 className="onboarding-title">See where your day in the browser goes.</h1>
       <p className="onboarding-lede">Your time on screen, sorted into modes like creating, reading and scrolling. It stays on this device.</p>
-      <figure className="onboarding-demo" aria-label="A sample day: 61% active">
+      <figure className="onboarding-demo" aria-label={`A sample day: ${Math.round(summarise(TODAY_SPANS).active * 100)}% active`}>
         <p className="metric-label">Active share, a sample Saturday</p>
         <p className="figure figure-display" aria-hidden="true">
           <span className="figure-num">{Math.round(shown)}</span>
@@ -79,7 +79,8 @@ function StepOne() {
 }
 
 function StepTwo() {
-  const [scope, setScope] = useState('browser');
+  // Nothing chosen for you: the scope is the first decision, and Continue waits for it.
+  const [scope, setScope] = useState('');
   return (
     <>
       <h1 className="onboarding-title">Choose what to track.</h1>
@@ -95,9 +96,18 @@ function StepTwo() {
         <LinkButton href={href('/onboarding/1')} variant="quiet" icon="chevronLeft">
           Back
         </LinkButton>
-        <LinkButton href={href('/onboarding/3')} variant="primary" iconAfter="arrowRight">
-          Continue
-        </LinkButton>
+        {scope ? (
+          <LinkButton href={href('/onboarding/3')} variant="primary" iconAfter="arrowRight">
+            Continue
+          </LinkButton>
+        ) : (
+          <span className="onboarding-wait">
+            <span className="onboarding-wait-hint">Choose one to continue</span>
+            <Button variant="primary" iconAfter="arrowRight" disabled>
+              Continue
+            </Button>
+          </span>
+        )}
       </div>
     </>
   );

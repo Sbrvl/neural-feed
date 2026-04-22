@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { DESKTOP_APPS, TODAY, MAC_TODAY_SPANS, TODAY_NOW, FOCUS_SESSION_LENGTHS, MAC_TODAY, SCOPE_LABEL, notificationsFor, modeLabel, modeColor, summarise, type AppRule } from '../data';
 import { minutes, percent } from '../format';
-import { href, navigate } from '../router';
+import { href } from '../router';
 import { Icon, type IconName } from '../icons';
 import { Button, Segmented, Switch, Figure } from '../ui';
 import { DayStrip, ModeRing } from '../charts';
@@ -324,7 +324,11 @@ export function AppIconBoard() {
 
 /* ---------- First run ---------- */
 
-const STEPS = 6;
+/**
+ * Three steps: what it is and Chrome, what to record, what to be told. Nothing is on until it is
+ * turned on, except the Sunday readout; Chrome can be connected later from Settings.
+ */
+const STEPS = 3;
 
 export function MacWelcome({ step }: { step: number }) {
   const n = Math.min(Math.max(step, 1), STEPS);
@@ -334,7 +338,7 @@ export function MacWelcome({ step }: { step: number }) {
         <div className="welcome-top">
           <TrafficLights />
         </div>
-        <div className="welcome-body">{WELCOME[n - 1]}</div>
+        <div className={`welcome-body welcome-step-${n}`}>{n === 1 ? <WelcomeChrome /> : n === 2 ? <WelcomeTracking /> : <WelcomeNotifications />}</div>
         <ol className="welcome-dots" aria-label={`Step ${n} of ${STEPS}`}>
           {Array.from({ length: STEPS }, (_, i) => (
             <li key={i} className={i + 1 <= n ? 'is-done' : undefined} />
@@ -348,107 +352,91 @@ export function MacWelcome({ step }: { step: number }) {
           ) : (
             <span />
           )}
-          {n === 2 && (
-            <a className="btn btn-quiet btn-md welcome-skip" href={href('/mac/welcome/5')}>
-              Apps only for now
-            </a>
-          )}
-          {n === 2 ? (
-            // Waiting for the extension: Continue unlocks once Chrome connects (step 3).
-            <button type="button" className="btn btn-primary btn-md" disabled>
-              Continue
-            </button>
-          ) : (
-            <a className="btn btn-primary btn-md" href={href(n < STEPS ? '/mac/welcome/' + (n + 1) : '/mac/today')}>
-              {n < STEPS ? 'Continue' : 'Open Today'}
-            </a>
-          )}
+          <a className="btn btn-primary btn-md" href={href(n < STEPS ? '/mac/welcome/' + (n + 1) : '/mac/today')}>
+            {n < STEPS ? 'Continue' : 'Open Today'}
+          </a>
         </div>
       </div>
     </MacDesktop>
   );
 }
 
-const WELCOME: ReactNode[] = [
-  <>
-    <AppIcon size={96} />
-    <h1 className="welcome-title">See where your day on the Mac goes.</h1>
-    <p className="welcome-lede">Apps and sites, sorted into modes like creating, reading and scrolling. It all stays on this Mac.</p>
-    <div className="welcome-demo">
-      <DayStrip spans={MAC_TODAY_SPANS} now={TODAY_NOW} height={32} label="A sample day by mode" />
-    </div>
-  </>,
-  <>
-    <span className="welcome-pair" aria-hidden="true">
-      <AppIcon size={64} />
-      <span className="welcome-link" />
-      <AppTile id="googlechrome" name="Chrome" size={40} />
-    </span>
-    <h1 className="welcome-title">Add the Chrome extension.</h1>
-    <p className="welcome-lede">The app sees which app is in front. Only the extension can tell a feed from an article, or what a platform chose for you.</p>
-    <div className="welcome-card">
-      <Button variant="secondary" icon="external" onClick={() => window.setTimeout(() => navigate('/mac/welcome/3'), 1200)}>
-        Open in the Chrome Web Store
-      </Button>
-      <p className="welcome-status">
-        <span className="spinner" aria-hidden="true" /> Waiting for the extension
-      </p>
-    </div>
-  </>,
-  <>
-    <span className="welcome-pair" aria-hidden="true">
-      <AppIcon size={64} />
-      <span className="welcome-link is-on" />
-      <AppTile id="googlechrome" name="Chrome" size={40} />
-    </span>
-    <h1 className="welcome-title">Connected to Chrome.</h1>
-    <p className="welcome-lede">The extension hands this app minutes per site and mode, inside this Mac. Nothing leaves it, and Chrome time is never counted twice.</p>
-    <div className="welcome-card">
-      <p className="welcome-status is-ok">
-        <Icon name="check" size={14} /> Chrome · Personal profile
-      </p>
-      <p className="welcome-note">Another profile? Add the extension there too; each one connects on its own.</p>
-    </div>
-  </>,
-  <>
-    <h1 className="welcome-title">Which feeds should it read?</h1>
-    <p className="welcome-lede">On these, the extension also notes what the feed chose for you. Turn any of them off later.</p>
-    <PlatformToggles compact fresh />
-  </>,
-  <WelcomeDesktop key="desktop" />,
-  <WelcomeNotifications key="notify" />,
-];
-
-function WelcomeDesktop() {
-  const [apps, setApps] = useState(true);
-  const [login, setLogin] = useState(true);
+function WelcomeChrome() {
+  const [chrome, setChrome] = useState<'none' | 'waiting' | 'connected'>('none');
   return (
     <>
-      <h1 className="welcome-title">Your time outside Chrome.</h1>
-      <p className="welcome-lede">It runs on its own whenever the Mac is on. There is no timer to start.</p>
+      <AppIcon size={80} />
+      <h1 className="welcome-title">See where your day on the Mac goes.</h1>
+      <p className="welcome-lede">Apps and sites, sorted into modes like creating, reading and scrolling. It all stays on this Mac.</p>
+      <div className="welcome-card welcome-chrome">
+        <span className="welcome-pair" aria-hidden="true">
+          <AppIcon size={40} />
+          <span className={`welcome-link${chrome === 'connected' ? ' is-on' : ''}`} />
+          <AppTile id="googlechrome" name="Chrome" size={32} />
+        </span>
+        <div className="welcome-chrome-text">
+          <p className="welcome-chrome-title">{chrome === 'connected' ? 'Connected to Chrome' : 'Chrome extension'}</p>
+          <p className="welcome-note">
+            {chrome === 'connected'
+              ? 'Personal profile. Chrome time comes from the extension and is never counted twice.'
+              : 'Optional. Only the extension can tell a feed from an article. You can add it later in Settings.'}
+          </p>
+        </div>
+        {chrome === 'connected' ? (
+          <span className="welcome-status is-ok">
+            <Icon name="check" size={14} /> Connected
+          </span>
+        ) : chrome === 'waiting' ? (
+          <span className="welcome-status" role="status">
+            <span className="spinner" aria-hidden="true" /> Waiting for Chrome
+          </span>
+        ) : (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="external"
+            onClick={() => {
+              setChrome('waiting');
+              window.setTimeout(() => setChrome('connected'), 1200);
+            }}
+          >
+            Add to Chrome
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function WelcomeTracking() {
+  const [apps, setApps] = useState(false);
+  const [login, setLogin] = useState(false);
+  return (
+    <>
+      <h1 className="welcome-title">What should it record?</h1>
+      <p className="welcome-lede">Nothing is on yet. Once something is, it runs on its own; there is no timer.</p>
       <div className="welcome-card welcome-switches">
-        <Switch checked={apps} onChange={setApps} label="Record which app is in front" description="The app name and minutes. Never window titles, documents or screen contents." />
+        <Switch checked={apps} onChange={setApps} label="Which app is in front" description="The app name and minutes, never window titles or contents. Needs no Accessibility or Screen Recording permission." />
         <Switch checked={login} onChange={setLogin} label="Open at login" description="Lives in the menu bar, not the Dock." />
       </div>
-      <p className="welcome-note">
-        <Icon name="lock" size={14} /> No Accessibility or Screen Recording permission is needed.
-      </p>
+      <p className="welcome-section">Feeds in Chrome</p>
+      <PlatformToggles compact fresh />
     </>
   );
 }
 
 function WelcomeNotifications() {
-  const [evening, setEvening] = useState(true);
+  const [evening, setEvening] = useState(false);
   const [sunday, setSunday] = useState(true);
   return (
     <>
-      <h1 className="welcome-title">One line in the evening?</h1>
-      <p className="welcome-lede">Both are optional. Nothing is ever sent for a missed day.</p>
+      <h1 className="welcome-title">What should it tell you?</h1>
+      <p className="welcome-lede">Only the Sunday readout is on. Nothing is ever sent for a missed day.</p>
       <div className="welcome-card welcome-switches">
-        <Switch checked={evening} onChange={setEvening} label="Evening wrap-up at 21:00" description="Today in one line." />
         <Switch checked={sunday} onChange={setSunday} label="Sunday readout" description="Your week, with one goal you could try." />
+        <Switch checked={evening} onChange={setEvening} label="Evening wrap-up at 21:00" description="Today in one line, like the preview below." />
       </div>
-      {evening && <MacNotification source="app" title="Today" body={notificationsFor('mac').evening.body} time="Preview" />}
+      <MacNotification source="app" title="Today" body={notificationsFor('mac').evening.body} time="Preview" />
       <p className="welcome-note">macOS asks once to allow notifications from NeuralFeed.</p>
     </>
   );
